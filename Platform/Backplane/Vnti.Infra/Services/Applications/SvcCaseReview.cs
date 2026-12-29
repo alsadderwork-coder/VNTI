@@ -78,6 +78,7 @@ public sealed record CaseDetail(
     IReadOnlyList<CaseAnswerView>? Answers = null,
     IReadOnlyList<Settings.DecisionReason>? DecisionReasons = null,
     bool TravellerNoteAllowed = false,
+    bool RefusalReasonShown = true,
     IReadOnlyList<PreviousDecisionView>? PreviousDecisions = null,
     IReadOnlyDictionary<string, Identity.StaffRef>? Staff = null,
     IReadOnlyList<CasePhotoView>? Photos = null,
@@ -193,6 +194,7 @@ public sealed partial class SvcCaseReview(
             // ADR-063 (walkthrough item 13): the reasons the officer picks from and whether a note to the traveller is allowed.
             (countrySettings.CaseHandling ?? new Settings.CaseHandlingSettings()).Reasons,
             (countrySettings.Applications ?? new Settings.ApplicationPreferences()).TravellerNoteFreeText,
+            (countrySettings.Applications ?? new Settings.ApplicationPreferences()).ShowRefusalReason,
             // ADR-063 (walkthrough item 5): this country's own earlier decisions on the person.
             await history.ForAsync(application, cancellationToken),
             names,
@@ -392,11 +394,13 @@ public sealed partial class SvcCaseReview(
         if (input.Outcome == DecisionOutcome.Grant)
         {
             var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
-            await authorisations.GrantAsync(application, ProductDefinition.Parse(product.DefinitionJson), caseStatus.ReadPackage(application), actor, input.ReasonCode, cancellationToken, reason.Label, travellerNote);
+            await authorisations.GrantAsync(application, ProductDefinition.Parse(product.DefinitionJson), caseStatus.ReadPackage(application), actor, input.ReasonCode, cancellationToken, travellerNote);
             return;
         }
 
-        // The traveller sees the reason's label and any note to them; the officer's internal note stays in the node.
+        // The traveller sees the reason's label, where this country shows it (ADR-089), and any note to them; the officer's
+        // internal note stays in the node.
+        var shown = (countrySettings.Applications ?? new Settings.ApplicationPreferences()).ShowRefusalReason;
         var refusedProduct = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
         var days = ProductDefinition.Parse(refusedProduct.DefinitionJson).ReconsiderationDays;
         await caseStatus.MoveAsync(application, ApplicationStatus.Refused, actor, input.ReasonCode, cancellationToken, new StatusExtras(
@@ -405,8 +409,8 @@ public sealed partial class SvcCaseReview(
                 : days is null
                     ? "The destination refused this application. The decision letter states how to seek review."
                     : $"The destination refused this application. You may ask for reconsideration within {days} days.",
-            ReasonCode: input.ReasonCode,
-            ReasonLabel: reason.Label,
+            ReasonCode: shown ? input.ReasonCode : null,
+            ReasonLabel: shown ? reason.Label : null,
             TravellerNote: travellerNote));
     }
 

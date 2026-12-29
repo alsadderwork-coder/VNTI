@@ -4,13 +4,14 @@ using System.Text.Json;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Vnti.Api.Common;
+using Vnti.Infra.Services.Applications;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// Name variants in several scripts and several document types (FR-ID-005, FR-ID-006) reach only the
-/// destinations whose product asks for them; a destination's retention policy removes case content
-/// after its period unless a legal hold is in place (FR-AUD-004).
+/// destinations whose product asks for them; cases are always kept (ADR-089). A deployment that sets a period has the case
+/// content removed after it, unless a legal hold is in place (FR-AUD-004).
 /// </summary>
 public sealed class IdentityAndRetentionTests(PostgresFixture postgres)
 {
@@ -64,13 +65,18 @@ public sealed class IdentityAndRetentionTests(PostgresFixture postgres)
         Assert.Equal("RP", ttPackage.GetProperty("supportingDocuments")[0].GetProperty("documentType").GetString());
         Assert.Equal(JsonValueKind.Null, ttPackage.GetProperty("applicant").GetProperty("names").ValueKind);
 
-        // Retention: the TT case is aged past its period. A legal hold keeps it; lifting the hold lets it go.
+        // Retention: without a period the TT case stays, whatever its age. With one, a legal hold keeps it; lifting the hold lets it go.
         var policy = await ttSupervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/retention", ct);
-        Assert.Equal(2, policy.GetProperty("categories").GetArrayLength());
+        Assert.All(policy.GetProperty("categories").EnumerateArray(), c => Assert.Equal(JsonValueKind.Null, c.GetProperty("days").ValueKind));
         Assert.Equal(HttpStatusCode.BadRequest, (await ttSupervisor.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/legal-hold", new { hold = true, reason = "" }, ct)).StatusCode);
-        (await ttSupervisor.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/legal-hold", new { hold = true, reason = "Court order 12/2026 (synthetic)" }, ct)).EnsureSuccessStatusCode();
         await ExecuteAsync(stack, "TT", $"SET session_replication_role = replica; UPDATE destination_application SET decided_at = now() - interval '800 days' WHERE id = '{ttCase}'; UPDATE authorisation SET valid_until = now() - interval '790 days' WHERE application_id = '{ttCase}'; SET session_replication_role = origin", ct);
         var jobs = stack.Nodes["TT"].Services.GetRequiredService<NodeJobsWorker>();
+        await jobs.RunOnceAsync(ct);
+        var kept = await ttSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}", ct);
+        Assert.Equal(JsonValueKind.Object, kept.GetProperty("package").ValueKind);
+
+        stack.Nodes["TT"].Services.GetRequiredService<CaseRetentionOptions>().CaseContentDays = 730;
+        (await ttSupervisor.PostAsJsonAsync($"/api/countries/TT/applications/{ttCase}/legal-hold", new { hold = true, reason = "Court order 12/2026 (synthetic)" }, ct)).EnsureSuccessStatusCode();
         await jobs.RunOnceAsync(ct);
         var held = await ttSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}", ct);
         Assert.Equal(JsonValueKind.Object, held.GetProperty("package").ValueKind);

@@ -31,16 +31,16 @@ namespace Vnti.Infra.Services.Applications;
 /// </summary>
 public sealed class CaseRetentionOptions
 {
-    /// <summary>Days to keep case content (submission package, applicant name, answers to information requests).</summary>
-    public int CaseContentDays { get; set; } = 730;
+    /// <summary>Days to keep case content (submission package, applicant name, answers to information requests); null (the default, ADR-089): always.</summary>
+    public int? CaseContentDays { get; set; }
 
-    /// <summary>Days to keep movement events, bookings and carrier events.</summary>
-    public int MovementDays { get; set; } = 1095;
+    /// <summary>Days to keep movement events, bookings and carrier events; null (the default, ADR-089): always.</summary>
+    public int? MovementDays { get; set; }
 }
 
 public sealed record RetentionPolicyView(string Jurisdiction, IReadOnlyList<RetentionCategoryView> Categories, int CasesOnLegalHold, int CasesRedacted);
 
-public sealed record RetentionCategoryView(string Category, int Days, string StartsFrom, string Then);
+public sealed record RetentionCategoryView(string Category, int? Days, string StartsFrom, string Then);
 
 /// <summary>
 /// Applies the destination's retention policy. Case content is redacted in place: the decision,
@@ -70,7 +70,12 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
 
     public async Task<IReadOnlyList<Guid>> DueRedactionsAsync(CancellationToken cancellationToken)
     {
-        var cutoff = timeProvider.GetUtcNow().AddDays(-options.CaseContentDays);
+        if (options.CaseContentDays is not { } days)
+        {
+            return [];
+        }
+
+        var cutoff = timeProvider.GetUtcNow().AddDays(-days);
         var session = unitOfWork.Session;
         var candidates = await session.Query<DestinationApplication>()
             .Where(a => a.ContentRedactedAt == null && !a.LegalHold && a.DecidedAt != null && a.DecidedAt < cutoff && Closed.Contains(a.Status))
@@ -117,7 +122,12 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
     /// <summary>Authorisations with movement data past the period; Guid.Empty stands for records linked to no authorisation.</summary>
     public async Task<IReadOnlyList<Guid>> DueMovementPurgesAsync(CancellationToken cancellationToken)
     {
-        var cutoff = timeProvider.GetUtcNow().AddDays(-options.MovementDays);
+        if (options.MovementDays is not { } days)
+        {
+            return [];
+        }
+
+        var cutoff = timeProvider.GetUtcNow().AddDays(-days);
         var ids = await unitOfWork.Session.Query<MovementEvent>()
             .Where(e => e.EventTime < cutoff)
             .Select(e => e.AuthorisationId ?? Guid.Empty).Distinct().Take(Batch).ToListAsync(cancellationToken);
@@ -126,8 +136,13 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
 
     public async Task PurgeMovementAsync(Guid authorisationId, CancellationToken cancellationToken)
     {
+        if (options.MovementDays is not { } days)
+        {
+            return;
+        }
+
         var session = unitOfWork.Session;
-        var cutoff = timeProvider.GetUtcNow().AddDays(-options.MovementDays);
+        var cutoff = timeProvider.GetUtcNow().AddDays(-days);
         Guid? linked = authorisationId == Guid.Empty ? null : authorisationId;
         var events = await session.Query<MovementEvent>().Where(e => e.AuthorisationId == linked && e.EventTime < cutoff).ToListAsync(cancellationToken);
         var airline = await session.Query<AirlineEvent>().Where(e => e.AuthorisationId == linked && e.EventTime < cutoff).ToListAsync(cancellationToken);
@@ -138,7 +153,7 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
             await session.DeleteAsync(row, cancellationToken);
         }
 
-        await audit.AppendAsync(session, new AuditEntry(Actor, "retention.movement-purged", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: linked?.ToString(), Reason: $"{events.Count} border, {airline.Count} carrier, {bookings.Count} booking records after {options.MovementDays} days"), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(Actor, "retention.movement-purged", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(Authorisation), TargetId: linked?.ToString(), Reason: $"{events.Count} border, {airline.Count} carrier, {bookings.Count} booking records after {days} days"), cancellationToken);
     }
 
     public async Task SetLegalHoldAsync(Guid applicationId, bool hold, string reason, string actor, CancellationToken cancellationToken)

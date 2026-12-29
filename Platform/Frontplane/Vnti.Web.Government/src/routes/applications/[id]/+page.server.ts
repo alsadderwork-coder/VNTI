@@ -65,11 +65,6 @@ export const actions: Actions = {
 		const form = await request.formData();
 		return postAndLeave(cookies, `/applications/${params.id}/employer-review`, { reason: String(form.get('reason') ?? '').trim() }, 'case.employer.done');
 	},
-	legalHold: async ({ request, cookies, params, locals }) => {
-		const form = await request.formData();
-		const hold = form.get('hold') === 'true';
-		return post(cookies, `/applications/${params.id}/legal-hold`, { hold, reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t(hold ? 'case.done.holdPlaced' : 'case.done.holdLifted'));
-	},
 	returnToStep: async ({ request, cookies, params }) => {
 		const form = await request.formData();
 		return postAndLeave(cookies, `/applications/${params.id}/workflow/return`, { stepId: String(form.get('stepId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, 'wfc.done.returned');

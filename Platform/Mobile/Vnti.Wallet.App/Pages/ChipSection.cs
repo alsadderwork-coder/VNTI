@@ -374,29 +374,8 @@ internal sealed class ChipSection : VerticalStackLayout
             _x = (antenna.X - 0.5) * PhoneWidth;
             _y = (antenna.Y - 0.5) * PhoneHeight;
             var gold = Ui.Color("BrandGold", Colors.Gold);
-            var chip = new Border { WidthRequest = 30, HeightRequest = 20, StrokeThickness = 2, Stroke = gold, StrokeShape = new RoundRectangle { CornerRadius = 4 }, Content = new Ellipse { WidthRequest = 8, HeightRequest = 8, Stroke = gold, StrokeThickness = 2, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center } };
-            _cover = new VerticalStackLayout
-            {
-                Spacing = 16,
-                VerticalOptions = LayoutOptions.Center,
-                Children =
-                {
-                    new Label { Text = "PASSPORT", FontSize = 13, CharacterSpacing = 2, FontAttributes = FontAttributes.Bold, TextColor = gold, HorizontalTextAlignment = TextAlignment.Center },
-                    new Ellipse { WidthRequest = 46, HeightRequest = 46, Stroke = gold, StrokeThickness = 2, HorizontalOptions = LayoutOptions.Center },
-                    chip,
-                },
-            };
-            _passport = new Border
-            {
-                WidthRequest = 126,
-                HeightRequest = 176,
-                StrokeThickness = 0,
-                BackgroundColor = Ui.Color("BrandNavy", Colors.Navy),
-                StrokeShape = new RoundRectangle { CornerRadius = new CornerRadius(4, 12, 4, 12) },
-                HorizontalOptions = LayoutOptions.Center,
-                VerticalOptions = LayoutOptions.Center,
-                Content = _cover,
-            };
+            _cover = PassportArt.Print(symbol: true);
+            _passport = PassportArt.Cover(_cover);
             _wave = new Ellipse { WidthRequest = 60, HeightRequest = 60, StrokeThickness = 4, Stroke = gold, Opacity = 0, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
             _phone = new Border
             {

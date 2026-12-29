@@ -1191,6 +1191,7 @@ public sealed class SvcSubmissions(
             }
         }
 
+        var statusChanged = draft.Status != newStatus;
         draft.Status = newStatus;
         draft.ApplicationNumber = string.IsNullOrEmpty(status.ApplicationNumber) ? draft.ApplicationNumber : status.ApplicationNumber;
         draft.NextAction = status.NextAction;
@@ -1223,8 +1224,9 @@ public sealed class SvcSubmissions(
         }
 
         // ADR-063 (walkthrough item 13): the destination's reason and note for the traveller; this country's staff see
-        // only the code (the note is stored encrypted and shown to the traveller alone).
-        if (status.ReasonCode is not null && newStatus is DraftStatus.Granted or DraftStatus.Refused or DraftStatus.Suspended or DraftStatus.Revoked)
+        // only the code (the note is stored encrypted and shown to the traveller alone). ADR-089: a new status without a
+        // reason (an approval, or a country that does not show it) also clears the reason of the status before it.
+        if ((status.ReasonCode is not null || statusChanged) && newStatus is DraftStatus.Granted or DraftStatus.Refused or DraftStatus.Suspended or DraftStatus.Revoked)
         {
             draft.DecisionReasonCode = status.ReasonCode;
             draft.DecisionReasonLabelJson = status.ReasonLabel is null ? null : JsonSerializer.Serialize(status.ReasonLabel, Outbox.JsonOptions);
@@ -1719,7 +1721,7 @@ public sealed class SvcSubmissions(
         d.IdentityCheckUrl,
         d.Role,
         d.PrepaidJson is not null,
-        d.DecisionReasonCode,
-        d.DecisionReasonLabelJson is null ? null : JsonSerializer.Deserialize<LocalText>(d.DecisionReasonLabelJson, Outbox.JsonOptions),
+        d.Status == DraftStatus.Granted ? null : d.DecisionReasonCode,
+        d.Status == DraftStatus.Granted || d.DecisionReasonLabelJson is null ? null : JsonSerializer.Deserialize<LocalText>(d.DecisionReasonLabelJson, Outbox.JsonOptions),
         protector.UnprotectOptional(d.DecisionNoteProtected));
 }

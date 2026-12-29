@@ -97,6 +97,8 @@ export interface CaseDetail {
 	/** ADR-063: the country's decision reasons (outcome grant or refuse) and whether a note to the traveller is allowed. */
 	decisionReasons?: DecisionReason[] | null;
 	travellerNoteAllowed?: boolean;
+	/** ADR-089: this country lets the traveller read the reason of a refusal. */
+	refusalReasonShown?: boolean;
 	/** ADR-063 (walkthrough item 5): this country's own earlier decisions on the person, by document or identity. */
 	previousDecisions?: PreviousDecision[] | null;
 }

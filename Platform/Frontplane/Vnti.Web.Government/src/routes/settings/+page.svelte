@@ -236,6 +236,7 @@
 							</Label>
 						</div>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="chipPassportRequired" class="mt-1" checked={appPrefs?.chipPassportRequired ?? false} disabled={!editable} /><span>{t('set.chipPassportRequired')}<span class="block text-muted-foreground">{t('set.chipPassportRequiredHelp')}</span></span></label>
+						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="showRefusalReason" class="mt-1" checked={appPrefs?.showRefusalReason ?? true} disabled={!editable} /><span>{t('set.showRefusalReason')}<span class="block text-muted-foreground">{t('set.showRefusalReasonHelp')}</span></span></label>
 						<label class="flex items-start gap-2 text-sm"><input type="checkbox" name="travellerNoteFreeText" class="mt-1" checked={appPrefs?.travellerNoteFreeText ?? true} disabled={!editable} /><span>{t('set.travellerNoteFreeText')}<span class="block text-muted-foreground">{t('set.travellerNoteFreeTextHelp')}</span></span></label>
 						<Label>{t('set.withheld')}<Textarea name="withheldDocuments" rows={3} class="font-mono" value={withheldText} disabled={!editable} placeholder="JM:bank-statement" />
 							<span class="font-normal text-muted-foreground">{t('set.withheldHelp')}</span>
@@ -276,7 +277,9 @@
 				<p class="text-sm text-muted-foreground">{t('set.governanceHelp')}</p>
 				{#if data.retention}
 					<dl class="details-grid text-sm">
-						{#each Object.entries(data.retention) as [k, v] (k)}<dt class="text-muted-foreground">{k}</dt><dd class="font-mono text-xs leading-5">{typeof v === 'object' ? JSON.stringify(v) : String(v)}</dd>{/each}
+						{#each data.retention.categories as c (c.category)}
+							<dt class="text-muted-foreground">{t(`set.retention.${c.category}`)}</dt><dd>{c.days === null ? t('set.retention.always') : t('set.retention.days', { days: c.days })}</dd>
+						{/each}
 					</dl>
 				{/if}
 			</Card>

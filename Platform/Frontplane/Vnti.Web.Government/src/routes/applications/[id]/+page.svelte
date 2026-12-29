@@ -63,7 +63,6 @@
 	const authenticity = $derived(d.package?.evidence.find((e) => e.kind === 'ChipAuthenticity'));
 	const printedOnly = $derived(!!dataMatch?.method?.startsWith('printed MRZ'));
 	// Actions on the case that ask for a reason, each in a dialog.
-	let holding = $state(false);
 	let resolving = $state<(typeof d.screeningHits)[number] | null>(null);
 	// OP item 8: staff by display name; an actor that is not a staff account (a system job) is shown as it is.
 	const nm = (id: string | null | undefined) => (id ? (d.staff?.[id]?.name ?? id) : '');
@@ -71,7 +70,6 @@
 	const canClaim = $derived(!!d.claimable && !s.claimedBy && data.canDecideTrips);
 	const canRelease = $derived(!!s.openTaskId && !!s.claimedBy && (mine || supervisor));
 	const canReassign = $derived(!!s.openTaskId && supervisor);
-	const canHold = $derived(can(data.account, P.authorisationsManage) && !d.retention?.contentRedactedAt);
 	let releasing = $state(false);
 	let reassigning = $state(false);
 	// OP item 12: a finding named in plain language; the rule's code stays on hover.
@@ -111,13 +109,6 @@
 			{#if d.risk}<Badge variant={riskVariant(d.risk.level) as never}>{t('case.risk', { level: t(`risk.level.${d.risk.level}`) })}</Badge>{/if}
 			{#if d.submission?.stage === 'firstApproval'}<Badge variant="secondary">{t(d.submission.firstApprovalKind === 'home' ? 'case.stage.home' : 'case.stage.primary')}</Badge>{/if}
 			{#if s.claimedBy}<Badge variant="secondary"><span title={s.claimant?.email ?? undefined}>{mine ? t('case.claimedByYou') : t('case.claimedBy', { name: s.claimant?.name ?? nm(s.claimedBy) })}</span></Badge>{/if}
-		{/snippet}
-		{#snippet actions()}
-			{#if canClaim}<form method="POST" action="?/claim"><Button type="submit" variant={available.length ? 'outline' : 'default'}><Hand />{t('case.claim')}</Button></form>{/if}
-			{#if available.length}<Button onclick={() => (acting = true)}><Gavel />{t('case.action.title')}</Button>{/if}
-			{#if canRelease}<Button variant="outline" onclick={() => (releasing = true)}>{t('case.release')}</Button>{/if}
-			{#if canReassign}<Button variant="outline" onclick={() => (reassigning = true)}>{t('case.reassign')}</Button>{/if}
-			{#if canHold}<Button variant="outline" onclick={() => (holding = true)}>{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>{/if}
 		{/snippet}
 	</PageHeader>
 
@@ -166,9 +157,6 @@
 	{/if}
 	{#if d.retention?.contentRedactedAt}
 		<Alert title={t('case.redacted.title')}>{t('case.redacted.text', { when: when(d.retention.contentRedactedAt) })}</Alert>
-	{/if}
-	{#if d.retention?.legalHold}
-		<Alert title={t('case.hold.title')}>{d.retention.legalHoldReason} {t('case.hold.text')}</Alert>
 	{/if}
 
 	<!-- Two columns that fill on their own, so a short card leaves no gap beside a long one. -->
@@ -533,13 +521,19 @@
 		<ArrowLeftRight class="size-4" />{t('case.countryRequests', { count: data.crossBorder.length })}
 	</a>
 	</section>
+
+	<!-- ADR-089: the person's actions on the case stand in one bar at the bottom, in view on every tab. -->
+	{#if canClaim || available.length || canRelease || canReassign}
+		<div role="toolbar" aria-label={t('case.actionBar')} class="sticky bottom-3 z-10 flex flex-wrap items-center justify-end gap-2 rounded-xl border bg-background/90 p-3 shadow-sm backdrop-blur print:hidden">
+			{#if canReassign}<Button variant="outline" onclick={() => (reassigning = true)}>{t('case.reassign')}</Button>{/if}
+			{#if canRelease}<Button variant="outline" onclick={() => (releasing = true)}>{t('case.release')}</Button>{/if}
+			{#if canClaim}<form method="POST" action="?/claim"><Button type="submit" variant={available.length ? 'outline' : 'default'}><Hand />{t('case.claim')}</Button></form>{/if}
+			{#if available.length}<Button onclick={() => (acting = true)}><Gavel />{t('case.action.title')}</Button>{/if}
+		</div>
+	{/if}
 </div>
 
 <ActionDialog bind:open={acting} {available} detail={d} workflow={data.workflow} forms={data.rfiForms} documents={data.rfiDocuments} />
-
-<FormDialog bind:open={holding} title={d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')} description={s.applicationNumber} action="?/legalHold" hidden={{ hold: String(!d.retention?.legalHold) }} submitLabel={d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')} cancelLabel={t('ui.cancel')}>
-	<Label>{d.retention?.legalHold ? t('case.hold.liftReason') : t('case.hold.placeReason')}<Textarea name="reason" required rows={3} /></Label>
-</FormDialog>
 
 <FormDialog bind:open={() => resolving !== null, (v) => !v && (resolving = null)} title={t('case.hits.resolve')} description={resolving?.source} action="?/resolveHit" hidden={{ hitId: resolving?.id }} submitLabel={t('case.hits.resolve')} cancelLabel={t('ui.cancel')}>
 	<Label>{t('case.hits.resolution')}

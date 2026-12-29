@@ -17,9 +17,14 @@ internal sealed class FormField : VerticalStackLayout
         if (!string.IsNullOrEmpty(label))
         {
             Children.Add(Caption(label, required, bold: true));
-            // A hint, not a description: on Android a description hides the typed value from a screen reader.
-            var hintFor = input is PasswordBox password ? password.Entry : input;
-            SemanticProperties.SetHint(hintFor, required ? L.T("app.a11y.required", ("label", label)) : label);
+            // A hint, not a description: on Android a description hides the typed value from a screen reader. The pictures of
+            // the chip question speak for themselves.
+            if (input is not ChipChoice)
+            {
+                var hintFor = input is PasswordBox password ? password.Entry : input;
+                SemanticProperties.SetHint(hintFor, required ? L.T("app.a11y.required", ("label", label)) : label);
+            }
+
             (input as ChoiceBox)?.Name(label);
         }
 
@@ -125,6 +130,9 @@ internal sealed class FormField : VerticalStackLayout
                 break;
             case ChoiceBox choice:
                 choice.Changed += (_, _) => Changed();
+                break;
+            case ChipChoice chip:
+                chip.Changed += (_, _) => Changed();
                 break;
             case Picker picker:
                 picker.SelectedIndexChanged += (_, _) => Changed();

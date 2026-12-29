@@ -89,6 +89,7 @@ public sealed class ProfilePage : LivePage
             funds,
             new DocumentsSection(this, _api, needs, await uploads, L.T("profile.files.title"), L.T("profile.files.lead"), L.T("profile.files.none")),
             save,
+            Ui.Card(SettingsPage.SignOut(this, _api)),
         ];
         foreach (var section in sections)
         {

@@ -141,18 +141,23 @@ internal static class Ui
     }
 
     /// <summary>A line that opens to show more, such as a question and its answer.</summary>
-    public static VerticalStackLayout Opening(string title, View more, bool open = false)
+    public static VerticalStackLayout Opening(string title, View more, bool open = false) =>
+        Opening(new Label { Text = title, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }, more, open);
+
+    /// <param name="turned">Told whether the part is open now.</param>
+    public static VerticalStackLayout Opening(View title, View more, bool open, Action<bool>? turned = null)
     {
         var arrow = new Label { Text = open ? "▴" : "▾", VerticalOptions = LayoutOptions.Center }.Themed(Label.TextColorProperty, "Muted");
         AutomationProperties.SetIsInAccessibleTree(arrow, false);
         var head = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)], ColumnSpacing = 8, MinimumHeightRequest = 44 };
-        head.Add(new Label { Text = title, FontAttributes = FontAttributes.Bold, VerticalOptions = LayoutOptions.Center }, 0, 0);
+        head.Add(title, 0, 0);
         head.Add(arrow, 1, 0);
         more.IsVisible = open;
         head.Tapped(() =>
         {
             more.IsVisible = !more.IsVisible;
             arrow.Text = more.IsVisible ? "▴" : "▾";
+            turned?.Invoke(more.IsVisible);
             return Task.CompletedTask;
         });
         return new VerticalStackLayout { Spacing = 6, Children = { head, more } };
