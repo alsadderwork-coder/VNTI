@@ -23,7 +23,7 @@
 	import { i18n } from '#lib/i18n.js';
 	import type { Locale } from '@vnti/ui/i18n';
 	import type { ProfileView } from '#lib/types.js';
-	import { selectClass } from '@vnti/ui/select.svelte';
+	import ChipChoice from './ChipChoice.svelte';
 	import PassportPage from './PassportPage.svelte';
 	import PassportPortrait from './PassportPortrait.svelte';
 	import { beforeIdentityCheck, pagePortrait } from './documents.js';
@@ -94,14 +94,7 @@
 				<input type="hidden" name="documentType" value="P" />
 				<Label>{t('profile.passport.number')}<Input name="number" required value={kept?.number ?? ''} dir="ltr" autocomplete="off" /></Label>
 				<Label>{t('profile.documents.expiryDate')}<DatePicker name="expiresOn" required value={kept?.expiresOn ?? ''} min={tomorrow} locale={data.locale} placeholder={t('date.choose')} /></Label>
-				<Label class="sm:col-span-2">{t('profile.passport.chipQuestion')}
-					<select name="chip" required class={selectClass} bind:value={chip}>
-						<option value="">{t('apply.choose')}</option>
-						<option value="yes">{t('profile.passport.chipYes')}</option>
-						<option value="no">{t('profile.passport.chipNo')}</option>
-					</select>
-					<span class="text-xs font-normal text-muted-foreground">{t('profile.passport.chipHelp')}</span>
-				</Label>
+				<div class="sm:col-span-2"><ChipChoice bind:value={chip} {t} /></div>
 			</div>
 			{#if chip === 'no'}<PassportPage {t} href={kept?.withoutChip && kept.hasPagePicture ? `/files/passport-page/${kept.id}` : null} />{/if}
 			{#if chip === 'no' && portrait}{#key passport?.addedAt}<PassportPortrait src={portrait} {t} />{/key}{/if}

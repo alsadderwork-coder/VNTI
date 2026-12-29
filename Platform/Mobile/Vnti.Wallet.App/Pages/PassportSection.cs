@@ -13,8 +13,11 @@ internal sealed class PassportSection : ContentView
     private const int LargestPicture = 3 * 1024 * 1024;
     private static readonly string[] PictureTypes = ["image/jpeg", "image/png"];
 
-    /// <summary>A read of the chip failed on this phone, so the picture of the page is offered.</summary>
-    private static bool _chipFailed;
+    /// <summary>
+    /// The passport whose page picture was sent in this round, after its chip failed. A new application or another account
+    /// starts with the chip again (ADR-089): the last identity check is part of the key.
+    /// </summary>
+    private static (Guid Passport, DateTimeOffset? Checked)? _pageSent;
 
     private readonly LivePage _page;
     private readonly HomeApi _api;
@@ -26,7 +29,11 @@ internal sealed class PassportSection : ContentView
     private readonly bool _history;
     private readonly PersonalSection _personal;
     private readonly Func<Task> _reload;
+    /// <summary>A read of the chip failed on this page, so the picture of the page is offered as an alternative.</summary>
+    private bool _chipFailed;
     private Way _way;
+    /// <summary>"I'm not sure" was chosen: the way of the chip, and the choice stays visible.</summary>
+    private bool _unsure;
     private bool _replacing;
     private PickedFile? _picture;
     private ScannedMrz? _scanned;
@@ -50,7 +57,7 @@ internal sealed class PassportSection : ContentView
         _passport = ApplicationRules.Passport(profile);
         // ADR-086: for a new application the passport is read again, starting from what is known of it.
         _open = ApplicationRules.BeforeIdentityCheck(profile) || (profile.IdentityCheckDue && !history);
-        _way = Kept switch { null => Way.Unknown, { ChipUnreadable: true } => Way.Unreadable, { WithoutChip: true } => Way.NoChip, _ => Way.Chip };
+        _way = Kept switch { null => Way.Unknown, { ChipUnreadable: true } kept when profile.IdentityCheckDue && _pageSent != Round(kept) => Way.Chip, { ChipUnreadable: true } => Way.Unreadable, { WithoutChip: true } => Way.NoChip, _ => Way.Chip };
         Show();
     }
 
@@ -64,6 +71,8 @@ internal sealed class PassportSection : ContentView
     }
 
     public IReadOnlyList<FormField> Fields { get; private set; } = [];
+
+    private (Guid, DateTimeOffset?) Round(DocumentView passport) => (passport.Id, _profile.Evidence.Count == 0 ? null : _profile.Evidence.Max(e => e.ObservedAt));
 
     private bool Editing => _open || _passport is null || _replacing;
 
@@ -115,6 +124,11 @@ internal sealed class PassportSection : ContentView
             {
                 PrintedMrz.Forget();
             }
+        }
+
+        if (Editing && _way == Way.Unreadable && passport is not null)
+        {
+            _pageSent = Round(passport);
         }
 
         return true;
@@ -197,9 +211,13 @@ internal sealed class PassportSection : ContentView
     /// <summary>What is asked of a passport that is not read yet: whether it has a chip, then only what that way needs.</summary>
     private List<IView> Asked(List<FormField> fields)
     {
-        var chip = new ChoiceBox([new Choice("yes", L.T("profile.passport.chipYes")), new Choice("no", L.T("profile.passport.chipNo"))], _way switch { Way.Unknown => null, Way.NoChip => "no", _ => "yes" });
-        chip.Changed += (_, _) => Go(chip.Value == "no" ? Way.NoChip : Way.Chip);
-        fields.Add(FormField.Choice(L.T("profile.passport.chipQuestion"), chip, hint: L.T("profile.passport.chipHelp"), empty: L.T("profile.passport.chipRequired")));
+        var chip = new ChipChoice(_way switch { Way.Unknown => null, Way.NoChip => ChipChoice.No, _ => _unsure ? ChipChoice.Unsure : ChipChoice.Yes });
+        chip.Changed += (_, _) =>
+        {
+            _unsure = chip.Value == ChipChoice.Unsure;
+            Go(chip.Value == ChipChoice.No ? Way.NoChip : Way.Chip);
+        };
+        fields.Add(new FormField(L.T("profile.passport.chipQuestion"), chip, required: true, () => chip.Value is null ? L.T("profile.passport.chipRequired") : null));
         List<IView> views = [fields[0]];
         if (_way == Way.Unknown)
         {
@@ -224,7 +242,7 @@ internal sealed class PassportSection : ContentView
             // Only after a try that failed, or at once on a phone that cannot read any chip.
             instead.IsVisible = _chipFailed || _reader is { Unavailable: not null, TurnOn: null };
             section.Failed += (_, _) => instead.IsVisible = _chipFailed = true;
-            views.AddRange([Ui.Note(L.T("app.passport.key")), ScanButton(), .. key, fields[^1], instead]);
+            views.AddRange([Ui.Note(L.T("app.passport.key")), ScanButton(), ScanNote(), .. key, fields[^1], instead]);
             return views;
         }
 
@@ -285,7 +303,6 @@ internal sealed class PassportSection : ContentView
         }
 
         PrintedMrz.Forget();
-        _chipFailed = false;
     }
 
     /// <summary>Reads the chip of the passport in use again: its details open the chip, so nothing is typed.</summary>
@@ -365,23 +382,29 @@ internal sealed class PassportSection : ContentView
         return field;
     }
 
+    /// <summary>The scan reads the printed lines on the phone. Only the alternative after a failed read sends a picture.</summary>
+    private Label ScanNote()
+    {
+        var note = Ui.Note(L.T("app.scan.note"));
+        note.IsVisible = _scanner.IsAvailable;
+        return note;
+    }
+
     private Button ScanButton()
     {
         var scan = new Button { Text = L.T("app.scan.button"), Style = Ui.Style("SecondaryButton"), IsVisible = _scanner.IsAvailable };
         scan.Clicked += async (_, _) => await Ui.RunAsync(_page, scan, async () =>
         {
-            if (await TakeAsync(null) && _scanned is null)
-            {
-                await _page.DisplayAlertAsync(L.T("app.scan.button"), L.T("app.scan.notRead"), L.T("app.ok"));
-            }
+            await TakeAsync(null);
         });
         return scan;
     }
 
     /// <summary>Takes the picture and reads its two printed lines into the fields. False when no usable picture came back.</summary>
+    /// <param name="field">The field whose picture is sent; without one the picture is only read here and then forgotten.</param>
     private async Task<bool> TakeAsync(FormField? field)
     {
-        if (await PickedFiles.AskAsync(_page, L.T("profile.passport.page"), PictureTypes, page2400: true) is not { } picture)
+        if (await PickedFiles.AskAsync(_page, L.T(field is null ? "app.scan.button" : "profile.passport.page"), PictureTypes, page2400: true) is not { } picture)
         {
             return false;
         }
@@ -401,10 +424,19 @@ internal sealed class PassportSection : ContentView
             return false;
         }
 
-        _picture = picture;
-        _scanned = _scanner.IsAvailable ? await _scanner.ReadAsync(picture.Content, CancellationToken.None) : null;
-        field?.Changed();
-        if (_scanned?.Data is { } mrz && Editing)
+        var scanned = _scanner.IsAvailable ? await _scanner.ReadAsync(picture.Content, CancellationToken.None) : null;
+        if (field is not null)
+        {
+            _picture = picture;
+            _scanned = scanned;
+            field.Changed();
+        }
+        else if (scanned?.Data is null)
+        {
+            await _page.DisplayAlertAsync(L.T("app.scan.button"), L.T("app.scan.notReadOnly"), L.T("app.ok"));
+        }
+
+        if (scanned?.Data is { } mrz && Editing)
         {
             Fill(mrz);
             if (_personal.IsVisible && _personal.DateOfBirth is { } birth && birth != mrz.DateOfBirth)
@@ -445,6 +477,8 @@ internal sealed class PassportSection : ContentView
 
             _replacing = replacing;
             _way = replacing ? Way.Unknown : _way;
+            _unsure = false;
+            _chipFailed = false;
             _picture = null;
             _scanned = null;
             _number = null;

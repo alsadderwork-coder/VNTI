@@ -12,7 +12,7 @@ import type { RiskMatrix } from '#lib/settings/RiskMatrixEditor.svelte';
 import type { Actions, PageServerLoad } from './$types';
 
 export type Branding = { title?: string | null; titleAr?: string | null; slogan?: string | null; sloganAr?: string | null; primary?: string | null; accent?: string | null; sidebar?: string | null; loginBackdrop?: string | null; logo?: string | null };
-export type Applications = { acceptNonMemberNationals: boolean; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean; withheldDocuments?: { destination: string; documentType: string }[] | null };
+export type Applications = { acceptNonMemberNationals: boolean; reapplyAfterDays?: number; acceptPartiallyVerified?: boolean; trustOtherConfirmations?: boolean; minimumAge?: number; minimumPassportValidityMonths?: number; chipPassportRequired?: boolean; clearanceWindowHours?: number; travellerNoteFreeText?: boolean; showRefusalReason?: boolean; withheldDocuments?: { destination: string; documentType: string }[] | null };
 export type SettingsBody = {
 	branding?: Branding | null;
 	caseHandling?: {
@@ -50,7 +50,7 @@ export const load: PageServerLoad = async ({ locals, cookies }) => {
 	const [versions, retention, catalogue, blocks, legalBasis] = await Promise.all([
 		api.call<SettingsVersion[]>(cookies, countryPath('/settings')).catch(onSessionEnd),
 		// Governance settings stay in deployment configuration (agreed between countries); shown, not edited.
-		can(account, P.reportsRead) ? api.call<Record<string, unknown>>(cookies, countryPath('/retention')).catch(() => null) : null,
+		can(account, P.reportsRead) ? api.call<{ categories: { category: 'case-content' | 'movement'; days: number | null }[] }>(cookies, countryPath('/retention')).catch(() => null) : null,
 		// ADR-049: the facts risk criteria can read are the workflow's condition facts.
 		api.call<Catalogue>(cookies, countryPath('/workflow/catalogue')).catch(() => null),
 		// OP item 11: published blocks a country may choose as its screening workflow.
@@ -108,6 +108,7 @@ function body(f: FormData): SettingsBody {
 			chipPassportRequired: f.get('chipPassportRequired') === 'on',
 			clearanceWindowHours: num(f.get('clearanceWindowHours')) ?? 168,
 			travellerNoteFreeText: f.get('travellerNoteFreeText') === 'on',
+			showRefusalReason: f.get('showRefusalReason') === 'on',
 			// ADR-063 (walkthrough item 12): exceptions only, "CC:type" per line; every other type asked for is sent.
 			withheldDocuments: String(f.get('withheldDocuments') ?? '')
 				.split(/\r?\n/)

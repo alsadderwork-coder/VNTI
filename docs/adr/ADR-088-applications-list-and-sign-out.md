@@ -4,6 +4,7 @@
   assumption A465
 - Date: 29 December 2026
 - Amends: ADR-079 (menu and pages of the app)
+- Amended by: ADR-089 (decision 4: sign out is in My profile, not on every page)
 
 ## Decision
 

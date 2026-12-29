@@ -8,7 +8,8 @@ namespace Vnti.Wallet.App.Services;
 /// Routes a wallet link (tapped, scanned or pasted) to issuance or presentation. Links are untrusted input:
 /// Vnti.Wallet.Core validates them, and nothing is presented before the traveller confirms. Issuance prefers
 /// the authorisation code flow (sign in to VNTI in the browser, HAIP); an offer opened on another device can
-/// use the pre-authorised code with the transaction code the traveller had e-mailed (ADR-027).
+/// use the pre-authorised code with the transaction code the traveller had e-mailed (ADR-027). From the application page the
+/// traveller is signed in already, so the app has the code e-mailed by itself and asks for it (ADR-089).
 /// </summary>
 public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider services)
 {
@@ -45,13 +46,13 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
         });
     });
 
-    public async Task AddFromOfferAsync(string link, Page page)
+    public async Task AddFromOfferAsync(string link, Page page, Func<Task>? sendCode = null)
     {
         var offer = await wallet.ReadOfferAsync(link, CancellationToken.None);
         var useCode = false;
         if (offer.PreAuthorizedCode is not null && offer.TxCode is not null)
         {
-            useCode = !offer.AuthorizationCodeGrant
+            useCode = sendCode is not null || !offer.AuthorizationCodeGrant
                 || await page.DisplayAlertAsync(L.T("applications.wallet.title"), L.T("app.wallet.confirmHow"), L.T("app.wallet.enterCode"), L.T("app.first.login"));
         }
         else if (!offer.AuthorizationCodeGrant)
@@ -65,7 +66,12 @@ public sealed class DeepLinkRouter(WalletClient wallet, IServiceProvider service
             string? code = null;
             if (offer.TxCode is { } requirement)
             {
-                code = await page.DisplayPromptAsync(L.T("app.wallet.enterCode"), requirement.Description ?? L.T("app.wallet.codeBody"), L.T("app.wallet.add"), L.T("ui.cancel"), maxLength: requirement.Length ?? 8, keyboard: requirement.InputMode == "numeric" ? Keyboard.Numeric : Keyboard.Text);
+                if (sendCode is not null)
+                {
+                    await sendCode();
+                }
+
+                code = await page.DisplayPromptAsync(L.T("app.wallet.enterCode"), sendCode is not null ? L.T("app.wallet.codeSent") : requirement.Description ?? L.T("app.wallet.codeBody"), L.T("app.wallet.add"), L.T("ui.cancel"), maxLength: requirement.Length ?? 8, keyboard: requirement.InputMode == "numeric" ? Keyboard.Numeric : Keyboard.Text);
                 if (string.IsNullOrWhiteSpace(code))
                 {
                     return;

@@ -3,8 +3,9 @@ using System.Text.Json;
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// One application (ADR-049, ADR-051, ADR-088): the first approval, then each country with everything it waits for, the same
-/// content and actions as the portal's page. It looks again every five seconds while a country works on it or a payment is
+/// One application (ADR-049, ADR-051, ADR-088): its status, then each country once as a closed line, the first approval
+/// first (ADR-089). A line opens when it is pressed, and by itself when it waits for the traveller; it holds the same content
+/// and actions as the portal's. It looks again every five seconds while a country works on it or a payment is
 /// being confirmed.
 /// </summary>
 internal sealed class ApplicationPage : LivePage
@@ -22,6 +23,8 @@ internal sealed class ApplicationPage : LivePage
     private List<AttachmentView> _sent = [];
     private ProfileView? _profile;
     private ProfileView? _answer;
+    /// <summary>The lines the traveller opened or closed; they stay so when the page is drawn again.</summary>
+    private readonly Dictionary<Guid, bool> _lines = [];
     private bool _showSent;
     private string? _shown;
 
@@ -127,7 +130,7 @@ internal sealed class ApplicationPage : LivePage
         }
     }
 
-    /// <summary>The application as a whole: who decides first, each country's line in order, and its renewal.</summary>
+    /// <summary>The application as a whole: who decides first, what it waits for, and its renewal.</summary>
     private Border Whole(SubmissionView sub)
     {
         var confirming = sub.Applications.Any(IsConfirming);
@@ -141,8 +144,6 @@ internal sealed class ApplicationPage : LivePage
             new Label { Text = L.T(sub.FirstApproval == "Home" ? "applications.sub.home" : "applications.sub.primary", ("country", firstName)), FontAttributes = FontAttributes.Bold },
             Ui.Note(sub.PaymentMode == "single" ? L.T("applications.sub.single", ("country", firstName)) : string.Empty),
             Ui.Note(L.DateTime(sub.CreatedAt)),
-            .. sub.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1)
-                .Select(a => Ui.TitleWithChip(a.Role == "HomeApproval" ? L.T("applications.homeApproval") : Countries.Name(a.Destination), StatusOf(a), Ui.ToneOf(a.Status))),
             Ui.Note(L.T(sub.CardReleasedAt is null ? "applications.sub.cardWaiting" : "applications.sub.card")),
             Ui.Note(sub.ApprovedUntil is { } until ? L.T("applications.sub.approvedUntil", ("country", firstName), ("when", L.Date(until))) : string.Empty),
         ];
@@ -230,7 +231,11 @@ internal sealed class ApplicationPage : LivePage
 
     internal static string StatusOf(DraftView d) => IsConfirming(d) ? L.T("pay.confirming") : L.Status(d.Status);
 
-    /// <summary>One country's application, with the action it waits for.</summary>
+    /// <summary>The traveller has something to do here, so the line is open by itself.</summary>
+    private static bool NeedsTraveller(DraftView d) =>
+        d.IdentityCheckUrl is not null || d.Status is "InformationRequested" or "RequiresRelink" || (d is { Status: "PaymentRequired", CheckoutUrl: not null } && !IsConfirming(d));
+
+    /// <summary>One country's application as a line that opens, with the action it waits for.</summary>
     /// <param name="unpaid">Part of a draft: it is discarded as a whole, not withdrawn country by country.</param>
     private Border Application(DraftView d, bool unpaid)
     {
@@ -246,7 +251,6 @@ internal sealed class ApplicationPage : LivePage
         ];
         List<IView> rows =
         [
-            Ui.TitleWithChip(d.Role == "HomeApproval" ? $"{L.T("applications.homeApproval")} ({name})" : name, StatusOf(d), Ui.ToneOf(d.Status)),
             Ui.Note($"{d.ProductCode} v{d.ProductVersion}"),
             Ui.Note(string.Join(" · ", facts)),
         ];
@@ -324,12 +328,7 @@ internal sealed class ApplicationPage : LivePage
         if (d.WalletOffer is { } offer)
         {
             rows.Add(Ui.Note(L.T("applications.wallet.body")));
-            rows.Add(Act("applications.wallet.title", "SecondaryButton", () => _router.AddFromOfferAsync(offer, this)));
-            rows.Add(Act("applications.wallet.emailCode", "LinkButton", async () =>
-            {
-                await _api.EmailWalletCodeAsync(d.Id, CancellationToken.None);
-                Ui.Toast(L.T("applications.wallet.codeSent"));
-            }));
+            rows.Add(Act("applications.wallet.title", "SecondaryButton", () => _router.AddFromOfferAsync(offer, this, () => _api.EmailWalletCodeAsync(d.Id, CancellationToken.None))));
         }
 
         if (!unpaid && !Terminal.Contains(d.Status) && d.Status is not "Submitting")
@@ -344,7 +343,8 @@ internal sealed class ApplicationPage : LivePage
             }));
         }
 
-        return Ui.Card([.. rows]);
+        var title = Ui.TitleWithChip(d.Role == "HomeApproval" ? $"{L.T("applications.homeApproval")} ({name})" : name, StatusOf(d), Ui.ToneOf(d.Status));
+        return Ui.Card(Ui.Opening(title, Ui.Lines(rows), _lines.GetValueOrDefault(d.Id, NeedsTraveller(d)), open => _lines[d.Id] = open));
     }
 
     private VerticalStackLayout Reconsideration(DraftView d, string name, int days)

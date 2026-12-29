@@ -879,11 +879,8 @@
     "identityCheckUrl": null,
     "role": "Primary",
     "prepaid": false,
-    "decisionReason": "criteria-met",
-    "decisionReasonLabel": {
-     "en": "All requirements are met",
-     "ar": "استُوفيت جميع المتطلبات"
-    },
+    "decisionReason": null,
+    "decisionReasonLabel": null,
     "decisionNote": null
    },
    {
@@ -1372,11 +1369,8 @@
       "identityCheckUrl": null,
       "role": "Primary",
       "prepaid": false,
-      "decisionReason": "criteria-met",
-      "decisionReasonLabel": {
-       "en": "All requirements are met",
-       "ar": "استُوفيت جميع المتطلبات"
-      },
+      "decisionReason": null,
+      "decisionReasonLabel": null,
       "decisionNote": null
      },
      {

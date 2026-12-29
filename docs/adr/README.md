@@ -93,3 +93,4 @@ Date: 14 December 2026. All records are drafts for approval unless marked otherw
 | [ADR-086](ADR-086-identity-check-per-application.md) | A new application and a renewal need a new chip read and face check; the same application asks nothing twice |
 | [ADR-087](ADR-087-trip-identity-check-before-payment.md) | Trip: details, identity check, payment only when an entry right is needed, then clearance by itself |
 | [ADR-088](ADR-088-applications-list-and-sign-out.md) | One card per application, details inside; sign out in every title bar and Android dialogs in the app's colours |
+| [ADR-089](ADR-089-phone-test-third-list.md) | Chip question with pictures; page picture only after a failed read; one closed line per country; refusal reasons per country, none for approvals; cases always kept; case actions in a bar at the bottom; sign out in My profile |

@@ -1,21 +1,16 @@
-<!-- ADR-088 (Ahmad 29 December 2026): one application: the first approval, then each country with everything it waits for. -->
+<!-- ADR-088 (Ahmad 29 December 2026): one application: its status, then each country once as a closed line, the first approval first (ADR-089). -->
 <script lang="ts">
 	import FormDialog from '@vnti/ui/form-dialog.svelte';
-	import { ChevronLeft, FileText } from '@lucide/svelte';
+	import { ChevronDown, ChevronLeft, FileText } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
-	import Card from '@vnti/ui/card.svelte';
-	import CardHeader from '@vnti/ui/card-header.svelte';
-	import CardTitle from '@vnti/ui/card-title.svelte';
-	import CardDescription from '@vnti/ui/card-description.svelte';
-	import CardContent from '@vnti/ui/card-content.svelte';
 	import Textarea from '@vnti/ui/textarea.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Button, { buttonClass } from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
-	import Journey from '#lib/ui/Journey.svelte';
+	import { enhance } from '$app/forms';
 	import ApplicantFormView from '@vnti/ui/applicant-form.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
@@ -53,8 +48,15 @@
 	const terminal = new Set(['Granted', 'Suspended', 'Refused', 'Withdrawn', 'Revoked', 'NotAccepted']);
 	const pending = $derived(sub.applications.some((d) => moving.has(d.status) || confirmingDraft(d.id)));
 
-	const stopState = (s: string): 'done' | 'refused' | 'active' | 'waiting' =>
-		s === 'Granted' ? 'done' : ['Refused', 'Revoked', 'NotAccepted', 'Withdrawn', 'NotForwarded'].includes(s) ? 'refused' : ['WaitingForApproval', 'Submitting', 'Suspended'].includes(s) ? 'waiting' : 'active';
+	/** The traveller has something to do for this country, so its line is open by itself. */
+	const needsTraveller = (d: (typeof lines)[number]) =>
+		!!d.identityCheckUrl || d.status === 'InformationRequested' || d.status === 'RequiresRelink' || (d.status === 'PaymentRequired' && !!d.checkoutUrl && !confirmingDraft(d.id));
+	/** Lines the traveller opened or closed: they stay so while the page refreshes. */
+	let turned = $state<Record<string, boolean>>({});
+	const isOpen = (d: (typeof lines)[number]) => turned[d.id] ?? needsTraveller(d);
+
+	/** The authorisation whose wallet code was just e-mailed. */
+	const codeSent = $derived(form && 'walletCodeSent' in form ? form.walletCodeSent : null);
 
 	/** ADR-083: the unpaid application to discard, once confirmed. */
 	let discarding = $state(false);
@@ -90,7 +92,6 @@
 			{#if sub.paymentMode === 'single'}<span class="text-muted-foreground">· {t('applications.sub.single', { country: country(sub.firstApprover) })}</span>{/if}
 			<span class="ms-auto text-xs text-muted-foreground">{f.dateTime(sub.createdAt)}</span>
 		</div>
-		<Journey stops={lines.map((a) => ({ key: a.id, title: a.role === 'HomeApproval' ? t('applications.homeApproval') : country(a.destination), detail: confirmingDraft(a.id) ? t('pay.confirming') : status(a.status), state: stopState(a.status) }))} />
 		<p class="text-xs text-muted-foreground">{sub.cardReleasedAt ? t('applications.sub.card') : t('applications.sub.cardWaiting')}</p>
 		{#if sub.approvedUntil}<p class="text-xs">{t('applications.sub.approvedUntil', { country: country(sub.firstApprover), when: f.date(sub.approvedUntil) })}</p>{/if}
 		{#if sub.subStatus === 'Draft' && !sub.applications.some((a) => confirmingDraft(a.id))}
@@ -140,15 +141,14 @@
 	{#each lines as d (d.id)}
 		{@const claims = credentialClaims(d.credentialJws)}
 		{@const authz = (claims?.vnti_authz ?? null) as Record<string, unknown> | null}
-		<Card>
-			<CardHeader>
-						<CardTitle class="text-lg">{d.role === 'HomeApproval' ? `${t('applications.homeApproval')} (${country(d.destination)})` : country(d.destination)} <span class="ms-1 font-mono text-xs font-normal text-muted-foreground">{d.productCode} v{d.productVersion}</span></CardTitle>
-						<CardDescription>
-							<span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}
-						</CardDescription>
-				{#snippet actions()}<Badge variant={statusVariant(d.status) as never}>{confirmingDraft(d.id) ? t('pay.confirming') : status(d.status)}</Badge>{/snippet}
-			</CardHeader>
-			<CardContent class="grid gap-4">
+		<details class="group rounded-panel border bg-card shadow-soft" open={isOpen(d)} ontoggle={(e) => { if (e.currentTarget.open !== isOpen(d)) turned[d.id] = e.currentTarget.open; }}>
+			<summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-panel px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
+				<h2 class="min-w-0 flex-1 font-semibold">{d.role === 'HomeApproval' ? `${t('applications.homeApproval')} (${country(d.destination)})` : country(d.destination)}</h2>
+				<Badge variant={statusVariant(d.status) as never}>{confirmingDraft(d.id) ? t('pay.confirming') : status(d.status)}</Badge>
+				<ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+			</summary>
+			<div class="grid gap-4 border-t px-4 py-4 sm:px-5">
+				<p class="text-xs text-muted-foreground"><span class="font-mono" dir="ltr">{d.productCode} v{d.productVersion}</span> · <span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}</p>
 				{#if d.nextAction && !confirmingDraft(d.id)}<p class="text-sm">{d.nextAction}</p>{/if}
 				{#if d.decisionReasonLabel || d.decisionNote}
 					<div class="rounded-lg border bg-muted/40 p-3 text-sm">
@@ -239,13 +239,25 @@
 						</details>
 						{#if d.walletOffer}
 							<div class="mt-3 grid gap-2 border-t pt-3">
-								<div class="font-medium">{t('applications.wallet.title')}</div>
 								<p class="text-xs text-muted-foreground">{t('applications.wallet.body')}</p>
-								<div><a class={buttonClass('outline', 'sm')} href={d.walletOffer}>{t('applications.wallet.open')}</a></div>
-								<form method="POST" action="?/walletCode" class="flex flex-wrap items-center gap-2">
+								<!-- ADR-089: one button. It has the code e-mailed, then opens the wallet, which asks for it. -->
+								<form
+									method="POST"
+									action="?/walletCode"
+									class="flex flex-wrap items-center gap-2"
+									use:enhance={() => async ({ result, update }) => {
+										const first = codeSent !== d.id;
+										await update({ reset: false, invalidateAll: false });
+										if (result.type === 'success' && first && d.walletOffer) location.href = d.walletOffer;
+									}}>
 									<input type="hidden" name="id" value={d.id} />
-									<Button type="submit" variant="ghost" size="sm">{t('applications.wallet.emailCode')}</Button>
-									{#if form && 'walletCodeSent' in form && form.walletCodeSent === d.id}<span class="text-xs text-muted-foreground">{t('applications.wallet.codeSent')}</span>{/if}
+									{#if codeSent === d.id}
+										<p role="status" class="w-full text-sm">{t('applications.wallet.codeSent')}</p>
+										<a class={buttonClass('outline', 'sm')} href={d.walletOffer}>{t('applications.wallet.open')}</a>
+										<Button type="submit" variant="ghost" size="sm">{t('applications.wallet.again')}</Button>
+									{:else}
+										<Button type="submit" variant="outline" size="sm">{t('applications.wallet.title')}</Button>
+									{/if}
 								</form>
 								<details>
 									<summary class="cursor-pointer text-xs text-muted-foreground">{t('applications.wallet.copy')}</summary>
@@ -259,7 +271,7 @@
 				{#if sub.subStatus !== 'Draft' && !terminal.has(d.status) && d.status !== 'Submitting'}
 					<form method="POST" action="?/withdraw"><input type="hidden" name="id" value={d.id} /><Button type="submit" variant="ghost" size="sm">{t('applications.withdraw')}</Button></form>
 				{/if}
-			</CardContent>
-		</Card>
+			</div>
+		</details>
 	{/each}
 </div>

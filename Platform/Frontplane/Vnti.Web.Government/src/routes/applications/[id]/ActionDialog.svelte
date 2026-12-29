@@ -111,7 +111,7 @@
 						<Label>{t('case.decision.reason')}<Select name="reasonCode" required>
 							<option value="" disabled selected>{t('case.decision.reasonPick')}</option>
 							{#each reasons as r (r.code)}<option value={r.code}>{pick(r.label, page.data.locale)}</option>{/each}
-						</Select></Label>
+						</Select><span class="text-xs font-normal text-muted-foreground">{t(action === 'grant' ? 'case.decision.reasonGrant' : (detail.refusalReasonShown ?? true) ? 'case.decision.reasonShown' : 'case.decision.reasonHidden')}</span></Label>
 						<Label>{t('case.decision.internalNote')}<Textarea name="reasonText" rows={2} required={action === 'refuse'} /><span class="text-xs font-normal text-muted-foreground">{t('case.decision.internalNoteHelp')}</span></Label>
 						{#if detail.travellerNoteAllowed}
 							<Label>{t('case.decision.travellerNote')}<Textarea name="travellerNote" rows={2} maxlength={1000} /><span class="text-xs font-normal text-muted-foreground">{t('case.decision.travellerNoteHelp')}</span></Label>

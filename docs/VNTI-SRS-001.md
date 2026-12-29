@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.32, Claims, identity check per application, trip order (supersedes 3.31; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.33, Chip pictures, one line per country, refusal reasons per country, cases always kept (supersedes 3.32; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 29 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -69,6 +69,7 @@ security team, government stakeholders, and Claude Code\
 | 3.30 | 29 December 2026 | Ahmad (06:19 to 06:33 UTC, "start") | Section 6.39, FR-APP-095 to FR-APP-103, AT-157 to AT-160 added; FR-APP-089 amended (40 seconds); ADR-083 |
 | 3.31 | 29 December 2026 | Ahmad (08:31 UTC "lets remove the refund from the system , we dont have refund here"; 08:33 UTC non-refundable, money taken in error handled by the payment provider later; 08:36 UTC start) | Section 6.40, FR-PAY-025 to FR-PAY-027, FR-APP-104, FR-APP-105, AT-161 to AT-163 added; FR-PAY-001, 002, 006, 009, 017 to 019, FR-APP-024 and FR-APP-102 amended; the finance refund route removed; ADR-084. What happens with a payment after a discard is an assumption (A461) |
 | 3.32 | 29 December 2026 | Ahmad (09:37 to 09:55 UTC, "now start the implemntation" 09:56 UTC) | Section 6.41, FR-OPS-055, FR-APP-106 to FR-APP-113, AT-164 to AT-168 added; FR-PAY-020 to FR-PAY-024 now follow the trip's identity check; ADR-085 to ADR-088 |
+| 3.33 | 29 December 2026 | Ahmad (11:25 to 12:14 UTC, "start" 12:15 UTC) | Section 6.42, FR-APP-114 to FR-APP-119, FR-OPS-056, AT-169 to AT-173 added; FR-OPS-051, FR-OPS-055, FR-AUD-004, FR-APP-112 amended; ADR-089 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -1736,8 +1737,10 @@ tamper-evident.
 **FR-AUD-003 (P0):** Audit records MUST identify actor, role, country,
 action, target, timestamp, reason, correlation ID, and outcome.
 
-**FR-AUD-004 (P0):** The system MUST support configurable retention
-policies by data category and jurisdiction.
+**FR-AUD-004 (P0) (amended v3.33):** The system MUST support configurable retention
+policies by data category and jurisdiction. Cases and travel records are always
+kept unless a deployment sets a period; a setting per country in the portal is
+built when a country asks for it (ADR-089).
 
 **FR-AUD-005 (P0):** The system MUST support consent records with
 purpose, version, timestamp, method, scope, and withdrawal status.
@@ -2858,11 +2861,12 @@ only where its own service asks for that document (ADR-049 amendment).
 is already in the traveller's open application. Otherwise it MUST list only
 the countries not in it. An expired country is renewed, not added.
 
-**FR-OPS-051 (P1) (amended v3.22):** The officer's case page MUST have one
-"Take action" button in its header, which opens a dialog. The officer picks one
+**FR-OPS-051 (P1) (amended v3.22, v3.33):** The officer's case page MUST have one
+"Take action" button, which opens a dialog. The officer picks one
 action (grant, refuse, request information and, where allowed, employer review,
 return to a step or terminate) and one button in the dialog sends it. Claim,
-release, reassign and legal hold are in the same header. The page is
+release, reassign and "Take action" stand in one bar at the bottom of the page,
+always in view. The page is
 the same for a home approval and a destination case. Controls that act on one row of a list (a screening match, a
 declared trip, a waiting event) stay on that row.
 
@@ -3253,7 +3257,7 @@ discarded one stays closed (FR-PAY-027). The traveller is told by e-mail in both
 Decided by Ahmad on 29 December 2026 while testing the app on a phone; ADR-085 to ADR-088.
 
 **FR-OPS-055 (P0):** Every action on a case MUST be refused to a person who does not hold its
-claim, whatever their role. Reassigning and releasing a claim, a legal hold, a request to
+claim, whatever their role. Reassigning and releasing a claim, a request to
 another country, and suspending or revoking an authorisation do not need it.
 
 **FR-APP-106 (P0):** A new application, also after a refusal or a discarded draft, and a
@@ -3278,8 +3282,8 @@ and MUST go for clearance by itself when the right is issued.
 right is not issued or the departure passes. A request that is still under way MUST be used
 by the next trip of the same entry type instead of a second payment.
 
-**FR-APP-112 (P1):** Every signed-in page of the app MUST offer sign out, and MUST ask before
-it signs out.
+**FR-APP-112 (P1) (amended v3.33):** The app MUST offer sign out in My profile, and in Settings
+before the first application, and MUST ask before it signs out.
 
 **FR-APP-113 (P2):** Android's own dialogs in the app (calendar, clock) MUST use the app's
 colours in the light and the dark theme.
@@ -3294,6 +3298,43 @@ colours in the light and the dark theme.
   uses the same request (FR-APP-111).
 - **AT-168 (v3.32):** app on an emulator: the applications list opens one application, sign
   out asks first, the calendar's buttons are readable in light and dark (FR-APP-108, 112, 113).
+## 6.42 Third list of the phone test (v3.33)
+
+Decided by Ahmad on 29 December 2026 while testing the app and the officer portal; ADR-089.
+
+**FR-APP-114 (P1):** The question whether the passport has a chip MUST be answered with pictures
+of a cover with and without the chip symbol, in the web portal and the app. "I'm not sure" MUST
+take the chip way first.
+
+**FR-APP-115 (P0):** The picture of the passport page MUST be offered for a passport with a chip
+only after a failed chip read of that passport in the same application.
+
+**FR-APP-116 (P1):** The scan that fills in the passport details MUST say that its picture stays
+on the phone. That picture MUST NOT be kept or sent.
+
+**FR-APP-117 (P1):** The page of one application MUST show each country once, as a closed line
+with its status, the home or primary country first. A line opens by itself only when that
+country waits for the traveller.
+
+**FR-APP-118 (P1):** "Add to wallet" MUST send the one-time code itself. The traveller MAY ask
+for the code again.
+
+**FR-APP-119 (P0):** The reason of an approval MUST NOT be given to the traveller. The reason of a
+refusal is given unless the country switches it off. When it is off, the country MUST NOT send
+the reason to the hosting country.
+
+**FR-OPS-056 (P1):** The officer MUST see, while deciding, whether the traveller will read the
+reason.
+
+- **AT-169 (v3.33):** a country with the switch off refuses: the traveller's answers hold no
+  reason, only the note; the officer still sees it (FR-APP-119).
+- **AT-170 (v3.33):** a refusal that becomes a grant shows no reason (FR-APP-119).
+- **AT-171 (v3.33):** a case older than any period keeps its content; with a period set it is
+  removed, unless on hold (FR-AUD-004).
+- **AT-172 (v3.33):** app on an emulator: the lines are closed, pressing one opens it, an unpaid
+  one is open; sign out is only at the end of My profile (FR-APP-117, FR-APP-112).
+- **AT-173 (v3.33):** app, real phone: after a failed read and a discarded draft, the new
+  application asks for the chip first (FR-APP-115).
 
 # 7. Business workflows
 

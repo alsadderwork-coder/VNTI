@@ -93,7 +93,7 @@ public sealed class AdapterRegistry
             Id = MovementFeeds, Name = "Border crossings, airline events and bookings (API/PNR, simulated)", Categories = [AdapterCategories.ApiPnr, AdapterCategories.BorderSystem], Direction = "inbound",
             Operations = ["border-event", "airline-event", "booking"], DataCategories = ["document-number", "flight", "crossing time and place"], Availability = ["*"],
             Authentication = "HMAC-SHA256 signature per feed", TimeoutSeconds = 10, RetryPolicy = "sender retries; events are idempotent by source event id",
-            Retention = "Retention:MovementDays per destination", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
+            Retention = "always kept, unless the deployment sets Retention:MovementDays (ADR-089)", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
         },
         new()
         {

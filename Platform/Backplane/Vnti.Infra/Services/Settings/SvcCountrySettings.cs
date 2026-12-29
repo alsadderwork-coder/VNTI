@@ -213,6 +213,7 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 /// <param name="ChipPassportRequired">ADR-063 (walkthrough item 8): only a passport whose chip VNTI verified is accepted; checked before payment.</param>
 /// <param name="ClearanceWindowHours">ADR-063 (walkthrough item 14): how many hours before departure a traveller may ask for trip clearance.</param>
 /// <param name="TravellerNoteFreeText">ADR-063 (walkthrough item 13): an officer may add free text to the note the traveller sees.</param>
+/// <param name="ShowRefusalReason">ADR-089: the traveller reads the reason of a refusal; off: this country does not send it to the hosting country at all. The reason of an approval is never sent.</param>
 public sealed record ApplicationPreferences(
     bool AcceptNonMemberNationals = true,
     int ReapplyAfterDays = 0,
@@ -223,7 +224,8 @@ public sealed record ApplicationPreferences(
     bool ChipPassportRequired = false,
     int ClearanceWindowHours = ApplicationPreferences.DefaultClearanceWindowHours,
     bool TravellerNoteFreeText = true,
-    IReadOnlyList<DocumentBlock>? WithheldDocuments = null)
+    IReadOnlyList<DocumentBlock>? WithheldDocuments = null,
+    bool ShowRefusalReason = true)
 {
     /// <summary>Ahmad 23 December 2026: a trip is added at most 7 days before departure, unless the country sets another window.</summary>
     public const int DefaultClearanceWindowHours = 168;

@@ -73,7 +73,10 @@ public sealed class PilotGovernanceTests(PostgresFixture postgres)
         var jmSupervisor = await SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
         (await jmSupervisor.PostAsync($"/api/countries/JM/applications/{jmCase}/claim", null, ct)).EnsureSuccessStatusCode();
         (await jmSupervisor.PostAsJsonAsync($"/api/countries/JM/applications/{jmCase}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = "Grounds accepted on reconsideration." }, ct)).EnsureSuccessStatusCode();
-        await WaitForDraftsAsync(home, d => Status(d, "JM") == "Granted", "JM granted on reconsideration", ct);
+        drafts = await WaitForDraftsAsync(home, d => Status(d, "JM") == "Granted", "JM granted on reconsideration", ct);
+        // ADR-089: the reason of an approval is not given, and the refusal's reason is gone with it.
+        var grantedView = drafts.Single(d => d.GetProperty("destination").GetString() == "JM");
+        Assert.Equal((JsonValueKind.Null, JsonValueKind.Null), (grantedView.GetProperty("decisionReason").ValueKind, grantedView.GetProperty("decisionReasonLabel").ValueKind));
         // Granted on reconsideration: TT now receives the application (ADR-074 as amended: no payment at application).
         var jmDetail = await jmSupervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCase}", ct);
         Assert.Equal("Reconsideration", jmDetail.GetProperty("decision").GetProperty("stage").GetString());

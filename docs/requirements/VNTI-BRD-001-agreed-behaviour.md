@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.30 (draft, grows page by page) |
+| Version | 0.31 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -269,7 +269,13 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-64 | Web and app: Applications shows one card per application with date, countries, status and waiting actions; approvals per country are inside | READY TO TEST | SRS v3.32 FR-APP-108 |
 | BR-PRF-65 | Web and app, trip: details, identity check, payment only if an entry right is needed, clearance by itself. A failed check costs nothing | READY TO TEST | SRS v3.32 FR-APP-109, 110 |
 | BR-PRF-66 | A waiting trip shows "Waiting for the entry right"; it ends with a reason when the right is refused or the departure passes; the next trip uses a request still under way | READY TO TEST | SRS v3.32 FR-APP-111 |
-| BR-PRF-67 | App: a Sign out icon on every signed-in page, with a question first; the calendar's Cancel and OK are readable in light and dark | READY TO TEST | SRS v3.32 FR-APP-112, 113 |
+| BR-PRF-67 | App: Sign out at the end of My profile (in Settings before the first application), with a question first; the calendar's Cancel and OK are readable in light and dark | READY TO TEST | SRS v3.33 FR-APP-112, v3.32 FR-APP-113 |
+| BR-PRF-68 | Web and app: "Does your passport have a chip?" is two pictures of a cover, with and without the symbol, and "I'm not sure", which tries the chip first | READY TO TEST | SRS v3.33 FR-APP-114 |
+| BR-PRF-69 | App: the picture of the passport page is offered only after a failed chip read in this application | READY TO TEST | SRS v3.33 FR-APP-115 |
+| BR-PRF-70 | App: "Scan to fill in the details" only fills in the fields; its picture stays on the phone | READY TO TEST | SRS v3.33 FR-APP-116 |
+| BR-PRF-71 | Web and app: the page of an application shows each country once as a closed line, the home or primary country first; it is open when that country waits for the traveller | READY TO TEST | SRS v3.33 FR-APP-117 |
+| BR-PRF-72 | Web and app: "Add to wallet" e-mails the code and opens the wallet in one step | READY TO TEST | SRS v3.33 FR-APP-118 |
+| BR-PRF-73 | Web and app: no reason for an approval; the reason of a refusal only from countries that show it | READY TO TEST | SRS v3.33 FR-APP-119 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -349,7 +355,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-52 | Web, app | Discard the draft and start again: the details are filled in, chip and face are asked again; send without them is not possible | READY TO TEST |
 | TS-PRF-53 | Web, app | Traveller who needs an entry right: add a trip, fail the selfie: no payment page, no entry right. Repeat and pass: payment page, pay, the trip goes to "Checking" and then gets its answer without another step | READY TO TEST |
 | TS-PRF-54 | Web, app | Remove a trip that waits for payment and add it again with the same type: the same payment is offered, not a second one | READY TO TEST |
-| TS-PRF-55 | App | Press the Sign out icon on any page: Cancel stays, Sign out leaves. Open a date in light and in dark: both buttons are readable and work | READY TO TEST |
+| TS-PRF-55 | App | Sign out at the end of My profile: Cancel stays, Sign out leaves; no other page has it. Open a date in light and in dark: both buttons are readable and work | READY TO TEST |
+| TS-PRF-56 | App | Fail a chip read, discard the draft, start again: the chip is asked first and the page picture is not offered | READY TO TEST |
+| TS-PRF-57 | Web, app | Open an application with two decided countries: both lines are closed; open the one with a fee due: it is open and shows the payment | READY TO TEST |
+| TS-PRF-58 | INT | JM switches the refusal reason off and refuses: the traveller reads the note, not the reason; test RefusalReasonTests | BUILT |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -418,3 +427,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.28 | 29 Dec 2026 | BR-PRF-52 to 58, TS-PRF-47 to 49 (SRS v3.30, ADR-083); BR-PRF-49 now 40 seconds |
 | 0.29 | 29 Dec 2026 | BR-PRF-57 amended, BR-PRF-59 to 61, TS-PRF-50 and 51 (SRS v3.31, ADR-084) |
 | 0.30 | 29 Dec 2026 | BR-PRF-62 to 67, TS-PRF-52 to 55, BR-PRF-01 and BR-CORE-09 amended (SRS v3.32, ADR-086 to ADR-088) |
+| 0.31 | 29 Dec 2026 | BR-PRF-68 to 73, TS-PRF-56 to 58, BR-PRF-67 and TS-PRF-55 amended (SRS v3.33, ADR-089) |

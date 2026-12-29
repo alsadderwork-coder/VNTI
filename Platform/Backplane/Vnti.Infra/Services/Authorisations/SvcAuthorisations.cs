@@ -70,15 +70,16 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
 
     /// <summary>
     /// Grants the application. A home approval (ADR-049) issues no authorisation: the home country approves its citizen's
-    /// submission, which then goes to the destinations; returns null for it.
+    /// submission, which then goes to the destinations; returns null for it. The reason stays in this country: a traveller
+    /// is not given the reason of an approval (ADR-089).
     /// </summary>
-    public async Task<Authorisation?> GrantAsync(DestinationApplication application, ProductDefinition definition, SubmissionPackageV1 package, string actor, string reason, CancellationToken cancellationToken, LocalText? reasonLabel = null, string? travellerNote = null)
+    public async Task<Authorisation?> GrantAsync(DestinationApplication application, ProductDefinition definition, SubmissionPackageV1 package, string actor, string reason, CancellationToken cancellationToken, string? travellerNote = null)
     {
         var now = timeProvider.GetUtcNow();
         if (definition.Kind == ProductKinds.HomeApproval)
         {
             await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "home-approval.approved", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
-            await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(NextAction: "Approved by your home country; sent to the destinations", ReasonCode: reasonLabel is null ? null : reason, ReasonLabel: reasonLabel, TravellerNote: travellerNote));
+            await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(NextAction: "Approved by your home country; sent to the destinations", TravellerNote: travellerNote));
             return null;
         }
 
@@ -128,8 +129,6 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
             ValidUntil: validUntil,
             WalletOffer: offer.Uri,
             WalletTxCode: offer.TxCode,
-            ReasonCode: reasonLabel is null ? null : reason,
-            ReasonLabel: reasonLabel,
             TravellerNote: travellerNote));
         return authorisation;
     }
