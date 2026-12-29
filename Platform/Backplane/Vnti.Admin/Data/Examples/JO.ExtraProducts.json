@@ -789,10 +789,10 @@
             "maxSizeKb": 2048
           },
           {
-            "code": "accommodation",
+            "code": "loyalty-card",
             "label": {
-              "en": "Proof of accommodation",
-              "ar": "إثبات مكان الإقامة"
+              "en": "Airline loyalty card",
+              "ar": "بطاقة ولاء شركة الطيران"
             },
             "required": false,
             "mediaTypes": [

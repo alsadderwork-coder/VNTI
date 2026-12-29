@@ -47,7 +47,7 @@ public sealed class TravellerProfileController : ControllerBase
 
     [HttpPut("profile/personal")]
     [RequiredPermission(Permissions.ProfileSelf)]
-    public async Task<IResult> UpdatePersonal([FromBody] PersonalDetails details, [FromServices] SvcProfile svc, CancellationToken ct)
+    public async Task<IResult> UpdatePersonal([FromBody] PersonalInput details, [FromServices] SvcProfile svc, CancellationToken ct)
     {
         var user = User;
         await svc.UpdatePersonalAsync(user.AccountId(), details, ct);
@@ -101,6 +101,18 @@ public sealed class TravellerProfileController : ControllerBase
         var (mediaType, content) = await photos.OpenAsync(traveller.Id, FacePhotos.Page(id), User.Subject(), purpose: null, ct);
         return Results.File(content, mediaType);
     }
+
+    // ADR-083: the face on that picture, shown to the traveller before the selfie. 404 where no face service cut it out.
+    [HttpGet("profile/documents/{id:guid}/portrait")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> PassportPortrait([FromRoute] Guid id, [FromServices] SvcProfile svc, CancellationToken ct) =>
+        Results.File(await svc.PageFaceAsync(User.AccountId(), id, ct), "image/jpeg");
+
+    // ADR-083: the passport step. The chip gives the passport and the personal details; the face check comes later.
+    [HttpPost("profile/passport/chip")]
+    [RequiredPermission(Permissions.ProfileSelf)]
+    public async Task<IResult> ReadPassport([FromBody] ChipDataInput input, [FromServices] SvcProfile svc, CancellationToken ct) =>
+        Results.Ok(await svc.ReadPassportAsync(User.AccountId(), input.Data(), ct));
 
     [HttpGet("profile/continuity")]
     [RequiredPermission(Permissions.ProfileSelf)]

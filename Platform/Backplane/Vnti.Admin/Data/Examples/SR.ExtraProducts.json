@@ -2255,14 +2255,14 @@
             "maxSizeKb": 2048
           },
           {
-            "code": "accommodation",
+            "code": "loyalty-card",
             "label": {
-              "nl": "Bewijs van verblijf",
-              "en": "Proof of accommodation",
-              "es": "Comprobante de alojamiento",
-              "ar": "إثبات الإقامة"
+              "nl": "Loyaliteitskaart van een luchtvaartmaatschappij",
+              "en": "Airline loyalty card",
+              "es": "Tarjeta de fidelidad de aerolínea",
+              "ar": "بطاقة ولاء شركة الطيران"
             },
-            "required": true,
+            "required": false,
             "mediaTypes": [
               "application/pdf",
               "image/jpeg",

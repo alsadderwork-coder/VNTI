@@ -13,7 +13,8 @@ public sealed record MrzHolder(string Names, bool NamesFull, string DateOfBirth,
 /// <summary>
 /// ADR-063 (walkthrough item 6): the name, date of birth and nationality the traveller typed must be the ones in the
 /// document's MRZ. Names are compared after the Doc 9303 Part 3 rules for the MRZ: upper case, letters without
-/// diacritics, any other character as a filler; a full name field may be a truncation of the typed name.
+/// diacritics, any other character as a filler; a full name field may be a truncation of the typed name. ADR-083: the
+/// same words divided or ordered differently are the same name (<see cref="PassportNames.Fit"/>).
 /// </summary>
 public static class MrzHolderCheck
 {
@@ -54,7 +55,7 @@ public static class MrzHolderCheck
         var problems = new List<string>();
         // Either transliteration a state may use (Doc 9303 Part 3: for example Ä as A or AE) is accepted.
         var forms = Transliterations.Select(expanded => (Surname: ToMrz(surname, expanded), Given: ToMrz(givenNames, expanded))).Distinct().ToList();
-        if (!forms.Any(f => NamesMatch(mrz, f.Surname, f.Given)))
+        if (!forms.Any(f => NamesMatch(mrz, f.Surname, f.Given)) && PassportNames.Fit(mrz, PassportNames.Full(givenNames, surname)) is null)
         {
             var parts = mrz.Names.Split("<<", 2, StringSplitOptions.None);
             var mrzSurname = parts[0];

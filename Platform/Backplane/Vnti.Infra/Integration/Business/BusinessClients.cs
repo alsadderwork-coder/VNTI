@@ -163,6 +163,13 @@ public sealed class BusinessIdentityVerificationClient(V1.IdentityVerification.I
                 ? new IdentityPhotos(result.HasPassportPhoto ? result.PassportPhoto.ToByteArray() : null, result.HasLivePhoto ? result.LivePhoto.ToByteArray() : null)
                 : null);
     }
+
+    public async Task<byte[]?> PortraitAsync(string providerId, byte[] picture, CancellationToken cancellationToken)
+    {
+        var message = new V1.PortraitRequest { ProviderId = providerId, Picture = ByteString.CopyFrom(picture) };
+        var result = await calls.CallAsync(AdapterIds.Kyc, options => client.PortraitAsync(message, options), cancellationToken);
+        return result.HasPortrait ? result.Portrait.ToByteArray() : null;
+    }
 }
 
 public sealed class BusinessNotificationClient(V1.Notifications.NotificationsClient client, BusinessCalls calls) : INotificationProvider

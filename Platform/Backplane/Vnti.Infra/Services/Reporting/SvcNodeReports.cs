@@ -67,7 +67,7 @@ public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvi
         var session = unitOfWork.Session;
 
         var received = await session.Query<DestinationApplication>()
-            .Where(a => a.ReceivedAt >= start && a.ReceivedAt < end)
+            .Where(a => a.ReceivedAt >= start && a.ReceivedAt < end && !a.Discarded)
             .Select(a => new { a.Status, a.ProductCode, a.ReceivedAt, a.DecidedAt, a.DecisionDueAt, a.Expedited })
             .ToListAsync(cancellationToken);
 

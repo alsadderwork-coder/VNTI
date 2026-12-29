@@ -819,14 +819,14 @@
     },
     "attachments": [
       {
-        "code": "accommodation",
+        "code": "loyalty-card",
         "label": {
-          "en": "Proof of accommodation",
-          "ar": "إثبات السكن"
+          "en": "Airline loyalty card",
+          "ar": "بطاقة ولاء شركة الطيران"
         },
         "hint": {
-          "en": "Hotel booking or an invitation letter (synthetic test files only).",
-          "ar": "حجز فندقي أو خطاب دعوة (ملفات اختبار فقط)."
+          "en": "The card or a screenshot of your membership with the airline (synthetic test files only).",
+          "ar": "البطاقة أو لقطة شاشة لعضويتك لدى شركة الطيران (ملفات اختبار فقط)."
         },
         "required": false,
         "mediaTypes": [

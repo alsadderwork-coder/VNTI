@@ -26,7 +26,8 @@ using Vnti.Infra.Settings;
 namespace Vnti.Infra.Services.Travellers;
 
 /// <summary>A name or nationality change the traveller asks for with a new passport. Date of birth is not here: that is a correction.</summary>
-public sealed record ContinuityRequestInput(string GivenNames, string Surname, string Nationality, string Reason);
+/// <param name="FullName">ADR-083: the new name in one field, as written in the new passport, in place of its parts.</param>
+public sealed record ContinuityRequestInput(string? GivenNames, string? Surname, string Nationality, string Reason, string? FullName = null);
 
 public sealed record ContinuityView(Guid Id, ContinuityChange Change, ContinuityStatus Status, string Reason, DateTimeOffset CreatedAt, DateTimeOffset? ResolvedAt, string? DecisionNote);
 
@@ -76,9 +77,9 @@ public sealed class SvcIdentityContinuity(UnitOfWork vault, SvcAudit vaultAudit,
             throw ServiceProblemException.Conflict("document-verified", "add the new passport that shows the changed details first");
         }
 
-        if (string.IsNullOrWhiteSpace(input.GivenNames) || string.IsNullOrWhiteSpace(input.Surname) || input.Nationality is not { Length: 3 })
+        if (input.GivenNames is null || string.IsNullOrWhiteSpace(input.Surname) || input.Nationality is not { Length: 3 })
         {
-            throw ServiceProblemException.Invalid("details", "given names, surname and a 3-letter nationality code (ICAO Doc 9303) are required");
+            throw ServiceProblemException.Invalid("details", "the name and a 3-letter nationality code (ICAO Doc 9303) are required");
         }
 
         if (string.IsNullOrWhiteSpace(input.Reason) || input.Reason.Length > 500)

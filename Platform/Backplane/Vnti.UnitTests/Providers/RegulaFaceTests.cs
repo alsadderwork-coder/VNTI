@@ -57,6 +57,36 @@ public sealed class RegulaFaceTests
         Assert.Contains(method, result.Evidence.Single(e => e.Kind == "FaceMatch").Method, StringComparison.Ordinal);
     }
 
+    /// <summary>ADR-083: a page shows the photo large and often a second time small; the large one is shown to the traveller.</summary>
+    [Theory]
+    [InlineData("""{"code":0,"results":{"detections":[{"crop":"/9j/AQ==","roi":[300,300,40,60]},{"crop":"/9j/Ag==","roi":[10,20,200,280]}]}}""", 2)]
+    [InlineData("""{"code":2,"results":{"detections":[]}}""", null)]
+    [InlineData("""{"code":2}""", null)]
+    public async Task The_largest_face_of_the_page_is_the_portrait(string answer, int? last)
+    {
+        JsonElement sent = default;
+        using var http = new HttpClient(new Stub(r =>
+        {
+            Assert.Equal("/api/detect", r.RequestUri!.AbsolutePath);
+            using var body = JsonDocument.Parse(r.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+            sent = body.RootElement.Clone();
+            return new(HttpStatusCode.OK) { Content = new StringContent(answer, Encoding.UTF8, "application/json") };
+        })) { BaseAddress = new Uri("http://face-api/") };
+        var portrait = await new RegulaFaceVerificationProvider(http, 0.75m, NullLogger<RegulaFaceVerificationProvider>.Instance).PortraitAsync("regula-face", [1, 2, 3], TestContext.Current.CancellationToken);
+        Assert.Equal(last, portrait?[^1]);
+        Assert.Equal("AQID", sent.GetProperty("image").GetString());
+        Assert.Equal(300, sent.GetProperty("processParam").GetProperty("outputImageParams").GetProperty("crop").GetProperty("size")[0].GetInt32());
+    }
+
+    [Theory]
+    [InlineData("""{"code":200}""")]
+    [InlineData("""{"code":203}""")]
+    public async Task A_detection_that_did_not_run_says_nothing_about_the_picture(string answer)
+    {
+        using var http = new HttpClient(new Stub(_ => new(HttpStatusCode.OK) { Content = new StringContent(answer, Encoding.UTF8, "application/json") })) { BaseAddress = new Uri("http://face-api/") };
+        await Assert.ThrowsAsync<ProviderUnavailableException>(() => new RegulaFaceVerificationProvider(http, 0.75m, NullLogger<RegulaFaceVerificationProvider>.Instance).PortraitAsync("regula-face", [1], TestContext.Current.CancellationToken));
+    }
+
     private static string Match(string similarity, int code = 0) => $$"""{"code":{{code}},"results":[{"firstIndex":0,"secondIndex":1,"similarity":{{similarity}}}]}""";
 
     [Theory]

@@ -57,12 +57,15 @@ public sealed class SvcDocumentReview(UnitOfWork vault, SvcAudit vaultAudit, Svc
     /// <summary>The method destinations read next to the evidence.</summary>
     public const string OfficerMethod = "no chip: an officer compared a picture of the passport page with the details and the live photo";
 
+    /// <summary>ADR-083: the same check for a passport that has a chip which the traveller's phone could not read.</summary>
+    public const string UnreadChipMethod = "chip not read: an officer compared a picture of the passport page with the details and the live photo";
+
     /// <summary>The evidence of an officer's check. It stands where the chip's signature would.</summary>
     public static EvidenceRecord OfficerCheck(TravelDocument document, string country, string? vettingBasis, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(document);
-        var record = EvidenceRecord.Create(Guid.CreateVersion7(), document.TravellerId, document.Id, EvidenceKind.DocumentAuthenticity, EvidenceOutcome.Passed, null, VntiEvidence.HomeProvider, "officer:no-chip", now, now.AddDays(365));
-        record.Method = OfficerMethod;
+        var record = EvidenceRecord.Create(Guid.CreateVersion7(), document.TravellerId, document.Id, EvidenceKind.DocumentAuthenticity, EvidenceOutcome.Passed, null, VntiEvidence.HomeProvider, document.ChipUnreadable ? "officer:chip-not-read" : "officer:no-chip", now, now.AddDays(365));
+        record.Method = document.ChipUnreadable ? UnreadChipMethod : OfficerMethod;
         record.ProcessingLocation = VntiEvidence.HomeProvider;
         record.VettingCountry = country;
         record.VettingBasis = vettingBasis ?? VettingBases.Home;
@@ -105,6 +108,12 @@ public sealed class SvcDocumentReview(UnitOfWork vault, SvcAudit vaultAudit, Svc
         if (!open)
         {
             throw ServiceProblemException.Conflict("on-hold", "this picture was already sent for a check");
+        }
+
+        // ADR-083: without a face there is nothing to compare the selfie with. Where no face service answers, the officer sees it.
+        if (await profiles.PageFaceAsync(content, cancellationToken) is { Unavailable: false, Face: null })
+        {
+            throw ServiceProblemException.Invalid("no-face", "no face was found on this picture: take a new one that shows the whole photo page, sharp and without reflections");
         }
 
         await photos.KeepPageAsync(traveller.Id, document.Id, content, cancellationToken);

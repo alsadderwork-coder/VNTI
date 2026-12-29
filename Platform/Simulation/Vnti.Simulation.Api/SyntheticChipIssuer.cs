@@ -50,7 +50,8 @@ public sealed class SyntheticChipIssuer
     }
 
     /// <param name="extraGroups">ADR-063: further data groups (DG14, DG15 with a simulated chip's public keys) to sign into the SOD.</param>
-    public SyntheticChip Issue(string issuingCountry, string documentNumber, string surname, string givenNames, DateOnly dateOfBirth, string faceToken, IReadOnlyDictionary<int, byte[]>? extraGroups = null)
+    /// <param name="expires">ADR-083: the date of expiry in DG1; left as filler when the caller does not know it.</param>
+    public SyntheticChip Issue(string issuingCountry, string documentNumber, string surname, string givenNames, DateOnly dateOfBirth, string faceToken, IReadOnlyDictionary<int, byte[]>? extraGroups = null, DateOnly? expires = null)
     {
         var number = documentNumber.ToUpperInvariant();
         var foreign = number.StartsWith("FOREIGN", StringComparison.Ordinal);
@@ -59,7 +60,7 @@ public sealed class SyntheticChipIssuer
 
         // ADR-063 (walkthrough item 6): a number starting MISMATCH carries another date of birth in DG1, to test the comparison.
         var printedBirth = number.StartsWith("MISMATCH", StringComparison.Ordinal) ? dateOfBirth.AddDays(1) : dateOfBirth;
-        var dg1 = Dg1(Td3(issuingCountry.ToUpperInvariant(), number, surname, givenNames, printedBirth));
+        var dg1 = Dg1(Td3(issuingCountry.ToUpperInvariant(), number, surname, givenNames, printedBirth, expires));
         var dg2 = Encoding.UTF8.GetBytes($"synthetic-dg2:{faceToken}");
         var hashes = new Dictionary<int, byte[]> { [1] = SHA256.HashData(dg1), [2] = SHA256.HashData(dg2) };
         foreach (var (group, content) in extraGroups ?? new Dictionary<int, byte[]>())
@@ -139,8 +140,8 @@ public sealed class SyntheticChipIssuer
         return [0x61, (byte)inner.Length, .. inner];
     }
 
-    /// <summary>TD3 MRZ (2 x 44) per Doc 9303 Part 4, with check digits. Expiry is not known to the simulator and is left as filler.</summary>
-    private static string Td3(string issuer, string number, string surname, string givenNames, DateOnly dateOfBirth)
+    /// <summary>TD3 MRZ (2 x 44) per Doc 9303 Part 4, with check digits. Without an expiry date the field is left as filler.</summary>
+    private static string Td3(string issuer, string number, string surname, string givenNames, DateOnly dateOfBirth, DateOnly? expires)
     {
         static string Clean(string value) => new(value.ToUpperInvariant().Select(ch => char.IsAsciiLetterOrDigit(ch) ? ch : '<').ToArray());
 
@@ -161,8 +162,8 @@ public sealed class SyntheticChipIssuer
         }
 
         var dob = dateOfBirth.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture);
-        var expiry = "<<<<<<";
-        var line2 = $"{field}{check}{issuer}{dob}{CheckDigit(dob)}<{expiry}<{optional}{CheckDigit(optional)}";
+        var expiry = expires?.ToString("yyMMdd", System.Globalization.CultureInfo.InvariantCulture);
+        var line2 = $"{field}{check}{issuer}{dob}{CheckDigit(dob)}<{(expiry is null ? "<<<<<<<" : $"{expiry}{CheckDigit(expiry)}")}{optional}{CheckDigit(optional)}";
         line2 += CheckDigit(line2[..10] + line2[13..20] + line2[21..43]);
         return line1 + line2;
     }

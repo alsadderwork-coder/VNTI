@@ -77,6 +77,17 @@ public sealed partial class SvcCaseReview
             query = query.Where(a => a.Status == q.Status);
         }
 
+        else if (string.IsNullOrWhiteSpace(q.Number))
+        {
+            // ADR-083: an unpaid application is the traveller's draft. An officer finds it by its number or that status.
+            query = query.Where(a => a.Status != ApplicationStatus.AwaitingPayment);
+        }
+
+        if (string.IsNullOrWhiteSpace(q.Number))
+        {
+            query = query.Where(a => !a.Discarded);
+        }
+
         if (range is not null)
         {
             query = query.Where(a => a.ReceivedAt >= range.From && a.ReceivedAt < range.To);

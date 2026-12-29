@@ -97,6 +97,32 @@ public sealed class PassportWithoutChipTests(PostgresFixture postgres)
     }
 
     [Fact]
+    public async Task A_chip_that_could_not_be_read_is_told_apart_from_a_passport_without_one()
+    {
+        // ADR-083: the officer sees why there is no chip evidence, and the record says so afterwards.
+        await using var stack = await PilotStack.StartAsync(postgres);
+        var ct = TestContext.Current.CancellationToken;
+        var sim = stack.Client("simulators");
+        var client = stack.Client("home-tt");
+        PilotStack.UseToken(client, await TravellerFlow.RegisterAndSignInAsync(client, sim, $"unread-{Guid.NewGuid():N}@example.test", ct));
+        (await client.PutAsJsonAsync("/api/traveller/profile/personal", new { fullName = $"Rana Unread{Guid.NewGuid():N}"[..18], dateOfBirth = "1991-03-03", nationality = "TTO" }, ct)).EnsureSuccessStatusCode();
+        var added = await client.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", number = $"NC{Random.Shared.Next(1000000, 9999999)}", expiresOn = "2034-01-01", withoutChip = true, chipUnreadable = true }, ct);
+        added.EnsureSuccessStatusCode();
+        var id = (await added.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("id").GetGuid();
+        (await client.PostAsJsonAsync($"/api/traveller/profile/documents/{id}/page", new { mediaType = "image/png", contentBase64 = Convert.ToBase64String(SyntheticPortrait.Passport("page")) }, ct)).EnsureSuccessStatusCode();
+        (await client.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
+
+        var officer = await ReviewerAsync(stack, sim, ct);
+        var @case = (await officer.GetFromJsonAsync<JsonElement>("/api/platform/document-reviews", ct)).EnumerateArray().Single(c => c.GetProperty("documentId").GetGuid() == id);
+        var document = @case.GetProperty("document");
+        Assert.Equal((true, "NotReadable", "TTO"), (document.GetProperty("chipUnreadable").GetBoolean(), document.GetProperty("chipStatus").GetString(), document.GetProperty("issuingCountry").GetString()));
+        (await officer.PostAsJsonAsync($"/api/platform/document-reviews/{@case.GetProperty("id").GetGuid()}/decide", new { decision = "accept", note = (string?)null }, ct)).EnsureSuccessStatusCode();
+        var profile = await client.GetFromJsonAsync<JsonElement>("/api/traveller/profile", ct);
+        Assert.Equal("Active", profile.GetProperty("status").GetString());
+        Assert.Equal("NotReadable", profile.GetProperty("documents")[0].GetProperty("chipStatus").GetString());
+    }
+
+    [Fact]
     public async Task A_refused_passport_leaves_the_profile_and_another_one_can_be_added()
     {
         await using var stack = await PilotStack.StartAsync(postgres);

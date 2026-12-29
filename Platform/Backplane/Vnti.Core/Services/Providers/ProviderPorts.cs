@@ -223,6 +223,12 @@ public interface IIdentityVerificationProvider
 {
     /// <summary>Verifies with the registered provider <paramref name="providerId"/>. Throws <see cref="ProviderUnavailableException"/> on outage or timeout.</summary>
     Task<IdentityVerificationResult> VerifyAsync(string providerId, IdentityVerificationRequest request, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// ADR-083: the face on a picture of a passport page, cut out to the shape of a passport photo; null when the picture
+    /// shows no face. A provider without this service is unavailable for it, like one that cannot be reached.
+    /// </summary>
+    Task<byte[]?> PortraitAsync(string providerId, byte[] picture, CancellationToken cancellationToken) => throw new ProviderUnavailableException(providerId);
 }
 
 /// <summary>A provider could not be reached or answered incompletely; callers must not treat it as a result.</summary>

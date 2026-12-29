@@ -27,6 +27,9 @@ public class Submission
 
     /// <summary>When the card and wallet copies were released (ADR-049 decision 8).</summary>
     public virtual DateTimeOffset? CardReleasedAt { get; set; }
+
+    /// <summary>ADR-083: the traveller discarded or replaced this application before paying it.</summary>
+    public virtual DateTimeOffset? DiscardedAt { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 

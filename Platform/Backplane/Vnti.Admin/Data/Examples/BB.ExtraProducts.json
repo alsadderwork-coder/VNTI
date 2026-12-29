@@ -1116,11 +1116,11 @@
         },
         "attachments": [
           {
-            "code": "accommodation",
+            "code": "loyalty-card",
             "label": {
-              "en": "Proof of accommodation",
-              "es": "Comprobante de alojamiento",
-              "ar": "إثبات الإقامة"
+              "en": "Airline loyalty card",
+              "es": "Tarjeta de fidelidad de aerolínea",
+              "ar": "بطاقة ولاء شركة الطيران"
             },
             "required": false,
             "mediaTypes": [
@@ -2334,15 +2334,15 @@
             "maxSizeKb": 2048
           },
           {
-            "code": "accommodation",
+            "code": "loyalty-card",
             "label": {
-              "en": "Proof of accommodation",
-              "fr": "Justificatif d'hébergement",
-              "ht": "Prèv kote w ap rete",
-              "es": "Comprobante de alojamiento",
-              "ar": "إثبات الإقامة"
+              "en": "Airline loyalty card",
+              "fr": "Carte de fidélité de compagnie aérienne",
+              "ht": "Kat fidelite konpayi avyon",
+              "es": "Tarjeta de fidelidad de aerolínea",
+              "ar": "بطاقة ولاء شركة الطيران"
             },
-            "required": true,
+            "required": false,
             "mediaTypes": [
               "application/pdf",
               "image/jpeg",

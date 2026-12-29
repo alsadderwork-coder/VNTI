@@ -188,6 +188,18 @@ message SettlementRecords {
 
 service IdentityVerification {
   rpc Verify (IdentityVerificationRequest) returns (IdentityVerificationResult);
+  // ADR-083: the face on a picture of a passport page, for the traveller to see before the selfie.
+  rpc Portrait (PortraitRequest) returns (PortraitResult);
+}
+
+message PortraitRequest {
+  string provider_id = 1;
+  bytes picture = 2;
+}
+
+message PortraitResult {
+  // Absent when the picture shows no face.
+  optional bytes portrait = 1;
 }
 
 message BiometricCapture {

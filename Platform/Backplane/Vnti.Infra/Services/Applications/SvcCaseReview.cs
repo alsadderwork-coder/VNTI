@@ -568,6 +568,7 @@ public sealed partial class SvcCaseReview(
             await workflow.CancelWaitsAsync(application.Id, cancellationToken);
         }
 
+        application.Discarded = withdraw.Discarded;
         await caseStatus.MoveAsync(application, ApplicationStatus.Withdrawn, "applicant", withdraw.Reason, cancellationToken);
     }
 

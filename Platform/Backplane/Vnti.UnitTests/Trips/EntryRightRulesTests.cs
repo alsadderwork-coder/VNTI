@@ -82,7 +82,8 @@ public sealed class EntryRightRulesTests
 
     public static TheoryData<DraftStatus, DraftStatus[], SubmissionMainStatus, SubmissionSubStatus> Cases => new()
     {
-        { DraftStatus.PaymentRequired, [DraftStatus.WaitingForApproval, DraftStatus.WaitingForApproval], SubmissionMainStatus.InProgress, SubmissionSubStatus.AwaitingPayment },
+        { DraftStatus.PaymentRequired, [DraftStatus.WaitingForApproval, DraftStatus.WaitingForApproval], SubmissionMainStatus.InProgress, SubmissionSubStatus.Draft },
+        { DraftStatus.InAssessment, [DraftStatus.WaitingForApproval, DraftStatus.PaymentRequired], SubmissionMainStatus.InProgress, SubmissionSubStatus.AwaitingPayment },
         { DraftStatus.InAssessment, [DraftStatus.WaitingForApproval, DraftStatus.WaitingForApproval], SubmissionMainStatus.InProgress, SubmissionSubStatus.FirstApprovalReview },
         { DraftStatus.Granted, [DraftStatus.InAssessment, DraftStatus.InAssessment], SubmissionMainStatus.InProgress, SubmissionSubStatus.UnderReview },
         { DraftStatus.Granted, [DraftStatus.Granted, DraftStatus.InAssessment], SubmissionMainStatus.InProgress, SubmissionSubStatus.PartiallyApproved },

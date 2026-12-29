@@ -274,6 +274,27 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         }
     }
 
+    /// <summary>ADR-083: applications the traveller discarded unpaid, for which a payment arrived all the same (a second tab, a late confirmation).</summary>
+    public async Task<IReadOnlyList<Guid>> DueDiscardRefundsAsync(CancellationToken cancellationToken)
+    {
+        var orders = unitOfWork.Session.Query<PaymentOrder>();
+        return await unitOfWork.Session.Query<DestinationApplication>()
+            .Where(a => a.Discarded && orders.Any(o => o.ApplicationId == a.Id && o.EntryRightId == null && o.Status == PaymentStatus.Paid && o.ProviderCheckoutId != null && o.RefundRequestedAmount == 0))
+            .OrderBy(a => a.UpdatedAt)
+            .Select(a => a.Id)
+            .Take(100)
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>Returns the whole payment of a discarded application.</summary>
+    public async Task RefundDiscardedAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        if (await ForApplicationAsync(applicationId, cancellationToken) is { } order && PaymentLifecycle.CanRefund(order.Status) && PaymentLifecycle.Refundable(order.Amount, order.RefundRequestedAmount) is > 0 and var amount)
+        {
+            await RequestRefundAsync(applicationId, amount, "the traveller had discarded the application before it was paid", Actor, cancellationToken);
+        }
+    }
+
     private Task AuditAsync(global::NHibernate.ISession session, string action, string outcome, PaymentOrder order, string correlation, string? reason, CancellationToken cancellationToken) =>
         audit.AppendAsync(session, new AuditEntry(Actor, action, outcome, TargetType: nameof(PaymentOrder), TargetId: order.Id.ToString(), Reason: reason, CorrelationId: correlation), cancellationToken);
 

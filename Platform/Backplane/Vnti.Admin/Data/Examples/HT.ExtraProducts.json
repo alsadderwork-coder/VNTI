@@ -1135,12 +1135,12 @@
             "maxSizeKb": 2048
           },
           {
-            "code": "accommodation",
+            "code": "loyalty-card",
             "label": {
-              "fr": "Justificatif d'hébergement",
-              "ht": "Prèv kote w ap rete",
-              "en": "Proof of accommodation",
-              "es": "Comprobante de alojamiento"
+              "fr": "Carte de fidélité de compagnie aérienne",
+              "ht": "Kat fidelite konpayi avyon",
+              "en": "Airline loyalty card",
+              "es": "Tarjeta de fidelidad de aerolínea"
             },
             "required": false,
             "mediaTypes": [

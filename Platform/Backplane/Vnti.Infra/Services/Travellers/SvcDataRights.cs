@@ -24,7 +24,7 @@ using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Travellers;
 
-public sealed record DataRequestInput(DataRequestKind Kind, string Reason, PersonalDetails? Proposed);
+public sealed record DataRequestInput(DataRequestKind Kind, string Reason, PersonalInput? Proposed);
 
 public sealed record DataRequestView(Guid Id, DataRequestKind Kind, DataRequestStatus Status, string Reason, PersonalDetails? Proposed, DateTimeOffset CreatedAt, string? DecisionNote, DateTimeOffset? DecidedAt, DateTimeOffset? ErasureDueAt);
 
@@ -114,19 +114,23 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
         var session = vault.Session;
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
         string? proposed = null;
+        PersonalDetails? corrected = null;
         if (input.Kind == DataRequestKind.Correction)
         {
-            if (input.Proposed is not { } p || string.IsNullOrWhiteSpace(p.GivenNames) || string.IsNullOrWhiteSpace(p.Surname) || p.Nationality is not { Length: 3 })
+            var current = profiles.ReadPersonal(traveller);
+            var p = input.Proposed is null ? null : SvcProfile.Named(input.Proposed, current);
+            if (p is null || string.IsNullOrWhiteSpace(p.Surname) || p.Nationality is not { Length: 3 })
             {
-                throw ServiceProblemException.Invalid("details", "the corrected given names, surname, date of birth and 3-letter nationality are required");
+                throw ServiceProblemException.Invalid("details", "the corrected name, date of birth and 3-letter nationality are required");
             }
 
-            if (profiles.ReadPersonal(traveller) is null)
+            if (current is null)
             {
                 throw ServiceProblemException.Conflict("no-details", "add your details first; a correction changes verified details");
             }
 
-            proposed = protector.Protect(JsonSerializer.Serialize(Normalise(p), Json));
+            corrected = Normalise(p);
+            proposed = protector.Protect(JsonSerializer.Serialize(corrected, Json));
         }
 
         if (await session.Query<DataSubjectRequest>().AnyAsync(r => r.TravellerId == traveller.Id && r.Kind == input.Kind && r.Status == DataRequestStatus.Open, cancellationToken))
@@ -137,7 +141,7 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
         var request = DataSubjectRequest.Create(Guid.CreateVersion7(), traveller.Id, input.Kind, input.Reason.Trim(), proposed, timeProvider.GetUtcNow());
         await session.SaveAsync(request, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "data-subject.requested", AuditOutcomes.Succeeded, TargetType: nameof(DataSubjectRequest), TargetId: request.Id.ToString(), Reason: input.Kind.ToString(), Purpose: Purpose), cancellationToken);
-        return new DataRequestView(request.Id, request.Kind, request.Status, request.Reason, input.Proposed, request.CreatedAt, null, null, null);
+        return new DataRequestView(request.Id, request.Kind, request.Status, request.Reason, corrected, request.CreatedAt, null, null, null);
     }
 
     public async Task<IReadOnlyList<DataRequestReview>> ReviewListAsync(bool openOnly, string actor, CancellationToken cancellationToken)
@@ -251,6 +255,8 @@ public sealed class SvcDataRights(UnitOfWork vault, SvcAudit vaultAudit, SvcProf
             {
                 await documents.RemoveAsync(attachment, cancellationToken);
             }
+
+            await session.Query<PassportChipRead>().Where(r => r.TravellerId == traveller.Id).DeleteAsync(cancellationToken);
 
             foreach (var check in await session.Query<DocumentReview>().Where(r => r.TravellerId == traveller.Id && r.Note != null).ToListAsync(cancellationToken))
             {

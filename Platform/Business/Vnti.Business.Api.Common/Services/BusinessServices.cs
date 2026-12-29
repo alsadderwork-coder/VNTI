@@ -65,6 +65,12 @@ public sealed class IdentityVerificationService : V1.IdentityVerification.Identi
 {
     public override async Task<V1.IdentityVerificationResult> Verify(V1.IdentityVerificationRequest request, ServerCallContext context) =>
         BusinessMapping.ToMessage(await context.Port<IIdentityVerificationProvider>().VerifyAsync(request.ProviderId, BusinessMapping.FromMessage(request), context.CancellationToken));
+
+    public override async Task<V1.PortraitResult> Portrait(V1.PortraitRequest request, ServerCallContext context)
+    {
+        var portrait = await context.Port<IIdentityVerificationProvider>().PortraitAsync(request.ProviderId, request.Picture.ToByteArray(), context.CancellationToken);
+        return portrait is null ? new V1.PortraitResult() : new V1.PortraitResult { Portrait = Google.Protobuf.ByteString.CopyFrom(portrait) };
+    }
 }
 
 public sealed class NotificationService : V1.Notifications.NotificationsBase
