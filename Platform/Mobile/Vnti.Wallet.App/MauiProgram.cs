@@ -35,6 +35,14 @@ public static class MauiProgram
 #endif
         });
 
+#if ANDROID
+        builder.ConfigureMauiHandlers(handlers =>
+        {
+            handlers.AddHandler<DatePicker, Droid.ThemedDatePickerHandler>();
+            handlers.AddHandler<TimePicker, Droid.ThemedTimePickerHandler>();
+        });
+#endif
+
         builder.Services.AddSingleton(TimeProvider.System);
         builder.Services.AddSingleton(_ => new HttpClient(new BusyHandler(new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(30) });
 #if ANDROID

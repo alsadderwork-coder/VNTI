@@ -2,4 +2,5 @@
 <!-- Dark theme: the light blue of App.xaml (ChipTextDark), because the brand blue is hard to read on a dark dialog. -->
 <resources>
     <color name="colorAccent">#B6CCFF</color>
+    <color name="pickerSurface">#121A2E</color>
 </resources>
