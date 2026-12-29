@@ -61,12 +61,13 @@ public sealed class AppShell : Shell
     protected override void OnNavigated(ShellNavigatedEventArgs args)
     {
         base.OnNavigated(args);
-        if (CurrentPage is not { } page || page.ToolbarItems.Any(i => i.AutomationId == "sign-out"))
+        if (CurrentPage is not { } page || page.ToolbarItems.Any(i => i.ClassId == "sign-out"))
         {
             return;
         }
 
-        page.ToolbarItems.Add(new ToolbarItem(L.T("nav.signOut"), "nav_signout.png", async () => await SignOutAsync(page, _api)) { AutomationId = "sign-out" });
+        // Not AutomationId: Android reads that out as the name of the icon, in place of the translated text.
+        page.ToolbarItems.Add(new ToolbarItem(L.T("nav.signOut"), "nav_signout.png", async () => await SignOutAsync(page, _api)) { ClassId = "sign-out" });
     }
 
     /// <summary>Asks first: the icon is easy to touch by accident, and signing in again needs the password.</summary>
