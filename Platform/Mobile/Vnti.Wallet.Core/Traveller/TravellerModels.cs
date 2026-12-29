@@ -4,22 +4,33 @@ using Vnti.Wallet.Core.Texts;
 namespace Vnti.Wallet.Core.Traveller;
 
 // The home service's traveller API as the app reads it (JSON, camelCase). Enumerations arrive as strings.
-public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality);
+
+/// <param name="FullName">ADR-083: the name as written in the passport, in one field; its parts are for the officers.</param>
+public sealed record PersonalDetails(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? FullName = null)
+{
+    public string Name => FullName ?? $"{GivenNames} {Surname}".Trim();
+}
 
 /// <summary>What the traveller saves (ADR-063): with the number of a residence permit this country issued, or none.</summary>
-public sealed record PersonalInput(string GivenNames, string Surname, DateOnly DateOfBirth, string Nationality, string? ResidencePermitNumber = null);
+public sealed record PersonalInput(string FullName, DateOnly DateOfBirth, string Nationality, string? ResidencePermitNumber = null);
 
 /// <param name="Number">The full number, only for the owner's document in use, so the form can show what was typed.</param>
 /// <param name="WithoutChip">ADR-079: the traveller said this passport has no chip; an officer checks a picture of its page.</param>
-public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt, string? Number = null, bool WithoutChip = false, bool HasPagePicture = false);
+/// <param name="ChipUnreadable">ADR-083: the passport has a chip, but no phone could read it; the same officer check.</param>
+/// <param name="ChipRead">ADR-083: the chip was read and is not asked for again.</param>
+/// <param name="NameShortened">ADR-083: the chip had no room for the whole name, so the traveller writes it in full.</param>
+public sealed record DocumentView(Guid Id, string DocumentType, string IssuingCountry, string NumberMasked, DateOnly ExpiresOn, string Status, string ChipStatus, DateTimeOffset AddedAt, string? Number = null, bool WithoutChip = false, bool HasPagePicture = false,
+    bool ChipUnreadable = false, bool ChipRead = false, bool NameShortened = false);
 
-public sealed record DocumentInput(string DocumentType, string IssuingCountry, string Number, DateOnly ExpiresOn, bool WithoutChip = false);
+/// <param name="IssuingCountry">Not asked for a passport, which says it itself (ADR-083).</param>
+public sealed record DocumentInput(string DocumentType, string? IssuingCountry, string Number, DateOnly ExpiresOn, bool WithoutChip = false, bool ChipUnreadable = false);
 
 public sealed record DocumentTypeView(string Code, string Label, bool TravelDocument);
 
 /// <param name="Mismatches">ADR-063: the typed details the passport does not show (surname, givenNames, dateOfBirth, nationality).</param>
 /// <param name="ReasonCode">ADR-077: why the check did not pass, as far as the traveller may know.</param>
-public sealed record EvidenceView(Guid Id, Guid? DocumentId, string Kind, string Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, IReadOnlyList<string>? Mismatches = null, string? ReasonCode = null);
+/// <param name="Informative">ADR-083: it does not stop the traveller, so it is no reason to give them.</param>
+public sealed record EvidenceView(Guid Id, Guid? DocumentId, string Kind, string Outcome, decimal? Confidence, string Provider, DateTimeOffset ObservedAt, IReadOnlyList<string>? Mismatches = null, string? ReasonCode = null, bool Informative = false);
 
 public sealed record NameView(Guid Id, string Script, string Purpose, string GivenNames, string Surname);
 
@@ -197,6 +208,7 @@ public sealed record FormControlView(string Id, string Kind, Dictionary<string, 
 /// <summary>O37: one file sent with an answer; its code is the requested document's (rfi-1, rfi-2, ...).</summary>
 public sealed record ReplyFile(string Code, string FileName, string MediaType, string ContentBase64);
 
+/// <param name="Answers">ADR-083: what the traveller answered, only while the application is a draft and never when sealed.</param>
 public sealed record DraftView(
     Guid Id,
     Guid SubmissionId,
@@ -222,7 +234,8 @@ public sealed record DraftView(
     string? DecisionReason = null,
     Dictionary<string, string>? DecisionReasonLabel = null,
     string? DecisionNote = null,
-    string? CredentialJws = null);
+    string? CredentialJws = null,
+    Dictionary<string, string>? Answers = null);
 
 /// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);
@@ -326,7 +339,11 @@ public sealed record SubmissionView(
     bool Open = false,
     DateTimeOffset? ApprovedUntil = null,
     string? Main = null,
-    string? SubStatus = null);
+    string? SubStatus = null)
+{
+    /// <summary>ADR-083: not paid yet, so the traveller can change, discard or replace it.</summary>
+    public bool IsDraft => Open && SubStatus == "Draft";
+}
 
 /// <summary>ADR-051: a member country as published to every home: whether it takes applications and hosts citizens of non-members.</summary>
 public sealed record CountryProfileView(string Country, string Participation, string? NationalityCode, bool? AcceptsNonMemberNationals = null, string? FastTrackLanes = null, IReadOnlyList<string>? WithheldDocuments = null, int? ReapplyAfterDays = null, string? TravellerPortalUrl = null, ChosenColours? Colours = null, CountryTitle? Title = null);

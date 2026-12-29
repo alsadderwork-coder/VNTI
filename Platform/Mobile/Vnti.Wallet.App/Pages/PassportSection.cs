@@ -3,18 +3,22 @@ using Vnti.Mrtd;
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// The traveller's one passport (ADR-077), the same fields and rules as the portal (PassportCard.svelte). Until the
-/// identity check its fields can be corrected or the passport removed; afterwards it is shown as verified and a new one
-/// replaces it. A passport without a chip needs a picture of its photo page for an officer (ADR-079). A picture of the
-/// page also fills the fields: the phone reads the two printed lines.
+/// The traveller's one passport (ADR-077) as its own step (ADR-083): the phone reads the chip once, which gives the name,
+/// the date of birth and the passport's details, and it is not asked for again. A passport without a chip, or one whose chip
+/// this phone could not read after a try, needs a picture of its photo page for an officer (ADR-079). Until the identity
+/// check the passport can be removed; afterwards it is shown as verified and a new one replaces it.
 /// </summary>
 internal sealed class PassportSection : ContentView
 {
     private const int LargestPicture = 3 * 1024 * 1024;
     private static readonly string[] PictureTypes = ["image/jpeg", "image/png"];
 
-    private readonly Page _page;
+    /// <summary>A read of the chip failed on this phone, so the picture of the page is offered.</summary>
+    private static bool _chipFailed;
+
+    private readonly LivePage _page;
     private readonly HomeApi _api;
+    private readonly IPassportChipReader _reader;
     private readonly IMrzScanner _scanner;
     private readonly ProfileView _profile;
     private readonly DocumentView? _passport;
@@ -22,20 +26,22 @@ internal sealed class PassportSection : ContentView
     private readonly bool _history;
     private readonly PersonalSection _personal;
     private readonly Func<Task> _reload;
+    private Way _way;
     private bool _replacing;
     private PickedFile? _picture;
     private ScannedMrz? _scanned;
-    private ChoiceBox? _issuer;
     private Entry? _number;
+    private DateBox? _birth;
     private DateBox? _expiry;
-    private ChoiceBox? _chip;
+    private FormField? _pageField;
 
-    /// <param name="reload">Draws the page again after the passport was removed.</param>
+    /// <param name="reload">Draws the page again after the chip was read or the passport was removed.</param>
     /// <param name="history">Shows the passports that were replaced; only the profile page does.</param>
-    public PassportSection(Page page, HomeApi api, IMrzScanner scanner, ProfileView profile, PersonalSection personal, Func<Task> reload, bool history = false)
+    public PassportSection(LivePage page, HomeApi api, IPassportChipReader reader, IMrzScanner scanner, ProfileView profile, PersonalSection personal, Func<Task> reload, bool history = false)
     {
         _page = page;
         _api = api;
+        _reader = reader;
         _scanner = scanner;
         _profile = profile;
         _personal = personal;
@@ -43,7 +49,17 @@ internal sealed class PassportSection : ContentView
         _history = history;
         _passport = ApplicationRules.Passport(profile);
         _open = ApplicationRules.BeforeIdentityCheck(profile);
+        _way = Kept switch { null => Way.Unknown, { ChipUnreadable: true } => Way.Unreadable, { WithoutChip: true } => Way.NoChip, _ => Way.Chip };
         Show();
+    }
+
+    /// <summary>How the home service gets to know the passport. ADR-079: asked, never assumed.</summary>
+    private enum Way
+    {
+        Unknown,
+        Chip,
+        NoChip,
+        Unreadable,
     }
 
     public IReadOnlyList<FormField> Fields { get; private set; } = [];
@@ -54,16 +70,22 @@ internal sealed class PassportSection : ContentView
     private DocumentView? Kept => _open ? _passport : null;
 
     /// <summary>
-    /// Sends the passport only when one of its fields changed, then the picture of its page. The home service is asked
-    /// first what it holds, so a second try after a failure repeats nothing.
+    /// Sends a passport whose chip was not read, when one of its fields changed, then the picture of its page. The home
+    /// service is asked first what it holds, so a second try after a failure repeats nothing. False when the picture was not
+    /// accepted, which its field says. A chip was sent when it was read.
     /// </summary>
-    public async Task SaveAsync()
+    public async Task<bool> SaveAsync()
     {
         var passport = ApplicationRules.Passport(await _api.ProfileAsync(CancellationToken.None));
         if (Editing)
         {
-            var typed = new DocumentInput("P", _issuer!.Value!, FieldRules.DocumentNumber(_number!.Text), _expiry!.Value!.Value, _chip!.Value == "no");
-            if (passport is null || passport.Number != typed.Number || passport.IssuingCountry != typed.IssuingCountry || passport.ExpiresOn != typed.ExpiresOn || passport.WithoutChip != typed.WithoutChip)
+            if (_way is not (Way.NoChip or Way.Unreadable))
+            {
+                return true;
+            }
+
+            var typed = new DocumentInput("P", null, FieldRules.DocumentNumber(_number!.Text), _expiry!.Value!.Value, WithoutChip: true, _way == Way.Unreadable);
+            if (passport is null || passport.Number != typed.Number || passport.ExpiresOn != typed.ExpiresOn || !passport.WithoutChip || passport.ChipUnreadable != typed.ChipUnreadable)
             {
                 passport = await _api.SaveDocumentAsync(typed, CancellationToken.None);
                 ChipPortrait.Forget();
@@ -73,7 +95,17 @@ internal sealed class PassportSection : ContentView
 
         if (passport is { WithoutChip: true } && _picture is { } picture)
         {
-            await _api.SavePassportPageAsync(passport.Id, picture, CancellationToken.None);
+            try
+            {
+                await _api.SavePassportPageAsync(passport.Id, picture, CancellationToken.None);
+            }
+            catch (HomeException e) when (e.Code == "no-face")
+            {
+                _pageField!.Fail(L.T("profile.passport.noFace"));
+                await _pageField.RevealAsync();
+                return false;
+            }
+
             if (_scanned is { } lines)
             {
                 await PrintedMrz.KeepAsync(lines.Text);
@@ -83,12 +115,16 @@ internal sealed class PassportSection : ContentView
                 PrintedMrz.Forget();
             }
         }
+
+        return true;
     }
 
     private void Show()
     {
         List<IView> children = [Ui.SectionTitle(L.T("profile.passport.title")), Ui.Note(L.T(_open ? "profile.passport.lead" : "profile.passport.leadVerified"))];
         List<FormField> fields = [];
+        // Name and date of birth come from the chip, so they show once it was read.
+        _personal.IsVisible = !_open || _way is Way.NoChip or Way.Unreadable || Kept is { ChipRead: true };
         if (_profile is { Status: "CorrectionRequired", PassportCheck: { Status: "PictureRequested" or "Refused" } check })
         {
             children.Add(Ui.Notice(L.T(check.Status == "Refused" ? "profile.passport.refused" : "profile.passport.newPicture"), check.Note, "Danger"));
@@ -96,16 +132,20 @@ internal sealed class PassportSection : ContentView
 
         if (_passport is { } passport && !_open)
         {
-            children.Add(Verified(passport));
+            children.Add(Facts(passport));
             if (passport is { WithoutChip: true, HasPagePicture: false } && !_replacing)
             {
-                var missing = PageField(null);
-                fields.Add(missing);
-                children.Add(missing);
+                fields.Add(PageField(null));
+                children.Add(fields[0]);
             }
 
             if (!_replacing && _profile.Status == "Active")
             {
+                if (_history && !passport.WithoutChip)
+                {
+                    children.Add(ReadAgain(passport));
+                }
+
                 children.Add(Switch("profile.passport.change", true));
             }
         }
@@ -117,10 +157,17 @@ internal sealed class PassportSection : ContentView
                 children.Add(Ui.Notice(null, L.T("profile.passport.changeNote"), "Warning"));
             }
 
-            fields.AddRange(Inputs());
-            children.Add(ScanButton());
-            children.AddRange(fields);
-            children.Add(Ui.Note(L.T("profile.documents.testNumbers")));
+            if (Kept is { ChipRead: true } read)
+            {
+                children.Add(Ui.Notice(L.T("app.passport.read"), L.T("app.passport.readBody"), "Success"));
+                children.Add(Facts(read));
+                children.Add(new PassportFace(_api, read));
+            }
+            else
+            {
+                children.AddRange(Asked(fields));
+            }
+
             if (_replacing)
             {
                 children.Add(Switch("profile.passport.keep", false));
@@ -146,7 +193,110 @@ internal sealed class PassportSection : ContentView
         Content = Ui.Card([.. children]);
     }
 
-    private static VerticalStackLayout Verified(DocumentView passport)
+    /// <summary>What is asked of a passport that is not read yet: whether it has a chip, then only what that way needs.</summary>
+    private List<IView> Asked(List<FormField> fields)
+    {
+        var chip = new ChoiceBox([new Choice("yes", L.T("profile.passport.chipYes")), new Choice("no", L.T("profile.passport.chipNo"))], _way switch { Way.Unknown => null, Way.NoChip => "no", _ => "yes" });
+        chip.Changed += (_, _) => Go(chip.Value == "no" ? Way.NoChip : Way.Chip);
+        fields.Add(FormField.Choice(L.T("profile.passport.chipQuestion"), chip, hint: L.T("profile.passport.chipHelp"), empty: L.T("profile.passport.chipRequired")));
+        List<IView> views = [fields[0]];
+        if (_way == Way.Unknown)
+        {
+            return views;
+        }
+
+        // Kept while the traveller goes from one way to another.
+        _number = new Entry { Text = _number?.Text ?? Kept?.Number, IsTextPredictionEnabled = false, FlowDirection = FlowDirection.LeftToRight };
+        _expiry = new DateBox(_expiry?.Value ?? Kept?.ExpiresOn, DateOnly.FromDateTime(DateTime.Today.AddDays(1)), DateOnly.FromDateTime(DateTime.Today.AddYears(50)));
+        _birth = new DateBox(_birth?.Value ?? _personal.DateOfBirth, new DateOnly(1900, 1, 1), DateOnly.FromDateTime(DateTime.Today));
+        var number = FormField.Text(L.T("profile.passport.number"), _number, v => FieldRules.DocumentNumber(v).Length == 0 ? L.T("app.rule.required") : null);
+        var expiry = FormField.Date(L.T("profile.documents.expiryDate"), _expiry);
+        if (_way == Way.Chip)
+        {
+            FormField[] key = [number, FormField.Date(L.T("field.dateOfBirth"), _birth), expiry];
+            var section = new ChipSection(_page, _reader, _personal.Nationality, () => FormField.CheckAsync(key),
+                (progress, limit) => _reader.ReadAsync(new MrzKey(FieldRules.DocumentNumber(_number.Text), _birth.Value!.Value, _expiry.Value!.Value), progress, async (read, ct) => await _api.ChipChallengeAsync(read.Dg14, read.Dg15, ct), limit),
+                TakeOverAsync);
+            // The step is not done before the chip was read, whatever else is filled in.
+            fields.Add(new FormField(null, section, required: true, () => L.T("app.chip.first")));
+            var instead = Instead();
+            // Only after a try that failed, or at once on a phone that cannot read any chip.
+            instead.IsVisible = _chipFailed || _reader is { Unavailable: not null, TurnOn: null };
+            section.Failed += (_, _) => instead.IsVisible = _chipFailed = true;
+            views.AddRange([Ui.Note(L.T("app.passport.key")), ScanButton(), .. key, fields[^1], instead]);
+            return views;
+        }
+
+        if (_way == Way.Unreadable)
+        {
+            views.Add(Ui.Notice(null, L.T("app.passport.unreadBody"), "Warning"));
+            views.Add(Ui.Pressed(new Button { Text = L.T("app.passport.useChip"), Style = Ui.Style("SecondaryButton") }, () => GoAsync(Way.Chip)));
+        }
+
+        fields.AddRange([PageField(Kept), number, expiry]);
+        views.AddRange(fields.Skip(1));
+        if (Kept is { HasPagePicture: true } pictured)
+        {
+            views.Add(new PassportFace(_api, pictured));
+        }
+
+        views.Add(Ui.Note(L.T("profile.documents.testNumbers")));
+        return views;
+    }
+
+    private VerticalStackLayout Instead() => new()
+    {
+        Spacing = 8,
+        Children =
+        {
+            Ui.Notice(L.T("app.passport.unread"), L.T("app.passport.unreadBody"), "Warning"),
+            Ui.Pressed(new Button { Text = L.T("app.passport.usePage"), Style = Ui.Style("SecondaryButton") }, () => GoAsync(Way.Unreadable)),
+        },
+    };
+
+    private Task GoAsync(Way way)
+    {
+        Go(way);
+        return Task.CompletedTask;
+    }
+
+    private void Go(Way way)
+    {
+        _way = way;
+        _page.Typed = true;
+        Show();
+    }
+
+    /// <summary>Hands the chip to the home service, which checks it, and keeps its photo on this phone for trips.</summary>
+    private async Task TakeOverAsync(ChipReadOutcome chip)
+    {
+        await _api.ReadPassportAsync(chip.Data(), CancellationToken.None);
+        if (chip.Read.Dg2 is { } portrait)
+        {
+            await ChipPortrait.KeepAsync(portrait);
+        }
+
+        PrintedMrz.Forget();
+        _chipFailed = false;
+        await _reload();
+        Ui.Toast(L.T("app.chip.done"));
+    }
+
+    /// <summary>A new or changed phone does not have the chip's photo, which a trip needs. Shown only then.</summary>
+    private VerticalStackLayout ReadAgain(DocumentView passport)
+    {
+        var section = new ChipSection(_page, _reader, passport.IssuingCountry, () => Task.FromResult(true),
+            (progress, limit) => _reader.ReadAsync(new MrzKey(passport.Number!, _personal.DateOfBirth!.Value, passport.ExpiresOn), progress, async (read, ct) => await _api.ChipChallengeAsync(read.Dg14, read.Dg15, ct), limit),
+            TakeOverAsync);
+        var again = Ui.Opening(L.T("app.passport.readAgain"), new VerticalStackLayout { Spacing = 8, Children = { Ui.Note(L.T("app.passport.readAgainBody")), section } });
+        again.IsVisible = false;
+        _ = ShowAsync();
+        return again;
+
+        async Task ShowAsync() => again.IsVisible = passport.Number is not null && await ChipPortrait.RecallAsync() is null;
+    }
+
+    private static VerticalStackLayout Facts(DocumentView passport)
     {
         var facts = new VerticalStackLayout
         {
@@ -160,54 +310,34 @@ internal sealed class PassportSection : ContentView
         };
         if (passport.WithoutChip)
         {
-            facts.Children.Add(Ui.Fact(L.T("profile.passport.chip"), L.T("profile.passport.chipNo")));
+            facts.Children.Add(Ui.Fact(L.T("profile.passport.chip"), L.T(passport.ChipUnreadable ? "profile.passport.chipUnread" : "profile.passport.chipNo")));
         }
 
         return facts;
-    }
-
-    private IEnumerable<FormField> Inputs()
-    {
-        _issuer = new ChoiceBox(Countries.World(), Kept?.IssuingCountry ?? _personal.Nationality);
-        _number = new Entry { Text = Kept?.Number, IsTextPredictionEnabled = false, FlowDirection = FlowDirection.LeftToRight };
-        _expiry = new DateBox(Kept?.ExpiresOn, DateOnly.FromDateTime(DateTime.Today.AddDays(1)), DateOnly.FromDateTime(DateTime.Today.AddYears(50)));
-        // ADR-079: asked, never assumed.
-        _chip = new ChoiceBox([new Choice("yes", L.T("profile.passport.chipYes")), new Choice("no", L.T("profile.passport.chipNo"))], Kept is null ? null : Kept.WithoutChip ? "no" : "yes");
-        var picture = PageField(Kept);
-        picture.IsVisible = _chip.Value == "no";
-        _chip.Changed += (_, _) => picture.IsVisible = _chip.Value == "no";
-        return
-        [
-            FormField.Choice(L.T("profile.passport.issuer"), _issuer),
-            FormField.Text(L.T("profile.passport.number"), _number, v => FieldRules.DocumentNumber(v).Length == 0 ? L.T("app.rule.required") : null),
-            FormField.Date(L.T("profile.documents.expiryDate"), _expiry),
-            FormField.Choice(L.T("profile.passport.chipQuestion"), _chip, hint: L.T("profile.passport.chipHelp"), empty: L.T("profile.passport.chipRequired")),
-            picture,
-        ];
     }
 
     /// <summary>The picture of the photo page of a passport without a chip.</summary>
     private FormField PageField(DocumentView? kept)
     {
         var sent = kept is { WithoutChip: true, HasPagePicture: true };
-        var state = Ui.Note(_picture?.Name ?? string.Empty);
         var choose = new Button { Text = L.T(sent || _picture is not null ? "apply.docs.replace" : "app.file.add"), Style = Ui.Style("SecondaryButton") };
-        var view = new Button { Text = L.T("ui.viewer.view"), Style = Ui.Style("LinkButton"), IsVisible = sent || _picture is not null };
-        var field = new FormField(L.T("profile.passport.page"), new VerticalStackLayout { Spacing = 6, Children = { state, choose, view } }, required: true,
+        var view = Icon.View(_page, L.T("ui.viewer.open", ("name", L.T("profile.passport.page"))), async () =>
+        {
+            var (type, content) = _picture is { } p ? (p.MediaType, p.Content) : ("image/jpeg", await _api.PassportPageAsync(kept!.Id, CancellationToken.None));
+            await ViewerPage.OpenAsync(_page, L.T("profile.passport.page"), type, content);
+        });
+        var line = Ui.FileLine(_picture?.Name ?? L.T("profile.passport.page"), view);
+        line.IsVisible = sent || _picture is not null;
+        var field = _pageField = new FormField(L.T("profile.passport.page"), new VerticalStackLayout { Spacing = 6, Children = { line, choose } }, required: true,
             () => sent || _picture is not null ? null : L.T("profile.passport.pageRequired"), L.T("profile.passport.pageHelp"));
         choose.Clicked += async (_, _) => await Ui.RunAsync(_page, choose, async () =>
         {
             if (await TakeAsync(field))
             {
-                state.Text = _picture!.Name;
-                state.IsVisible = view.IsVisible = true;
+                ((Label)line.Children[0]).Text = _picture!.Name;
+                line.IsVisible = true;
                 choose.Text = L.T("apply.docs.replace");
             }
-        });
-        view.Clicked += async (_, _) => await Ui.RunAsync(_page, view, async () =>
-        {
-            var (type, content) = _picture is { } p ? (p.MediaType, p.Content) : ("image/jpeg", await _api.PassportPageAsync(kept!.Id, CancellationToken.None));
-            await ViewerPage.OpenAsync(_page, L.T("profile.passport.page"), type, content);
         });
         return field;
     }
@@ -254,7 +384,7 @@ internal sealed class PassportSection : ContentView
         if (_scanned?.Data is { } mrz && Editing)
         {
             Fill(mrz);
-            if (_personal.DateOfBirth is { } birth && birth != mrz.DateOfBirth)
+            if (_personal.IsVisible && _personal.DateOfBirth is { } birth && birth != mrz.DateOfBirth)
             {
                 await _page.DisplayAlertAsync(L.T("app.scan.button"), L.T("app.scan.birthDiffers"), L.T("app.ok"));
             }
@@ -265,28 +395,37 @@ internal sealed class PassportSection : ContentView
 
     private void Fill(MrzData mrz)
     {
-        // German passports print the single letter D; the home service holds DEU.
-        var state = mrz.IssuingState.Replace("<", string.Empty, StringComparison.Ordinal);
-        if (Countries.Find(state == "D" ? "DEU" : state) is { } issuer)
-        {
-            _issuer!.Set(issuer.Alpha3);
-        }
-
         _number!.Text = mrz.DocumentNumber;
         if (mrz.DateOfExpiry > DateOnly.FromDateTime(DateTime.Today))
         {
             _expiry!.Set(mrz.DateOfExpiry);
+        }
+
+        _birth!.Set(mrz.DateOfBirth);
+        if (_way != Way.Chip)
+        {
+            _personal.Fill(mrz);
         }
     }
 
     private Button Switch(string text, bool replacing)
     {
         var button = new Button { Text = L.T(text), Style = Ui.Style("SecondaryButton") };
-        button.Clicked += (_, _) =>
+        button.Clicked += async (_, _) =>
         {
+            // Reading the chip draws the page again, so what else was typed on it is saved first.
+            if (replacing && _page.Typed)
+            {
+                await _page.DisplayAlertAsync(L.T(text), L.T("app.saveFirst"), L.T("app.ok"));
+                return;
+            }
+
             _replacing = replacing;
+            _way = replacing ? Way.Unknown : _way;
             _picture = null;
             _scanned = null;
+            _number = null;
+            _expiry = null;
             Show();
         };
         return button;

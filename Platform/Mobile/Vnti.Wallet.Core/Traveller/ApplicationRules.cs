@@ -104,8 +104,16 @@ public static class ApplicationRules
 
     public static DocumentView? Passport(ProfileView profile) => profile.Documents.LastOrDefault(d => d is { Status: "Active", DocumentType: "P" });
 
-    /// <summary>The passport is complete for the identity check: one without a chip also needs the picture of its page (ADR-079).</summary>
-    public static bool PassportReady(ProfileView profile) => Passport(profile) is { } p && (!p.WithoutChip || p.HasPagePicture);
+    /// <summary>
+    /// The passport step is done (ADR-083): the chip was read, once, or a picture of the page is there for a passport whose
+    /// chip is missing or cannot be read (ADR-079).
+    /// </summary>
+    public static bool PassportReady(ProfileView profile) =>
+        Passport(profile) is { } p && (p.WithoutChip ? p.HasPagePicture : p.ChipRead || !BeforeIdentityCheck(profile));
+
+    /// <summary>A selfie can be taken: there is a passport photo to compare it with, and nobody is looking at the profile.</summary>
+    public static bool CanCheckIdentity(ProfileView profile) =>
+        profile.Personal is not null && !UnderReview(profile) && Passport(profile) is { WithoutChip: true, HasPagePicture: true } or { WithoutChip: false, ChipRead: true };
 
     public static string? Nationality(ProfileView profile) => profile.RegisteredNationality ?? profile.Personal?.Nationality;
 
@@ -125,13 +133,19 @@ public static class ApplicationRules
         List<EvidenceView> failed = [.. profile.Evidence
             .GroupBy(e => e.Kind)
             .Select(g => g.MaxBy(e => e.ObservedAt)!)
-            .Where(e => e.Outcome is not ("Passed" or "NotChecked"))];
+            .Where(e => e.Outcome is not ("Passed" or "NotChecked") && !e.Informative)];
         // The home service's own verdict on the document repeats the chip's: one problem, one line, and not about the country.
         var chip = failed.Exists(e => e.Kind is "ChipPassiveAuthentication" or "ChipAuthenticity");
         List<string> lines = [.. failed
             .Where(e => !(chip && e is { Kind: "DocumentAuthenticity", Provider: "vnti-home" }))
             .Select(e =>
             {
+                if (e is { Kind: "DocumentDataMatch", Mismatches.Count: > 0 })
+                {
+                    // What differs, once: the name is one field for the traveller (ADR-083).
+                    return texts.T("profile.identity.mismatch", ("fields", string.Join(texts.IsRightToLeft ? "، " : ", ", e.Mismatches.Select(m => m is "surname" or "givenNames" ? "name" : m).Distinct().Select(m => texts.T($"profile.identity.field.{m}")))));
+                }
+
                 string[] keys = [$"profile.identity.why.{e.Kind}.{e.ReasonCode}", $"profile.identity.why.{e.Kind}", "profile.identity.why.other"];
                 return $"{texts.Status(e.Kind)}: {texts.T(keys.First(k => texts.Has(k)))}";
             })];

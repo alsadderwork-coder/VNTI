@@ -16,6 +16,11 @@ internal sealed record FlowDraft(IReadOnlyList<string> Countries, Dictionary<str
 
     public static FlowDraft Empty { get; } = new([], []);
 
+    /// <summary>ADR-083: the countries and answers of an application that was not paid yet, to change them. Sealed answers do not come back and are typed again.</summary>
+    public static FlowDraft Of(SubmissionView draft) => new(
+        [.. draft.Applications.Where(a => a.Role != "HomeApproval").Select(a => a.Destination).Distinct()],
+        draft.Applications.Where(a => a.Answers is { Count: > 0 }).GroupBy(a => a.Role == "HomeApproval" ? Home : $"{a.Destination}:{a.ProductCode}").ToDictionary(g => g.Key, g => g.First().Answers!));
+
     public static string KeyOf(CatalogueItem item) => $"{item.Destination}:{item.ProductCode}";
 
     public FlowDraft With(IEnumerable<KeyValuePair<string, Dictionary<string, string>>> answers)

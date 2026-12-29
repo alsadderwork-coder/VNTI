@@ -13,6 +13,9 @@ namespace Vnti.Wallet.App.Droid;
 public sealed class NfcPassportChipReader : IPassportChipReader
 {
     private const int TimeoutMilliseconds = 10_000;
+
+    /// <summary>How often the contact may be lost in one read before the holder is asked to start again.</summary>
+    private const int MostLosses = 5;
     private TaskCompletionSource<ChipReadOutcome>? _current;
 
     public string? Unavailable
@@ -30,7 +33,10 @@ public sealed class NfcPassportChipReader : IPassportChipReader
         ? static () => Platform.CurrentActivity?.StartActivity(new global::Android.Content.Intent(global::Android.Provider.Settings.ActionNfcSettings))
         : null;
 
-    public async Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct)
+    public AntennaSpot Antenna =>
+        OperatingSystem.IsAndroidVersionAtLeast(34) && NfcAdapter.GetDefaultAdapter(Platform.AppContext)?.NfcAntennaInfo is { } info ? Spot(info) : AntennaSpot.Usual;
+
+    public async Task<ChipReadOutcome> ReadAsync(MrzKey key, IProgress<ChipReadProgress?> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, CancellationToken ct)
     {
         var activity = Platform.CurrentActivity ?? throw new InvalidOperationException("no foreground activity");
         var adapter = NfcAdapter.GetDefaultAdapter(activity) ?? throw new ChipException(L.T("app.chip.noNfc"));
@@ -54,10 +60,23 @@ public sealed class NfcPassportChipReader : IPassportChipReader
         }
     }
 
-    private sealed class Callback(MrzKey key, IProgress<ChipReadProgress> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, TaskCompletionSource<ChipReadOutcome> completion, CancellationToken ct)
+    [System.Runtime.Versioning.SupportedOSPlatform("android34.0")]
+    private static AntennaSpot Spot(NfcAntennaInfo info)
+    {
+        List<(int X, int Y)> antennas = [];
+        foreach (var antenna in info.AvailableNfcAntennas ?? [])
+        {
+            antennas.Add((antenna.LocationX, antenna.LocationY));
+        }
+
+        return AntennaSpot.Of(info.DeviceWidth, info.DeviceHeight, antennas);
+    }
+
+    private sealed class Callback(MrzKey key, IProgress<ChipReadProgress?> progress, Func<ChipReadResult, CancellationToken, Task<ChipChallengeView?>>? challenge, TaskCompletionSource<ChipReadOutcome> completion, CancellationToken ct)
         : Java.Lang.Object, NfcAdapter.IReaderCallback
     {
         private int _busy;
+        private int _losses;
 
         public void OnTagDiscovered(Tag? tag)
         {
@@ -83,8 +102,15 @@ public sealed class NfcPassportChipReader : IPassportChipReader
             }
             catch (Java.IO.IOException)
             {
-                // Also a TagLostException: the chip answered and then did not.
-                completion.TrySetException(new ChipException(L.T("app.chip.moved")));
+                // Also a TagLostException: the chip answered and then did not. Reader mode stays on, so the passport can come back.
+                if (++_losses < MostLosses)
+                {
+                    progress.Report(null);
+                }
+                else
+                {
+                    completion.TrySetException(new ChipException(L.T("app.chip.moved")));
+                }
             }
             catch (Exception e) when (e is ChipException or System.OperationCanceledException or HttpRequestException or HomeException)
             {
