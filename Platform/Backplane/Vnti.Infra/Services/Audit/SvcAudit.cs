@@ -1,3 +1,4 @@
+using System.Data;
 using NHibernate;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Common;
@@ -71,6 +72,8 @@ public sealed class SvcAudit(ISessionFactory sessionFactory, StoreKind store, Co
     {
         const int pageSize = 500;
         using var session = sessionFactory.OpenStatelessSession();
+        // One snapshot for the events and the head: an event appended in between would look like a broken chain.
+        using var transaction = session.BeginTransaction(IsolationLevel.RepeatableRead);
         var expectedPrevious = AuditHasher.GenesisHash;
         long expectedSequence = 1;
         long checkedCount = 0;
