@@ -78,23 +78,6 @@ public sealed class SimulatorPaymentProvider(HttpClient http, string merchantId)
         return new Checkout(body!.CheckoutId, new Uri(body.CheckoutUrl));
     }
 
-    public async Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken)
-    {
-        using var response = await http.PostAsJsonAsync("payments/v1/refunds", new { request.CheckoutId, request.Amount, request.Currency, request.IdempotencyKey }, SimulatorJson.Options, cancellationToken);
-        if ((int)response.StatusCode >= 500)
-        {
-            throw new ProviderUnavailableException("payments");
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw Core.Services.ServiceProblemException.Conflict("refund-refused", $"the payment provider refused the refund ({(int)response.StatusCode})");
-        }
-
-        var body = await response.Content.ReadFromJsonAsync<RefundResponse>(SimulatorJson.Options, cancellationToken);
-        return body!.RefundId;
-    }
-
     public async Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
         try
@@ -109,8 +92,6 @@ public sealed class SimulatorPaymentProvider(HttpClient http, string merchantId)
     }
 
     private sealed record CheckoutResponse(string CheckoutId, string CheckoutUrl);
-
-    private sealed record RefundResponse(string RefundId);
 }
 
 public sealed class SimulatorIdentityVerificationProvider(HttpClient http) : IIdentityVerificationProvider

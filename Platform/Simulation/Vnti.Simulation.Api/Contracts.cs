@@ -65,47 +65,6 @@ internal static class Payments
         return (checkout, webhook ? await SendAsync(checkout, paid ? "checkout.completed" : "checkout.failed", checkout.Amount, settings, clients, json) : 0);
     }
 
-    /// <summary>
-    /// Accepts a refund and confirms it by webhook a moment later, as a real provider does; the node
-    /// is still inside the request that asked for it, so an immediate webhook would wait on its lock.
-    /// </summary>
-    public static IResult Refund(RefundRequestBody request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
-    {
-        if (state.IsDown("payments"))
-        {
-            return Results.StatusCode(503);
-        }
-
-        if (!state.Checkouts.TryGetValue(request.CheckoutId, out var checkout) || checkout.Status != "paid")
-        {
-            return Results.Conflict(new { error = "checkout not paid" });
-        }
-
-        if (state.Refunds.TryGetValue(request.IdempotencyKey, out var existing))
-        {
-            return Results.Ok(new { refundId = existing });
-        }
-
-        lock (checkout)
-        {
-            if (request.Amount <= 0 || checkout.Refunded + request.Amount > checkout.Amount || !string.Equals(request.Currency, checkout.Currency, StringComparison.OrdinalIgnoreCase))
-            {
-                return Results.Conflict(new { error = "refund exceeds the amount paid" });
-            }
-
-            checkout.Refunded += request.Amount;
-        }
-
-        var refundId = $"re_{Guid.NewGuid():N}"[..24];
-        state.Refunds[request.IdempotencyKey] = refundId;
-        _ = Task.Run(async () =>
-        {
-            await Task.Delay(TimeSpan.FromMilliseconds(300));
-            await SendAsync(checkout, "refund.succeeded", request.Amount, settings, clients, json);
-        });
-        return Results.Ok(new { refundId });
-    }
-
     /// <summary>Test-only: a card holder disputes the payment (opened), and the dispute ends (won or lost).</summary>
     public static async Task<IResult> DisputeAsync(string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients, JsonSerializerOptions json)
     {
@@ -145,8 +104,6 @@ internal static class Payments
         }
     }
 }
-
-public sealed record RefundRequestBody(string CheckoutId, decimal Amount, string Currency, string IdempotencyKey);
 
 internal static class Verification
 {

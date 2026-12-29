@@ -16,12 +16,6 @@ public class PaymentOrder
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset? CompletedAt { get; set; }
 
-    /// <summary>Refunds the provider confirmed.</summary>
-    public virtual decimal RefundedAmount { get; set; }
-
-    /// <summary>Refunds asked of the provider and not yet failed; never more than the amount paid.</summary>
-    public virtual decimal RefundRequestedAmount { get; set; }
-
     /// <summary>ADR-074: set when the order buys an entry right at trip time rather than the application's fee.</summary>
     public virtual Guid? EntryRightId { get; set; }
 

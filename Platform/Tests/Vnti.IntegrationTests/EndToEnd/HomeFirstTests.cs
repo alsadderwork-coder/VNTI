@@ -170,7 +170,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") == "NotForwarded", "TT not sent", ct);
         Assert.False(drafts.Single(d => d.GetProperty("role").GetString() == "Destination").GetProperty("prepaid").GetBoolean());
 
-        // TT never asked for a fee: no order on its node, nothing to refund.
+        // TT never asked for a fee: no order on its node.
         var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
         Assert.Equal(0, (await ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct)).GetArrayLength());
         var submission = await SubmissionAsync(home, ct);

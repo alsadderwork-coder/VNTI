@@ -58,7 +58,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-01 | When this country decides first (home or primary country), a warning banner under the page header says so and lists the destinations waiting for this decision; they receive the application only if it is approved | BUILT in PR 42 (OP item 9) | ADR-049 |
 | BR-CASE-02 | The decision form appears only to the officer who claimed the case; grant or refuse needs a reason code; refuse also needs a written explanation | BUILT in PR 42 (OP item 6) | SvcCaseReview.cs |
 | BR-CASE-03 | Only this country's own risk (likelihood x severity, matched rules) is shown | BUILT | ADR-055 |
-| BR-CASE-04 | Actions are shown by permission, never by role name (Legal hold = supervisor-level permission, Refund = payments.refund) | BUILT in PR 42 (OP items 10,) | |
+| BR-CASE-04 | Actions are shown by permission, never by role name (Legal hold = supervisor-level permission). There is no refund action (SRS v3.31, ADR-084) | BUILT in PR 42 (OP items 10,) | |
 | BR-CASE-05 | The country's traveller screening workflow is selected in Country settings and runs automatically when the application is received | BUILT in PR 42 (OP item 11) | FR-SEC-001 |
 | BR-CASE-06 | Findings show plain-language rule names (EN/AR), code on hover | BUILT in PR 42 (OP item 12) | |
 | BR-CASE-07 | Requests to another member country are made from the Country requests page (application by number, member country drop-down, purpose, legal basis from a lookup, scope), not from the case page; the case page links to the requests about that traveller | BUILT in PR 42 (OP item 13) | |
@@ -70,7 +70,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-13 | The case shows the passport photo and the identity check photo, Trip clearances the selfie of each trip | READY TO TEST | SRS v3.22 FR-APP-057, ADR-076 |
 ### 2.2 Sections built today (top to bottom)
 
-Header (number, service, received, badges, Claim, Legal hold), Submission + Risk, Applicant, Trips, Evidence (evidence list, attachments with SHA-256, financial figures, external checks, screening hits with Resolve), Findings per dimension, Workflow control (supervisors), Decision + Request information, Decision result (authorisation, border sync), Requests and payment (Refund), History, Ask another country.
+Header (number, service, received, badges, Claim, Legal hold), Submission + Risk, Applicant, Trips, Evidence (evidence list, attachments with SHA-256, financial figures, external checks, screening hits with Resolve), Findings per dimension, Workflow control (supervisors), Decision + Request information, Decision result (authorisation, border sync), Requests and payment, History, Ask another country.
 
 ## 3. Trip clearances (replaces Movements)
 
@@ -221,6 +221,7 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | BR-PAY-03 | A country's fees are collected either by its own merchant (default) or by the operator, chosen per country by a setting (demo key `VNTI_PAYMENT_COLLECTION`) | BUILT in PR 54 | FR-PAY-017 |
 | BR-PAY-04 | In operator mode the country's Settlement page still lists its orders as collected; the operator's statement for the country lists the same orders with the amount owed and a digest both sides can quote | BUILT in PR 54 | FR-PAY-019 |
 | BR-PAY-05 | The shared traveller home page (hero, steps, questions, notices, potential countries) is edited in the operator portal, not here; each country's own pre-clearance content stays in this portal | BUILT in PR 54 | FR-OPS-049 |
+| BR-PAY-06 | Fees are not refundable: no refund action, permission or column. The Settlement page names a payment for an application that stayed closed ("Paid for an application that stayed closed") | READY TO TEST | FR-PAY-025, FR-PAY-027 |
 
 ### 8.2 Test scenarios
 
@@ -280,3 +281,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.28 | 25 Dec 2026 | Section 6A passports without a chip (SRS v3.25, ADR-079) |
 | 0.29 | 25 Dec 2026 | BR-APP-03: "Claim next" only while there is a case (SRS v3.29) |
 | 0.30 | 29 Dec 2026 | BR-NCP-06 and 07; section 6A renamed (SRS v3.30, ADR-083) |
+| 0.31 | 29 Dec 2026 | BR-CASE-04 amended, BR-PAY-06 (SRS v3.31, ADR-084) |

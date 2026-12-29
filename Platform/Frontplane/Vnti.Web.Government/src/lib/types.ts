@@ -73,7 +73,7 @@ export interface CaseDetail {
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
 	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null; documents?: { name: string; required: boolean }[] | null; formName?: string | null; answers?: { field: string; label: string; value: string }[] | null }[];
 	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null } | null;
-	payment: { amount: number; currency: string; status: string; completedAt: string | null; refundedAmount: number; refundRequestedAmount: number } | null;
+	payment: { amount: number; currency: string; status: string; completedAt: string | null } | null;
 	authorisation: AuthorisationView | null;
 	/** OP item 8: staff on the page by account id. */
 	staff?: Record<string, StaffRef> | null;
@@ -88,7 +88,7 @@ export interface CaseDetail {
 	/** ADR-049: this country's risk rules; never sent to another country. */
 	risk?: { level: 'low' | 'medium' | 'high' | 'critical'; likelihood: number; severity: number; matched: { id: string; name: string; axis: string; score: number; explanation: string }[]; assessedAt: string; matrix?: string | null } | null;
 	/** ADR-049: the case's part in a submission to several countries. */
-	submission?: { stage: 'firstApproval' | 'destination'; firstApprovalKind: 'home' | 'primary' | null; waitingDestinations: { country: string; productCode: string }[]; collectedForOthers: number | null; paidTo: string | null; collectedShareRefunded: boolean } | null;
+	submission?: { stage: 'firstApproval' | 'destination'; firstApprovalKind: 'home' | 'primary' | null; waitingDestinations: { country: string; productCode: string }[]; collectedForOthers: number | null; paidTo: string | null } | null;
 	/** ADR-059: the answers with the label they were asked with; form names the applicant form a field came from. */
 	answers?: { id: string; label: string; value: string; form: string | null }[] | null;
 	/** ADR-063: the country's decision reasons (outcome grant or refuse) and whether a note to the traveller is allowed. */
@@ -365,8 +365,8 @@ export interface SettlementReport {
 	from: string;
 	to: string;
 	generatedAt: string;
-	lines: { recipient: string; lineCode: string; accountCode: string | null; currency: string; collected: number; refunded: number; chargedBack: number; net: number; tax: number; exemptions: number; exemptedAmount: number }[];
-	totals: { recipient: string; currency: string; collected: number; refunded: number; chargedBack: number; net: number; tax: number }[];
+	lines: { recipient: string; lineCode: string; accountCode: string | null; currency: string; collected: number; chargedBack: number; net: number; tax: number; exemptions: number; exemptedAmount: number }[];
+	totals: { recipient: string; currency: string; collected: number; chargedBack: number; net: number; tax: number }[];
 	reconciliation: {
 		providerAvailable: boolean;
 		orders: number;

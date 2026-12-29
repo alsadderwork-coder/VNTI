@@ -40,7 +40,8 @@ public sealed record StatusExtras(
     string? WalletTxCode = null,
     string? IdentityCheckUrl = null,
     LocalText? ReasonLabel = null,
-    string? TravellerNote = null);
+    string? TravellerNote = null,
+    bool PaidAfterDiscard = false);
 
 /// <summary>
 /// Moves applications through their lifecycle (only allowed transitions), keeps the status history
@@ -103,7 +104,8 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
             extras.WalletTxCode,
             extras.IdentityCheckUrl,
             extras.ReasonLabel,
-            extras.TravellerNote);
+            extras.TravellerNote,
+            extras.PaidAfterDiscard);
         await unitOfWork.Session.EnqueueAsync(application.HomeDeployment, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HomeDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
     }
 

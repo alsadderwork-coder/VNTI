@@ -74,6 +74,25 @@ public sealed class WithdrawHandler(SvcCaseReview review, UnitOfWork unitOfWork)
     }
 }
 
+/// <summary>ADR-084: an application discarded unpaid and paid after all is worked on again.</summary>
+public sealed class ReinstateHandler(SvcPayments payments, UnitOfWork unitOfWork) : IMessageHandler
+{
+    public string MessageType => MessageTypes.Reinstate;
+
+    public string Purpose => MessagePurposes.ApplicationProcessing;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public async Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken)
+    {
+        var body = message.Read<ReinstateV1>();
+        await HomeOwnership.EnsureAsync(unitOfWork, a => a.HomeDraftId == body.DraftId, message.Sender, cancellationToken);
+        await payments.ReinstateAsync(body.DraftId, cancellationToken);
+    }
+}
+
 public sealed class ReconsiderationRequestHandler(SvcCaseReview review, UnitOfWork unitOfWork) : IMessageHandler
 {
     public string MessageType => MessageTypes.ReconsiderationRequest;

@@ -9,7 +9,6 @@ export const P = {
 	authorisationsManage: 'authorisations.manage',
 	crossBorderRequest: 'cross-border.request',
 	crossBorderDecide: 'cross-border.decide',
-	paymentsRefund: 'payments.refund',
 	productsManage: 'products.manage',
 	verifiersManage: 'verifiers.manage',
 	notificationsManage: 'notifications.manage',
@@ -42,7 +41,7 @@ export const HP = {
 const legacy: Record<string, string[]> = {
 	officer: [P.applicationsRead, P.applicationsDecide, P.crossBorderRequest],
 	supervisor: [
-		P.applicationsRead, P.applicationsDecide, P.authorisationsManage, P.paymentsRefund, P.productsManage, P.verifiersManage, P.notificationsManage,
+		P.applicationsRead, P.applicationsDecide, P.authorisationsManage, P.productsManage, P.verifiersManage, P.notificationsManage,
 		P.auditRead, P.reportsRead, P.crossBorderRequest, P.crossBorderDecide, P.integrationsManage
 	],
 	'country-admin': [

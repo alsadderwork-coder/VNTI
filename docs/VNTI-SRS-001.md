@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.30, The passport step, one name field, drafts (supersedes 3.29; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.31, Fees are not refundable (supersedes 3.30; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 29 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -67,6 +67,7 @@ security team, government stakeholders, and Claude Code\
 | 3.28 | 25 December 2026 | Ahmad (08:28 and 08:30 UTC) | Section 6.37, FR-APP-084 to FR-APP-088, AT-151 to AT-153 added; ADR-081, ADR-082; automatic printing (ADR-049 decision 8) removed |
 | 3.29 | 25 December 2026 | Ahmad (10:16 to 15:36 UTC) | Section 6.38, FR-APP-089 to FR-APP-094, FR-ADM-013, AT-154 to AT-156 added |
 | 3.30 | 29 December 2026 | Ahmad (06:19 to 06:33 UTC, "start") | Section 6.39, FR-APP-095 to FR-APP-103, AT-157 to AT-160 added; FR-APP-089 amended (40 seconds); ADR-083 |
+| 3.31 | 29 December 2026 | Ahmad (08:31 UTC "lets remove the refund from the system , we dont have refund here"; 08:33 UTC non-refundable, money taken in error handled by the payment provider later; 08:36 UTC start) | Section 6.40, FR-PAY-025 to FR-PAY-027, FR-APP-104, FR-APP-105, AT-161 to AT-163 added; FR-PAY-001, 002, 006, 009, 017 to 019, FR-APP-024 and FR-APP-102 amended; the finance refund route removed; ADR-084. What happens with a payment after a discard is an assumption (A461) |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -525,7 +526,7 @@ by default and the African countries with one switch (ADR-060).
 6.  Financial document OCR and analysis.
 7.  Destination country catalogue and application configuration.
 8.  Independent destination applications and application fees.
-9.  Payment processing, settlement records, refunds, and reconciliation.
+9.  Payment processing, settlement records, and reconciliation.
 10. Dynamic workflow engine.
 11. Country policy studio and explainable assessment rules.
 12. Human review queues, tasks, escalations, and decision recording.
@@ -1375,8 +1376,8 @@ control, whether it collects one payment for every country when it
 approves first (single) or each country takes its own (per country), with
 its exchange rates. With a single payment, a destination MUST receive the
 application marked as prepaid and MUST NOT charge again; the share
-collected for countries that never receive the application MUST be
-refunded (ADR-049 decision 4).
+collected for countries that never receive the application stays with the
+country that collected it (amended v3.31, FR-PAY-025).
 *Withdrawn in v3.16 (Ahmad, 22 December 2026 09:49 UTC): the payment mode
 setting and the exchange rates are removed from Country settings, the
 country profile and the home service; one payment was already withdrawn by
@@ -1436,19 +1437,19 @@ document's own expiry (ADR-051 decisions 4 and 5).
 
 ## 6.8 Destination-specific fees and payments
 
-**FR-PAY-001 (P0, amended v1.2, v1.7):** Every destination MUST configure its
+**FR-PAY-001 (P0, amended v1.2, v1.7, v3.31):** Every destination MUST configure its
 own application fee, currency, taxes, service charges, exemptions,
-payment provider, payment timing, and refund policy. The payment
+payment provider and payment timing. The payment
 provider is the destination's own merchant and integration (2.7); VNTI
 computes every fee line, whatever provider collects it. Fees MUST be
 dynamic: a fee is a set of configurable fee lines (for example
 government fee, processing fee, expedite fee, tax), each with an amount
-rule, a beneficiary and a refund rule, and each able to vary by
+rule and a beneficiary, and each able to vary by
 product, nationality, traveller category and processing tier, without a
 software deployment.
 
-**FR-PAY-002 (P0):** The traveller MUST see the destination fee and
-refund terms before payment.
+**FR-PAY-002 (P0, amended v3.31):** The traveller MUST see the destination fee,
+and that it is not refundable, before payment.
 
 **FR-PAY-003 (P0):** The system MUST create a payment order linked to
 exactly one destination application and destination merchant/treasury
@@ -1460,9 +1461,8 @@ alone.
 
 **FR-PAY-005 (P0):** Payment callbacks MUST be idempotent.
 
-**FR-PAY-006 (P0):** The system MUST support pending, authorised,
-captured, failed, cancelled, refunded, partially refunded, disputed, and
-chargeback states as supported by the provider.
+**FR-PAY-006 (P0, amended v3.31):** The system MUST support pending, authorised,
+captured, failed, cancelled, disputed, and chargeback states as supported by the provider.
 
 **FR-PAY-007 (P0):** A payment for Saudi Arabia MUST NOT be reused to
 pay a UAE application.
@@ -1474,10 +1474,10 @@ operator root and verified by the node; the node adds it to the quote
 as its own line (recipient platform) when any government line is
 charged. A product MUST NOT define a platform line itself.
 
-**FR-PAY-009 (P1, amended v1.7):** The platform SHOULD support per-country settlement
-reports, taxes, exemptions, refunds, chargebacks, reconciliation, and
+**FR-PAY-009 (P1, amended v1.7, v3.31):** The platform SHOULD support per-country settlement
+reports, taxes, exemptions, chargebacks, reconciliation, and
 treasury export. The node MUST be able to issue, for a period, a
-statement of the platform lines (collected, refunded, charged back,
+statement of the platform lines (collected, charged back,
 net, included tax) signed with its federation key, for the country to
 settle the operator's share through its own integration.
 
@@ -2568,19 +2568,19 @@ payment only and saving another mode is refused; a submission always uses
 per-country payment.
 
 **FR-PAY-017 (P1):** Each node MUST have a collection mode, `country` (default:
-its own merchant, ADR-032) or `operator`. In `operator` mode the node opens,
-refunds and reconciles its checkouts through the operator payment service,
+its own merchant, ADR-032) or `operator`. In `operator` mode the node opens
+and reconciles its checkouts through the operator payment service,
 signing each call with its shared secret, and receives the provider's events
 forwarded and signed by the operator; nothing else in the node changes.
 
 **FR-PAY-018 (P1):** The operator payment service MUST keep, per payment, the
 country, node order, application number, amounts, status and the node's fee
 lines (recipient government or platform, account code, amount, tax), and no
-traveller profile data. Refunds spread over the lines in proportion.
+traveller profile data. Chargebacks spread over the lines in proportion.
 
 **FR-PAY-019 (P1):** For a country and currency the operator MUST prepare a
 settlement statement of every paid payment not yet in a statement: government
-lines net of refunds (owed to the country), platform lines (kept), tax
+lines net of chargebacks (owed to the country), platform lines (kept), tax
 included, and a SHA-256 digest of the statement body. A payment counts in one
 statement only. Recording the transfer needs the exact amount owed, a
 reference and a date not in the future, and settles the statement once.
@@ -2860,7 +2860,7 @@ the countries not in it. An expired country is renewed, not added.
 "Take action" button in its header, which opens a dialog. The officer picks one
 action (grant, refuse, request information and, where allowed, employer review,
 return to a step or terminate) and one button in the dialog sends it. Claim,
-release, reassign, refund and legal hold are in the same header. The page is
+release, reassign and legal hold are in the same header. The page is
 the same for a home approval and a destination case. Controls that act on one row of a list (a screening match, a
 declared trip, a waiting event) stay on that row.
 
@@ -3203,7 +3203,7 @@ traveller MUST be named, and a difference in the name once.
 
 **FR-APP-102 (P1):** An application that is not paid MUST show as a draft that the traveller
 can pay, change or discard. A new application replaces it. Drafts are not in the officers'
-queue. A payment for a discarded application MUST be refunded.
+queue. A payment for a discarded application: FR-APP-105 (amended v3.31).
 
 **FR-APP-103 (P2):** In the app, viewing and deleting a file are icons with a description
 for screen readers.
@@ -3215,7 +3215,36 @@ for screen readers.
 - **AT-159 (v3.30):** a picture without a face is refused; with one, its photo shows
   (FR-APP-099).
 - **AT-160 (v3.30):** an unpaid application is a draft and not in the queue; a second one
-  replaces it; a payment for a discarded one is refunded (FR-APP-102).
+  replaces it (FR-APP-102).
+
+## 6.40 Fees are not refundable (v3.31)
+
+Decided by Ahmad on 29 December 2026 while testing the app on a phone; ADR-084.
+
+**FR-PAY-025 (P0):** Fees MUST NOT be refundable. VNTI MUST NOT offer, ask for or record a
+refund: no action, permission, route, provider call, status or report column.
+
+**FR-PAY-026 (P0):** Money that a payment provider returns on its own (a double charge, a
+technical error) is settled between the country and its provider, outside VNTI. An event
+about it MUST be received and audited, and MUST NOT change the payment or the application.
+Disputes and chargebacks stay as in FR-PAY-006.
+
+**FR-PAY-027 (P1):** The settlement report MUST name a payment for an application that
+stayed closed, so that a finance officer can act on it.
+
+**FR-APP-104 (P1):** An application whose first fee is due MUST NOT be shown as submitted,
+on the web and in the app. That the fee is not refundable is shown before every payment.
+
+**FR-APP-105 (P1):** A payment that arrives after the traveller discarded the application
+MUST open it again as paid. When the traveller has another application by then, the
+discarded one stays closed (FR-PAY-027). The traveller is told by e-mail in both cases.
+
+- **AT-161 (v3.31):** no refund can be asked for in the officer portal or through the API;
+  the settlement and operator statements have no refund column (FR-PAY-025).
+- **AT-162 (v3.31):** discard a draft, then pay it on the page that was still open: it is
+  back, paid, and the officers see it (FR-APP-105).
+- **AT-163 (v3.31):** replace a draft, then pay the first one: the second stays, and the
+  settlement report lists the payment of the first (FR-APP-105, FR-PAY-027).
 
 # 7. Business workflows
 
@@ -3869,7 +3898,6 @@ immutable history where appropriate.
 -   `FeeSchedule`
 -   `PaymentOrder`
 -   `PaymentTransaction`
--   `Refund`
 -   `SettlementBatch`
 -   `DestinationAuthorisation`
 -   `Credential`
@@ -3987,7 +4015,6 @@ POST   /api/v1/applications/{applicationId}/payment-orders
 GET    /api/v1/payment-orders/{paymentOrderId}
 POST   /api/v1/payments/webhooks/{providerCode}
 GET    /api/v1/countries/{countryCode}/finance/settlements
-POST   /api/v1/countries/{countryCode}/finance/refunds
 ```
 
 A payment order must be created from server-side destination
@@ -4302,7 +4329,7 @@ a controlled onboarding checklist.
 5.  Country authority and decision roles identified.
 6.  Application products and eligibility rules supplied.
 7.  Required evidence and document templates supplied.
-8.  Fees, currency, taxes, payment provider and refund rules approved.
+8.  Fees, currency, taxes, payment provider approved, and that fees are not refundable.
 9.  Workflow and policy configuration approved.
 10. KYC/biometric/security/financial sources approved.
 11. Border/API/PNR integration scope approved.
@@ -4610,8 +4637,7 @@ Tobago never receives it.
 **AT-059 --- Single payment (v2.6):** With Jamaica on single payment, the
 traveller pays once, to Jamaica, in JMD, including Trinidad and Tobago's
 fee at Jamaica's rate. Trinidad and Tobago opens no checkout. After a
-refusal by Jamaica, the share collected for Trinidad and Tobago is
-refunded and Jamaica's own fee is kept.
+refusal by Jamaica nothing is refunded (amended v3.31).
 
 **AT-060 --- Risk level and nationality workflow (v2.6):** Trinidad and
 Tobago runs its variant for Jamaican citizens; the case shows the
@@ -4728,7 +4754,7 @@ applications to both. - Application state and snapshots are persisted.
 ## Milestone 3 --- Fees and payments
 
 Deliver: - Fee schedules. - Payment order. - Payment simulator. -
-Webhook processing. - Refund and reconciliation foundation. -
+Webhook processing. - Reconciliation foundation. -
 Country-specific finance configuration.
 
 Acceptance: - Separate application fees are charged per destination. -

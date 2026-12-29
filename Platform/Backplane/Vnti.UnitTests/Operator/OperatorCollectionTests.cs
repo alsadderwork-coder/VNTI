@@ -21,7 +21,7 @@ public sealed class OperatorCollectionTests
 
         Assert.True(OperatorWire.Verify(header, "jm-secret", Now.AddMinutes(1), "POST", "/operator/v1/checkouts", body));
         Assert.False(OperatorWire.Verify(header, "tt-secret", Now, "POST", "/operator/v1/checkouts", body));
-        Assert.False(OperatorWire.Verify(header, "jm-secret", Now, "POST", "/operator/v1/refunds", body));
+        Assert.False(OperatorWire.Verify(header, "jm-secret", Now, "POST", "/operator/v1/payments/records", body));
         Assert.False(OperatorWire.Verify(header, "jm-secret", Now, "POST", "/operator/v1/checkouts", body + " "));
         Assert.False(OperatorWire.Verify(header, "jm-secret", Now.AddMinutes(6), "POST", "/operator/v1/checkouts", body));
         Assert.False(OperatorWire.Verify(null, "jm-secret", Now, "POST", "/operator/v1/checkouts", body));
@@ -55,10 +55,10 @@ public sealed class OperatorCollectionTests
         var collected = SvcOperatorPayments.Spread(lines, 120m);
         Assert.Equal([100m, 20m], collected.Select(s => s.Amount));
 
-        var refund = SvcOperatorPayments.Spread(lines, -50m);
-        Assert.Equal(-50m, refund.Sum(s => s.Amount));
-        Assert.Equal(-41.67m, refund[0].Amount);
-        Assert.Equal(-8.33m, refund[1].Amount);
+        var returned = SvcOperatorPayments.Spread(lines, -50m);
+        Assert.Equal(-50m, returned.Sum(s => s.Amount));
+        Assert.Equal(-41.67m, returned[0].Amount);
+        Assert.Equal(-8.33m, returned[1].Amount);
 
         Assert.Equal("platform", SvcOperatorPayments.RecipientOf("platform"));
         Assert.Equal("government", SvcOperatorPayments.RecipientOf("member:TT"));
@@ -66,7 +66,7 @@ public sealed class OperatorCollectionTests
     }
 
     [Fact]
-    public void A_statement_nets_collections_refunds_and_charge_backs_by_recipient_and_line()
+    public void A_statement_nets_collections_and_charge_backs_by_recipient_and_line()
     {
         OperatorLedgerEntry Row(Guid payment, string kind, string line, string recipient, decimal amount) =>
             OperatorLedgerEntry.Create(Guid.NewGuid(), payment, "JM", kind, line, recipient, null, amount, 0m, "JMD", "ref", Now);
@@ -79,8 +79,8 @@ public sealed class OperatorCollectionTests
             Row(p1, OperatorLedgerKinds.Collected, "vnti-service-fee", "platform", 20m),
             Row(p2, OperatorLedgerKinds.Collected, "fee", "government", 100m),
             Row(p2, OperatorLedgerKinds.Collected, "vnti-service-fee", "platform", 20m),
-            Row(p2, OperatorLedgerKinds.Refunded, "fee", "government", -100m),
-            Row(p2, OperatorLedgerKinds.Refunded, "vnti-service-fee", "platform", -20m),
+            Row(p2, OperatorLedgerKinds.ChargedBack, "fee", "government", -100m),
+            Row(p2, OperatorLedgerKinds.ChargedBack, "vnti-service-fee", "platform", -20m),
         ];
 
         var body = SvcOperatorSettlement.Body("JM", "JMD", rows);
@@ -89,7 +89,7 @@ public sealed class OperatorCollectionTests
         Assert.Equal(2, body.Payments);
         var fee = Assert.Single(body.Lines, l => l.LineCode == "fee");
         Assert.Equal(200m, fee.Collected);
-        Assert.Equal(-100m, fee.Refunded);
+        Assert.Equal(-100m, fee.ChargedBack);
         Assert.Equal(100m, fee.Net);
     }
 

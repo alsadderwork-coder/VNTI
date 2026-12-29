@@ -51,7 +51,6 @@ public static class Permissions
     public const string ProductsManage = "products.manage";
     public const string VerifiersManage = "verifiers.manage";
     public const string NotificationsManage = "notifications.manage";
-    public const string PaymentsRefund = "payments.refund";
     public const string ReportsRead = "reports.read";
     public const string CrossBorderRequest = "cross-border.request";
     public const string CrossBorderDecide = "cross-border.decide";
@@ -129,7 +128,7 @@ public static class Roles
         [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
-            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.ApplicationsSupervise, Permissions.AuthorisationsManage, Permissions.PaymentsRefund,
+            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.ApplicationsSupervise, Permissions.AuthorisationsManage,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage,
             Permissions.WorkflowControl,
@@ -201,7 +200,6 @@ public static class PermissionCatalogue
         new(Permissions.AuthorisationsManage, "cases", "Manage authorisations", "إدارة التصاريح", true, false, false),
         new(Permissions.CrossBorderRequest, "cases", "Send country requests", "إرسال طلبات للدول", true, false, false),
         new(Permissions.CrossBorderDecide, "cases", "Decide country requests", "البت في طلبات الدول", true, false, false),
-        new(Permissions.PaymentsRefund, "cases", "Refund payments", "رد المدفوعات", true, false, false),
         new(Permissions.ProductsManage, "workflow", "Design products and workflows", "تصميم المنتجات وسير العمل", true, false, false),
         new(Permissions.VerifiersManage, "configuration", "Manage verifiers", "إدارة جهات التحقق", true, false, false),
         new(Permissions.NotificationsManage, "configuration", "Manage notification wording", "إدارة نصوص الإشعارات", true, false, false),

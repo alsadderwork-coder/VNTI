@@ -9,7 +9,7 @@ namespace Vnti.Infra.Integration.Operator;
 
 /// <summary>
 /// ADR-073: the node's payment port when the country is in operator mode (Payments:Collection = operator). The node
-/// prices and records its order as before; the checkout, refunds and the reconciliation record come from the operator
+/// prices and records its order as before; the checkout and the reconciliation record come from the operator
 /// payment service, which collects on the operator's merchant account and forwards the provider's events back signed
 /// with this country's webhook secret.
 /// </summary>
@@ -24,9 +24,6 @@ public sealed class OperatorPaymentClient(HttpClient http, string country, strin
         var answer = await SendAsync<OperatorCheckoutResponse>(HttpMethod.Post, "/operator/v1/checkouts", body, cancellationToken);
         return new Checkout(answer.CheckoutId, new Uri(answer.CheckoutUrl));
     }
-
-    public async Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken) =>
-        (await SendAsync<OperatorRefundResponse>(HttpMethod.Post, "/operator/v1/refunds", new OperatorRefundRequest(request.CheckoutId, request.Amount, request.Currency, request.IdempotencyKey), cancellationToken)).Reference;
 
     public async Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken) =>
         await SendAsync<List<ProviderPaymentRecord>>(HttpMethod.Get, $"/operator/v1/payments/records?from={Uri.EscapeDataString(from.ToString("O"))}&to={Uri.EscapeDataString(to.ToString("O"))}", null, cancellationToken);
@@ -98,22 +95,6 @@ public sealed class SimPayOperatorProvider(HttpClient http, string merchant) : I
         return new Checkout(body!.CheckoutId, new Uri(body.CheckoutUrl));
     }
 
-    public async Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken)
-    {
-        using var response = await http.PostAsJsonAsync("payments/v1/refunds", new { request.CheckoutId, request.Amount, request.Currency, request.IdempotencyKey }, Json, cancellationToken);
-        if ((int)response.StatusCode >= 500)
-        {
-            throw new ProviderUnavailableException("payments");
-        }
-
-        if (!response.IsSuccessStatusCode)
-        {
-            throw ServiceProblemException.Conflict("refund-refused", $"the payment provider refused the refund ({(int)response.StatusCode})");
-        }
-
-        return (await response.Content.ReadFromJsonAsync<RefundBody>(Json, cancellationToken))!.RefundId;
-    }
-
     public async Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
         try
@@ -128,6 +109,4 @@ public sealed class SimPayOperatorProvider(HttpClient http, string merchant) : I
     }
 
     private sealed record CheckoutBody(string CheckoutId, string CheckoutUrl);
-
-    private sealed record RefundBody(string RefundId);
 }

@@ -18,7 +18,8 @@ public static class ApplicationLifecycle
         [ApplicationStatus.UnderReconsideration] = [ApplicationStatus.Granted, ApplicationStatus.Refused],
         [ApplicationStatus.Granted] = [],
         [ApplicationStatus.Refused] = [ApplicationStatus.UnderReconsideration],
-        [ApplicationStatus.Withdrawn] = [],
+        // ADR-084: only a discarded application that was paid after all, on the traveller's own service's word.
+        [ApplicationStatus.Withdrawn] = [ApplicationStatus.InAssessment],
     };
 
     public static bool CanMove(ApplicationStatus from, ApplicationStatus to) => Allowed[from].Contains(to);

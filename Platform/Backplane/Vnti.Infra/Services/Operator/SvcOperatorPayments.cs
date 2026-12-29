@@ -12,7 +12,7 @@ using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Infra.Services.Operator;
 
-public sealed record OperatorPaymentView(Guid Id, string Country, string? ApplicationNumber, string Description, decimal Amount, string Currency, string Status, decimal Refunded,
+public sealed record OperatorPaymentView(Guid Id, string Country, string? ApplicationNumber, string Description, decimal Amount, string Currency, string Status,
     IReadOnlyList<CheckoutLine> Lines, DateTimeOffset CreatedAt, DateTimeOffset? PaidAt, string CheckoutId);
 
 /// <summary>
@@ -90,35 +90,20 @@ public sealed class SvcOperatorPayments(UnitOfWork unitOfWork, SvcAudit audit, I
             case PaymentEvents.CheckoutFailed or PaymentEvents.CheckoutCancelled when payment.Status == OperatorPaymentStatuses.Open:
                 payment.Status = OperatorPaymentStatuses.Failed;
                 break;
-            case PaymentEvents.RefundSucceeded when OperatorPaymentStatuses.Captured.Contains(payment.Status) && webhook.Amount > 0 && payment.Refunded < payment.Amount:
-                var refund = Math.Min(webhook.Amount, payment.Amount - payment.Refunded);
-                payment.Refunded += refund;
-                payment.Status = payment.Refunded >= payment.Amount ? OperatorPaymentStatuses.Refunded : OperatorPaymentStatuses.PartiallyRefunded;
-                await LedgerAsync(payment, lines, -refund, OperatorLedgerKinds.Refunded, webhook.EventId, now, cancellationToken);
-                break;
-            case PaymentEvents.DisputeOpened when OperatorPaymentStatuses.Captured.Contains(payment.Status):
+            case PaymentEvents.DisputeOpened when payment.Status == OperatorPaymentStatuses.Paid:
                 payment.Status = OperatorPaymentStatuses.Disputed;
                 break;
             case PaymentEvents.DisputeWon when payment.Status == OperatorPaymentStatuses.Disputed:
-                payment.Status = payment.Refunded > 0 ? OperatorPaymentStatuses.PartiallyRefunded : OperatorPaymentStatuses.Paid;
+                payment.Status = OperatorPaymentStatuses.Paid;
                 break;
             case PaymentEvents.DisputeLost when payment.Status == OperatorPaymentStatuses.Disputed:
                 payment.Status = OperatorPaymentStatuses.ChargedBack;
-                await LedgerAsync(payment, lines, -(payment.Amount - payment.Refunded), OperatorLedgerKinds.ChargedBack, webhook.EventId, now, cancellationToken);
+                await LedgerAsync(payment, lines, -payment.Amount, OperatorLedgerKinds.ChargedBack, webhook.EventId, now, cancellationToken);
                 break;
         }
 
         payment.UpdatedAt = now;
         await audit.AppendAsync(session, new AuditEntry("provider", $"operator.{webhook.Type}", AuditOutcomes.Succeeded, payment.CountryCode, TargetType: "payment", TargetId: payment.Id.ToString()), cancellationToken);
-    }
-
-    public async Task<OperatorRefundResponse> RefundAsync(string country, OperatorRefundRequest request, CancellationToken cancellationToken)
-    {
-        var payment = await unitOfWork.Session.Query<OperatorPayment>().SingleOrDefaultAsync(p => p.CheckoutId == request.CheckoutId && p.CountryCode == country, cancellationToken)
-            ?? throw ServiceProblemException.NotFound("payment");
-        var reference = await provider.RefundAsync(new RefundRequest(payment.CheckoutId, request.Amount, request.Currency, $"{country}:{request.IdempotencyKey}"), cancellationToken);
-        await audit.AppendAsync(unitOfWork.Session, new AuditEntry($"node:{country}", "operator.refund-requested", AuditOutcomes.Succeeded, country, TargetType: "payment", TargetId: payment.Id.ToString()), cancellationToken);
-        return new OperatorRefundResponse(reference);
     }
 
     /// <summary>The node's reconciliation view of its own payments (FR-PAY-009), from the operator's record.</summary>
@@ -127,7 +112,7 @@ public sealed class SvcOperatorPayments(UnitOfWork unitOfWork, SvcAudit audit, I
         var payments = await unitOfWork.Session.Query<OperatorPayment>()
             .Where(p => p.CountryCode == country && p.CreatedAt >= from && p.CreatedAt < to).ToListAsync(cancellationToken);
         return payments.Select(p => new ProviderPaymentRecord(p.CheckoutId, p.Id, OperatorPaymentStatuses.Captured.Contains(p.Status) ? "paid" : p.Status,
-            p.Amount, p.Currency, p.Refunded, p.Status == OperatorPaymentStatuses.ChargedBack)).ToList();
+            p.Amount, p.Currency, p.Status == OperatorPaymentStatuses.ChargedBack)).ToList();
     }
 
     public async Task<(IReadOnlyList<OperatorPaymentView> Items, int Total)> ListAsync(string? country, string? status, DateTimeOffset? from, DateTimeOffset? to, int skip, int take, CancellationToken cancellationToken)
@@ -160,7 +145,7 @@ public sealed class SvcOperatorPayments(UnitOfWork unitOfWork, SvcAudit audit, I
     }
 
     public static OperatorPaymentView View(OperatorPayment p) =>
-        new(p.Id, p.CountryCode, p.ApplicationNumber, p.Description, p.Amount, p.Currency, p.Status, p.Refunded, Lines(p), p.CreatedAt, p.PaidAt, p.CheckoutId);
+        new(p.Id, p.CountryCode, p.ApplicationNumber, p.Description, p.Amount, p.Currency, p.Status, Lines(p), p.CreatedAt, p.PaidAt, p.CheckoutId);
 
     public static IReadOnlyList<CheckoutLine> Lines(OperatorPayment payment) =>
         JsonSerializer.Deserialize<List<CheckoutLine>>(payment.LinesJson, Json) ?? [];

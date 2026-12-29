@@ -28,14 +28,13 @@
 </div>
 
 {#if s.body}
-	<Table class="mt-4" columns={[t('set.line'), t('set.recipient'), t('set.account'), { label: t('set.collected'), end: true }, { label: t('set.refunds'), end: true }, { label: t('set.chargeBacks'), end: true }, { label: t('set.net'), end: true }]}>
+	<Table class="mt-4" columns={[t('set.line'), t('set.recipient'), t('set.account'), { label: t('set.collected'), end: true }, { label: t('set.chargeBacks'), end: true }, { label: t('set.net'), end: true }]}>
 		{#each s.body.lines as l (l.recipient + l.lineCode + (l.accountCode ?? ''))}
 			<tr>
 				<td class="font-mono text-xs">{l.lineCode}</td>
 				<td>{t(`recipient.${l.recipient}`)}</td>
 				<td class="font-mono text-xs">{l.accountCode ?? '·'}</td>
 				<td class="end">{f.money(l.collected, s.currency)}</td>
-				<td class="end">{f.money(l.refunded, s.currency)}</td>
 				<td class="end">{f.money(l.chargedBack, s.currency)}</td>
 				<td class="end font-semibold">{f.money(l.net, s.currency)}</td>
 			</tr>

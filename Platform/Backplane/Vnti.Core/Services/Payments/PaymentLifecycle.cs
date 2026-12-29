@@ -2,14 +2,15 @@ using Vnti.Core.Domain.Enums;
 
 namespace Vnti.Core.Services.Payments;
 
-/// <summary>Provider webhook event types the node understands (FR-PAY-006).</summary>
+/// <summary>
+/// Provider webhook event types the node understands (FR-PAY-006). Fees are not refundable (ADR-084), so an event about a
+/// refund the provider made on its own is only received and audited.
+/// </summary>
 public static class PaymentEvents
 {
     public const string CheckoutCompleted = "checkout.completed";
     public const string CheckoutFailed = "checkout.failed";
     public const string CheckoutCancelled = "checkout.cancelled";
-    public const string RefundSucceeded = "refund.succeeded";
-    public const string RefundFailed = "refund.failed";
     public const string DisputeOpened = "dispute.opened";
     public const string DisputeWon = "dispute.won";
     public const string DisputeLost = "dispute.lost";
@@ -22,7 +23,7 @@ public static class PaymentEvents
 public static class PaymentLifecycle
 {
     public static bool IsSettled(PaymentStatus status) =>
-        status is PaymentStatus.Paid or PaymentStatus.PartiallyRefunded or PaymentStatus.Refunded or PaymentStatus.Disputed or PaymentStatus.ChargedBack;
+        status is PaymentStatus.Paid or PaymentStatus.Disputed or PaymentStatus.ChargedBack;
 
     /// <summary>A checkout can still be paid after a decline or a cancelled attempt: the traveller retries the same checkout.</summary>
     public static PaymentStatus? AfterCheckout(PaymentStatus current, string eventType) => eventType switch
@@ -33,18 +34,10 @@ public static class PaymentLifecycle
         _ => null,
     };
 
-    public static bool CanRefund(PaymentStatus status) => status is PaymentStatus.Paid or PaymentStatus.PartiallyRefunded;
-
-    /// <summary>The amount that may still be asked back: paid minus refunds already asked for.</summary>
-    public static decimal Refundable(decimal amount, decimal refundRequested) => Math.Max(0, amount - refundRequested);
-
-    public static PaymentStatus AfterRefund(decimal amount, decimal refunded) =>
-        refunded >= amount ? PaymentStatus.Refunded : PaymentStatus.PartiallyRefunded;
-
-    public static PaymentStatus? AfterDispute(PaymentStatus current, string eventType, decimal amount, decimal refunded) => eventType switch
+    public static PaymentStatus? AfterDispute(PaymentStatus current, string eventType) => eventType switch
     {
-        PaymentEvents.DisputeOpened when CanRefund(current) => PaymentStatus.Disputed,
-        PaymentEvents.DisputeWon when current == PaymentStatus.Disputed => refunded > 0 ? AfterRefund(amount, refunded) : PaymentStatus.Paid,
+        PaymentEvents.DisputeOpened when current == PaymentStatus.Paid => PaymentStatus.Disputed,
+        PaymentEvents.DisputeWon when current == PaymentStatus.Disputed => PaymentStatus.Paid,
         PaymentEvents.DisputeLost when current == PaymentStatus.Disputed => PaymentStatus.ChargedBack,
         _ => null,
     };

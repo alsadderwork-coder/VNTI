@@ -5,6 +5,7 @@
   the settlement and for demo purpose i will have a settings key for that"; 05:21 UTC "also it should contain a content
   management, and all the things i can modify in the home page, not the country specific portal"; 05:22 UTC asked for a
   business check first; 05:23 UTC "ADR first, then build one PR")
+- Amended by: ADR-084 (no refunds: nothing here about refunds applies any more; chargebacks stay)
 - Date: 22 December 2026
 - Amends: ADR-032 A.2 (each country its own merchant, no shared payment service), ADR-049 decision 4 (single payment)
 - Related: ADR-031 (no Hub), ADR-036 (hosted demo), ADR-040 (fees), ADR-053 (one service per country)

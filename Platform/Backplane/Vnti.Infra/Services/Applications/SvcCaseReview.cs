@@ -54,7 +54,7 @@ public sealed record RequestAnswerView(string Field, string Label, string Value)
 
 public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt, DecisionStage Stage, string? TravellerNote = null);
 
-public sealed record PaymentView(decimal Amount, string Currency, PaymentStatus Status, DateTimeOffset? CompletedAt, decimal RefundedAmount = 0, decimal RefundRequestedAmount = 0);
+public sealed record PaymentView(decimal Amount, string Currency, PaymentStatus Status, DateTimeOffset? CompletedAt);
 
 public sealed record CaseDetail(
     CaseSummary Summary,
@@ -97,7 +97,7 @@ public sealed record CaseRiskView(string Level, int Likelihood, int Severity, IR
 /// ADR-049: the case's part in a submission to several countries, as this country knows it. Stage is the internal
 /// status: "firstApproval" when the other destinations wait for this decision, "destination" otherwise.
 /// </summary>
-public sealed record CaseSubmissionView(string Stage, string? FirstApprovalKind, IReadOnlyList<WaitingDestinationV1> WaitingDestinations, decimal? CollectedForOthers, string? PaidTo, bool CollectedShareRefunded);
+public sealed record CaseSubmissionView(string Stage, string? FirstApprovalKind, IReadOnlyList<WaitingDestinationV1> WaitingDestinations, decimal? CollectedForOthers, string? PaidTo);
 
 /// <summary>A document received with the application (ADR-040); the file itself is fetched one at a time, audited.</summary>
 public sealed record CaseAttachmentView(Guid Id, string RequirementCode, string? Label, string FileName, string MediaType, int SizeBytes, string Sha256, DateTimeOffset ReceivedAt, bool Available);
@@ -174,7 +174,7 @@ public sealed partial class SvcCaseReview(
             log.Select(l => new StepLogView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToList(),
             requests.Select(RequestViewOf).ToList(),
             decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage, decision.TravellerNote),
-            payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt, payment.RefundedAmount, payment.RefundRequestedAmount),
+            payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt),
             authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation), authorisation.FastTrack),
             hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt, h.MatchedName)).ToList(),
             new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt),
@@ -252,7 +252,7 @@ public sealed partial class SvcCaseReview(
         }
 
         return new CaseSubmissionView(package?.FirstApproval is null ? "destination" : "firstApproval", package?.FirstApproval?.Kind, package?.FirstApproval?.Destinations ?? [],
-            application.MemberShare, prepaid?.Collector, application.MemberShareRefundedAt is not null);
+            application.MemberShare, prepaid?.Collector);
     }
 
     private async Task<IReadOnlyList<CaseAttachmentView>> AttachmentsAsync(DestinationApplication application, CancellationToken cancellationToken)
@@ -552,6 +552,13 @@ public sealed partial class SvcCaseReview(
         var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == withdraw.DraftId, cancellationToken);
         if (application is null || ApplicationLifecycle.IsFinal(application.Status))
         {
+            return;
+        }
+
+        if (withdraw is { Discarded: true, Replaced: false } && await session.Query<PaymentOrder>().AnyAsync(o => o.ApplicationId == application.Id && o.EntryRightId == null && o.Status == PaymentStatus.Paid, cancellationToken))
+        {
+            // ADR-084: the payment came before the discard. The case goes on; the traveller's service decides whether it stays.
+            await caseStatus.NotifyHomeAsync(application, new StatusExtras(PaidAfterDiscard: true), cancellationToken);
             return;
         }
 

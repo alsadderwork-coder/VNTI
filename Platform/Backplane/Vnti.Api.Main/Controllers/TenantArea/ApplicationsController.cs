@@ -164,16 +164,6 @@ public sealed class ApplicationsController : ControllerBase
         return Results.NoContent();
     }
 
-    // Refunds (FR-PAY-006): asked by a supervisor, confirmed by the provider's webhook.
-    [HttpPost("applications/{id:guid}/payment/refund")]
-    [RequiredPermission(Permissions.PaymentsRefund)]
-    public async Task<IResult> RequestRefund([FromRoute] Guid id, [FromBody] RefundInput input, [FromServices] SvcPayments svc, CancellationToken ct)
-    {
-        var user = User;
-        var order = await svc.RequestRefundAsync(id, input.Amount, input.Reason, user.Subject(), ct);
-        return Results.Ok(new { order.Status, order.Amount, order.Currency, order.RefundedAmount, order.RefundRequestedAmount });
-    }
-
     // Screening hits and their resolution (FR-SEC-002, 004).
     [HttpPost("applications/{id:guid}/screening-hits/{hitId:guid}/resolve")]
     [RequiredPermission(Permissions.ApplicationsDecide)]

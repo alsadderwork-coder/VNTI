@@ -265,7 +265,6 @@
     <property name="MemberShare">
       <column name="member_share" unique="false" sql-type="numeric(18,4)" />
     </property>
-    <property name="MemberShareRefundedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="member_share_refunded_at" />
   </class>
   <class name="ApplicationEvent" table="application_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -370,12 +369,6 @@
     </property>
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
-    <property name="RefundedAmount">
-      <column name="refunded_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
-    </property>
-    <property name="RefundRequestedAmount">
-      <column name="refund_requested_amount" not-null="true" unique="false" sql-type="numeric(18,4)" />
-    </property>
     <property name="EntryRightId" column="entry_right_id" />
   </class>
   <class name="PaymentEvent" table="payment_event">

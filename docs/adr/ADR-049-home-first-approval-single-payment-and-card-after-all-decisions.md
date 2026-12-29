@@ -30,7 +30,7 @@ Trunk sent every application straight to each destination (ADR-028 D2). Each des
 2. **Forwarding.**
    - When the first approver grants, the home service sends the waiting applications to their destinations through the integration path, as before.
    - When it refuses, or does not accept the application, they become `NotForwarded`.
-   - When a refusal is later reversed on reconsideration, they are sent then. With a single payment the share collected for them was already refunded at the refusal, so each of them asks for its own payment.
+   - When a refusal is later reversed on reconsideration, they are sent then. With a single payment the share collected for them stays with them, so they are sent as paid (amended by ADR-084: nothing is refunded).
    - A home approval issues no authorisation, credential, wallet offer or border record.
 3. **Merged documents.**
    - The apply page asks for the union of the documents of the chosen services, merged by requirement code.
@@ -42,7 +42,7 @@ Trunk sent every application straight to each destination (ADR-028 D2). Each des
    - With `single`, the first approver's checkout carries its own lines plus each forwarded destination's lines, converted into its currency at the rates it sets in its preferences. That country collects them as merchant of record (card 08:43 UTC).
    - The destination receives the package marked as prepaid, with the collector's reference, and opens no checkout. Both ledgers record the amount owed in the destination's own currency.
    - A destination whose currency has no rate is paid separately, as before, and the traveller sees why.
-   - On a refusal the collected destination lines are refunded.
+   - On a refusal nothing is refunded (amended by ADR-084; before that the collected destination lines were refunded).
 5. **Risk rules (as AMAN's risk matrix).**
    - Each country keeps a matrix in its versioned preferences: criteria on the likelihood or the severity axis, each with a score from 1 to 5 and a condition tree on the application's facts. The level is likelihood times severity, in bands Low, Medium, High and Critical, with thresholds the country sets.
    - The matrix runs when the application arrives and again in a `riskAssessment` workflow step, and the workflow can branch on `risk.level`.

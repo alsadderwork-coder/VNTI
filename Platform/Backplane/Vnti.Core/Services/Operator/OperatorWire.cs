@@ -65,10 +65,6 @@ public sealed record OperatorCheckoutRequest(Guid OrderId, decimal Amount, strin
 
 public sealed record OperatorCheckoutResponse(string CheckoutId, string CheckoutUrl);
 
-public sealed record OperatorRefundRequest(string CheckoutId, decimal Amount, string Currency, string IdempotencyKey);
-
-public sealed record OperatorRefundResponse(string Reference);
-
 /// <summary>ADR-073: who collects this country's fees: its own merchant (country) or the platform operator (operator).</summary>
 public sealed record FeeCollectionMode(string Mode)
 {

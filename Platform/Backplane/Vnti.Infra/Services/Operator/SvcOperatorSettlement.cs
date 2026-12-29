@@ -11,7 +11,7 @@ using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Infra.Services.Operator;
 
-public sealed record StatementLine(string Recipient, string LineCode, string? AccountCode, decimal Collected, decimal Refunded, decimal ChargedBack, decimal Net, decimal Tax);
+public sealed record StatementLine(string Recipient, string LineCode, string? AccountCode, decimal Collected, decimal ChargedBack, decimal Net, decimal Tax);
 
 public sealed record StatementBody(string Country, string Currency, DateTimeOffset From, DateTimeOffset To, IReadOnlyList<StatementLine> Lines, decimal GovernmentNet, decimal PlatformNet, decimal TaxIncluded, int Entries, int Payments);
 
@@ -28,7 +28,7 @@ public sealed record CurrencyTotal(string Currency, decimal GovernmentCollected,
 /// ADR-073 decision 4: what the operator owes each country. A statement takes every ledger row of a country and
 /// currency that is in no statement yet, sums it by line and recipient, and fixes a SHA-256 digest of its body. A
 /// finance user then records the transfer of the government net; the statement is settled. Rows never move between
-/// statements, so a refund after a settled statement shows as a negative amount in the next one.
+/// statements, so a chargeback after a settled statement shows as a negative amount in the next one.
 /// </summary>
 public sealed class SvcOperatorSettlement(UnitOfWork unitOfWork, SvcAudit audit, OperatorSettings settings, TimeProvider timeProvider)
 {
@@ -155,7 +155,6 @@ public sealed class SvcOperatorSettlement(UnitOfWork unitOfWork, SvcAudit audit,
             .OrderBy(g => g.Key.Recipient, StringComparer.Ordinal).ThenBy(g => g.Key.LineCode, StringComparer.Ordinal)
             .Select(g => new StatementLine(g.Key.Recipient, g.Key.LineCode, g.Key.AccountCode,
                 g.Where(e => e.Kind == OperatorLedgerKinds.Collected).Sum(e => e.Amount),
-                g.Where(e => e.Kind == OperatorLedgerKinds.Refunded).Sum(e => e.Amount),
                 g.Where(e => e.Kind == OperatorLedgerKinds.ChargedBack).Sum(e => e.Amount),
                 g.Sum(e => e.Amount), g.Sum(e => e.TaxAmount)))
             .ToList();

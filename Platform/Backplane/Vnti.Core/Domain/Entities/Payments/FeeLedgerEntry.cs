@@ -2,9 +2,9 @@ using Vnti.Core.Domain.Enums;
 namespace Vnti.Core.Domain.Entities;
 
 /// <summary>
-/// Append-only fee ledger of a destination (FR-PAY-008, 009): every collected, refunded, charged-back or
-/// exempted amount by fee line, recipient (government or platform) and account code. Refunds and
-/// chargebacks are spread over the order's lines in proportion to their amounts. Amounts are signed:
+/// Append-only fee ledger of a destination (FR-PAY-008, 009): every collected, charged-back or
+/// exempted amount by fee line, recipient (government or platform) and account code. Chargebacks
+/// are spread over the order's lines in proportion to their amounts. Amounts are signed:
 /// money returned is negative. Tax is the included share at the line's rate.
 /// </summary>
 public class FeeLedgerEntry

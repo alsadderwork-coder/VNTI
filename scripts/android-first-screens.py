@@ -148,6 +148,17 @@ def find(text, seconds=20):
         time.sleep(1)
 
 
+def below(text):
+    """The node with these words further down a page longer than find() scrolls."""
+    for _ in range(25):
+        found = next((n for n in nodes() if n.get("text", "").casefold().startswith(text.casefold())), None)
+        if found is not None:
+            return found
+        scroll(0)
+    shot("failed")
+    expect(False, f"Not further down the page: {text!r}.")
+
+
 def tap(node):
     left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
     adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
@@ -291,7 +302,7 @@ HomeService.traveller = "unpaid"
 adb("shell", "am", "force-stop", PACKAGE)
 adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
 find("Your submissions", 60)
-find("The fee is not refundable", 60)
+below("The fee is not refundable")
 shot("7a-fee-due")
 tap(next(n for n in nodes() if n.get("class") == "android.widget.Button" and n.get("text", "").startswith("Pay")))
 tap(find("Pay now", 60))

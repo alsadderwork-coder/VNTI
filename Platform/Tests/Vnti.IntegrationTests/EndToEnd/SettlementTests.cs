@@ -6,7 +6,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// FR-PAY-008 and 009: the government's fees and the platform's service fee are kept apart in the fee
-/// ledger, with included tax, exemptions and pro rata refunds, and the settlement report reconciles the
+/// ledger, with included tax and exemptions, and the settlement report reconciles the
 /// node's orders with the payment provider's record (here: a payment the provider captured but never
 /// reported by webhook).
 /// </summary>
@@ -29,14 +29,11 @@ public sealed class SettlementTests(PostgresFixture postgres)
         await TravellerFlow.PublishHomeApprovalVersionAsync(stack, "JM", definition => definition["fees"]!.AsArray().Add(JsonNode.Parse(
             """{ "code": "levy", "label": "Tourism levy", "amount": 50, "appliesWhen": "always", "accountCode": "JM-GOV-LEVY-01", "exemptNationalities": ["JOR"] }""")), ct);
 
-        // A Jordanian traveller pays 320 (levy exempted); part of it is refunded.
+        // A Jordanian traveller pays 320 (levy exempted).
         PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, sim, $"settle-a-{Guid.NewGuid():N}@example.test", ct));
         await TravellerFlow.ActivateProfileAsync(home, "Omar", $"Settle{Guid.NewGuid():N}"[..14], "SETTLE0001", ct);
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct, payments: 1);
-        var queue = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
-        var caseId = queue[0].GetProperty("id").GetGuid();
-        (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/payment/refund", new { amount = 32m, reason = "Part refund (synthetic)" }, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct), d => d.GetProperty("payment").GetProperty("refundedAmount").GetDecimal() == 32m, "refund confirmed");
+        await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
 
         // A second traveller's payment is captured by the provider but its webhook never arrives.
         var second = stack.Client("home");
@@ -52,20 +49,19 @@ public sealed class SettlementTests(PostgresFixture postgres)
         Assert.Equal("government", lines["application"].GetProperty("recipient").GetString());
         Assert.Equal("JM-GOV-APP-01", lines["application"].GetProperty("accountCode").GetString());
         Assert.Equal(300m, lines["application"].GetProperty("collected").GetDecimal());
-        Assert.Equal(-30m, lines["application"].GetProperty("refunded").GetDecimal());
-        Assert.Equal(270m, lines["application"].GetProperty("net").GetDecimal());
+        Assert.Equal(300m, lines["application"].GetProperty("net").GetDecimal());
         var platform = lines["vnti-service-fee"];
         Assert.Equal("platform", platform.GetProperty("recipient").GetString());
         Assert.Equal("VNTI-PLT-JM", platform.GetProperty("accountCode").GetString());
-        Assert.Equal(18m, platform.GetProperty("net").GetDecimal());
-        Assert.Equal(2.35m, platform.GetProperty("tax").GetDecimal());
+        Assert.Equal(20m, platform.GetProperty("net").GetDecimal());
+        Assert.Equal(2.61m, platform.GetProperty("tax").GetDecimal());
         Assert.Equal(2, lines["levy"].GetProperty("exemptions").GetInt32());
         Assert.Equal(100m, lines["levy"].GetProperty("exemptedAmount").GetDecimal());
         Assert.Equal(0m, lines["levy"].GetProperty("net").GetDecimal());
 
         var totals = report.GetProperty("totals").EnumerateArray().ToDictionary(t => t.GetProperty("recipient").GetString()!);
-        Assert.Equal(270m, totals["government"].GetProperty("net").GetDecimal());
-        Assert.Equal(18m, totals["platform"].GetProperty("net").GetDecimal());
+        Assert.Equal(300m, totals["government"].GetProperty("net").GetDecimal());
+        Assert.Equal(20m, totals["platform"].GetProperty("net").GetDecimal());
 
         var reconciliation = report.GetProperty("reconciliation");
         Assert.True(reconciliation.GetProperty("providerAvailable").GetBoolean());
@@ -84,7 +80,7 @@ public sealed class SettlementTests(PostgresFixture postgres)
         Assert.Null(problem);
         Assert.Equal("JM", payload!.Value.GetProperty("country").GetString());
         var owed = Assert.Single(payload.Value.GetProperty("totals").EnumerateArray());
-        Assert.Equal(("platform", 18m), (owed.GetProperty("recipient").GetString(), owed.GetProperty("net").GetDecimal()));
+        Assert.Equal(("platform", 20m), (owed.GetProperty("recipient").GetString(), owed.GetProperty("net").GetDecimal()));
         Assert.All(payload.Value.GetProperty("lines").EnumerateArray(), l => Assert.Equal("platform", l.GetProperty("recipient").GetString()));
         Assert.Null((await Vnti.Contracts.Federation.SignedDocument.VerifyAsync(statement.GetProperty("signed").GetString()!, Vnti.Contracts.Federation.SignedDocument.PlatformStatementType, "node:TT", registry.KeysFor("node:TT"), TimeProvider.System)).Payload);
     }
