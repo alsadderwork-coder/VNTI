@@ -13,6 +13,15 @@ export const passportReady = (profile: Pick<ProfileView, 'documents'>) => {
 	return !!passport && (!passport.withoutChip || !!passport.hasPagePicture);
 };
 
+/** What differs between the passport and the typed details, once each: the name is one field for the traveller (ADR-083). */
+export const differing = (mismatches: string[]) => [...new Set(mismatches.map((m) => (m === 'surname' || m === 'givenNames' ? 'name' : m)))];
+
+/** The photo cut out of the picture of the passport page, for the traveller to check before the selfie (ADR-083). */
+export const pagePortrait = (profile: Pick<ProfileView, 'documents'>) => {
+	const passport = profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P' && d.withoutChip && d.hasPagePicture);
+	return passport ? `/files/passport-portrait/${passport.id}` : null;
+};
+
 /** Someone of the home country is looking at the profile: the traveller waits. */
 export const underReview = (profile: Pick<ProfileView, 'status'>) => ['DuplicateReview', 'ContinuityReview', 'DocumentReview'].includes(profile.status);
 

@@ -19,15 +19,14 @@
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import DatePicker from '@vnti/ui/date-picker.svelte';
-	import CountrySelect from '@vnti/ui/country-select.svelte';
 	import FormDialog from '@vnti/ui/form-dialog.svelte';
-	import { worldCountryOptions } from '@vnti/ui/countries';
 	import { i18n } from '#lib/i18n.js';
 	import type { Locale } from '@vnti/ui/i18n';
 	import type { ProfileView } from '#lib/types.js';
 	import { selectClass } from '@vnti/ui/select.svelte';
 	import PassportPage from './PassportPage.svelte';
-	import { beforeIdentityCheck } from './documents.js';
+	import PassportPortrait from './PassportPortrait.svelte';
+	import { beforeIdentityCheck, pagePortrait } from './documents.js';
 
 	let {
 		data,
@@ -42,11 +41,9 @@
 
 	const profile = $derived(data.profile);
 	const { t, f, country } = $derived(i18n(data.locale));
-	const world = $derived(worldCountryOptions(data.locale));
 	const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 	const passport = $derived(profile.documents.find((d) => d.status === 'Active' && d.documentType === 'P'));
 	const previous = $derived(profile.documents.filter((d) => d.status !== 'Active' && d.documentType === 'P'));
-	const nationality = $derived(profile.registeredNationality ?? profile.personal?.nationality ?? '');
 	const open = $derived(beforeIdentityCheck(profile));
 	const refused = $derived(form?.section === 'document' ? form.error : undefined);
 	let replacing = $state(false);
@@ -61,6 +58,7 @@
 	// The fields show the passport in use so that it can be corrected; a replacement starts empty.
 	const kept = $derived(open ? passport : undefined);
 	// ADR-079: asked, never assumed. A passport without a chip is checked by an officer, so it needs a picture of its page.
+	const portrait = $derived(kept ? pagePortrait(profile) : null);
 	let chip = $derived(kept ? (kept.withoutChip ? 'no' : 'yes') : '');
 	const check = $derived(profile.passportCheck);
 	const officerNote = $derived(profile.status === 'CorrectionRequired' && (check?.status === 'PictureRequested' || check?.status === 'Refused') ? check : null);
@@ -84,7 +82,7 @@
 				<div><div class="text-xs text-muted-foreground">{t('profile.passport.number')}</div><div class="font-mono" dir="ltr">{passport.number ?? passport.numberMasked}</div></div>
 				<div><div class="text-xs text-muted-foreground">{t('profile.passport.issuer')}</div><div>{country(passport.issuingCountry)}</div></div>
 				<div><div class="text-xs text-muted-foreground">{t('profile.documents.expiryDate')}</div><div>{f.date(passport.expiresOn)}</div></div>
-				{#if passport.withoutChip}<div><div class="text-xs text-muted-foreground">{t('profile.passport.chip')}</div><div>{t('profile.passport.chipNo')}</div></div>{/if}
+				{#if passport.withoutChip}<div><div class="text-xs text-muted-foreground">{t('profile.passport.chip')}</div><div>{t(passport.chipUnreadable ? 'profile.passport.chipUnread' : 'profile.passport.chipNo')}</div></div>{/if}
 				{#if !replacing && profile.status === 'Active'}<Button type="button" variant="outline" size="sm" class="ms-auto" onclick={() => (replacing = true)}><RefreshCw class="size-4" />{t('profile.passport.change')}</Button>{/if}
 			</div>
 			{#if passport.withoutChip && !passport.hasPagePicture && !replacing}<PassportPage {t} />{/if}
@@ -92,12 +90,11 @@
 
 		{#if open || !passport || replacing}
 			{#if replacing}<Alert>{t('profile.passport.changeNote')}</Alert>{/if}
-			<div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+			<div class="grid gap-4 sm:grid-cols-2">
 				<input type="hidden" name="documentType" value="P" />
-				<Label>{t('profile.passport.issuer')}<CountrySelect name="issuingCountry" required value={kept?.issuingCountry ?? nationality} options={world} scopeLabel={t('country.scope.world')} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
 				<Label>{t('profile.passport.number')}<Input name="number" required value={kept?.number ?? ''} dir="ltr" autocomplete="off" /></Label>
 				<Label>{t('profile.documents.expiryDate')}<DatePicker name="expiresOn" required value={kept?.expiresOn ?? ''} min={tomorrow} locale={data.locale} placeholder={t('date.choose')} /></Label>
-				<Label class="sm:col-span-2 lg:col-span-3">{t('profile.passport.chipQuestion')}
+				<Label class="sm:col-span-2">{t('profile.passport.chipQuestion')}
 					<select name="chip" required class={selectClass} bind:value={chip}>
 						<option value="">{t('apply.choose')}</option>
 						<option value="yes">{t('profile.passport.chipYes')}</option>
@@ -107,6 +104,7 @@
 				</Label>
 			</div>
 			{#if chip === 'no'}<PassportPage {t} href={kept?.withoutChip && kept.hasPagePicture ? `/files/passport-page/${kept.id}` : null} />{/if}
+			{#if chip === 'no' && portrait}{#key passport?.addedAt}<PassportPortrait src={portrait} {t} />{/key}{/if}
 			<div class="flex flex-wrap items-center justify-between gap-2">
 				<p class="text-xs text-muted-foreground">{t('profile.documents.testNumbers')}</p>
 				{#if replacing}

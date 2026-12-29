@@ -23,7 +23,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(() => [] as SubmissionView[])
 	]);
 	// ADR-051 decision 2 and 3: one application per traveller; while it is open, this page adds countries to it.
-	const open = submissions.find((s) => s.open) ?? null;
+	const open = submissions.find((s) => s.open && s.subStatus !== 'Draft') ?? null;
 	// ADR-063 (walkthrough item 18): a new application goes through the guided flow; this page adds countries to the open one.
 	if (!open) redirect(303, '/application');
 	const included = includedCountries(open);

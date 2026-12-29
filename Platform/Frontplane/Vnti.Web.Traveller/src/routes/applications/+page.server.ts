@@ -1,8 +1,9 @@
-import { fail } from '@sveltejs/kit';
+import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { i18n } from '#lib/i18n.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
+import { clearFlow, flowOf, writeFlow } from '#lib/server/flow.js';
 import { addableServices } from '#lib/server/offer.js';
 import type { CatalogueItem, CountryProfile, DraftView, FirstApprovalPreview, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -22,7 +23,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	// Reconsideration windows per destination product, as published (FR-APP-014).
 	const reconsideration = Object.fromEntries(catalogue.map((c) => [`${c.destination}:${c.productCode}`, c.publication.reconsiderationDays ?? null]));
 	// ADR-051: one application per traveller, shown with its countries; older closed ones stay listed.
-	const open = submissions.find((x) => x.open) ?? null;
+	// An unpaid one is a draft and does not count yet (ADR-083).
+	const open = submissions.find((x) => x.open && x.subStatus !== 'Draft') ?? null;
 	return { drafts, reconsideration, sent, submissions, open, canAdd: !!open && addableServices(catalogue, countries, firstApproval, open).length > 0, submitted: url.searchParams.has('submitted') };
 };
 
@@ -51,6 +53,22 @@ export const actions: Actions = {
 			answers,
 			files
 		});
+	},
+	// ADR-083: an unpaid application is changed in the guided steps, where sending it again replaces it.
+	draftEdit: async ({ request, cookies, url }) => {
+		const id = String((await request.formData()).get('id'));
+		const draft = (await api.call<SubmissionView[]>(cookies, '/api/traveller/submissions')).find((s) => s.id === id && s.subStatus === 'Draft');
+		if (!draft) redirect(303, '/applications');
+		const flow = flowOf(draft);
+		// Answers too long for the cookie are asked again.
+		if (!writeFlow(cookies, flow, url.protocol === 'https:')) writeFlow(cookies, { ...flow, answers: {} }, url.protocol === 'https:');
+		redirect(303, '/application?step=countries');
+	},
+	draftDiscard: async ({ request, cookies }) => {
+		const result = await post(cookies, `/api/traveller/submissions/${(await request.formData()).get('id')}/discard`);
+		if (!('done' in result)) return result;
+		clearFlow(cookies);
+		return { discarded: true };
 	},
 	withdraw: async ({ request, cookies }) => {
 		const form = await request.formData();

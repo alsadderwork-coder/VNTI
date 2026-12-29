@@ -48,8 +48,7 @@ export const actions: Actions = {
 		const body: Record<string, unknown> = { kind, reason: String(form.get('reason') ?? '').trim() };
 		if (kind === 'Correction') {
 			body.proposed = {
-				givenNames: String(form.get('givenNames') ?? '').trim(),
-				surname: String(form.get('surname') ?? '').trim(),
+				fullName: String(form.get('fullName') ?? '').trim(),
 				dateOfBirth: String(form.get('dateOfBirth') ?? ''),
 				nationality: String(form.get('nationality') ?? '').trim().toUpperCase()
 			};

@@ -22,9 +22,10 @@
 	import ApplicantFormView, { formFor } from '@vnti/ui/applicant-form.svelte';
 	import PersonalCard from '#lib/profile/PersonalCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
+	import PassportPortrait from '#lib/profile/PassportPortrait.svelte';
 	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
-	import { documentTypes, underReview } from '#lib/profile/documents.js';
+	import { documentTypes, pagePortrait, underReview } from '#lib/profile/documents.js';
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
 	import { text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
@@ -55,6 +56,7 @@
 	const employerNeeded = $derived(chosenItems.some((i) => i.publication.identity?.employer));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 	const fa = $derived(data.firstApproval);
+	const portrait = $derived(pagePortrait(data.profile));
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
 	const hostMissing = $derived(fa?.kind === 'primary' && !data.chosen.includes(fa.country ?? ''));
 	// The form of the current step and the action that keeps it: Back and the step links submit it, so nothing typed is lost.
@@ -65,6 +67,7 @@
 
 <div class="grid gap-4">
 	<PageHeader title={t('flow.title')} subtitle={t('flow.lead')} icon={ListChecks} />
+	{#if data.replaces}<Alert>{t('applications.draft.replaces')}</Alert>{/if}
 
 	<!-- The steps. A later one opens once the earlier ones are complete; going back is always possible. -->
 	<ol class="grid gap-2 sm:grid-cols-5" aria-label={t('flow.steps')}>
@@ -93,8 +96,8 @@
 	{#if data.step === 'details'}
 		<!-- Ahmad 22 December 2026: one Save for the step. -->
 		<form id="step" method="POST" action="?/details" enctype="multipart/form-data" class="grid gap-4" use:enhance={keepTyped}>
-			<PersonalCard {data} {form} embedded />
 			<PassportCard {data} {form} />
+			<PersonalCard {data} {form} embedded />
 			<div class="flex justify-end"><Button type="submit" size="lg">{t('profile.saveDetails')}<ChevronRight class="size-4 rtl:rotate-180" /></Button></div>
 		</form>
 	{:else if data.step === 'countries'}
@@ -202,6 +205,7 @@
 					{#if underReview(data.profile)}
 						<!-- Nothing to do until the officer has decided. -->
 					{:else if data.identityCapture}
+						{#if portrait}<PassportPortrait src={portrait} {t} />{/if}
 						<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
 					{:else}
 						<form method="POST" action="?/identity" class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -223,7 +227,7 @@
 				<CardHeader icon={Send}><CardTitle>{t('flow.review.title')}</CardTitle><CardDescription>{t('flow.review.lead')}</CardDescription></CardHeader>
 				<CardContent class="grid gap-4 text-sm">
 					<div class="grid gap-1 rounded-lg border p-3">
-						<div class="font-medium"><bdi>{data.profile.personal?.givenNames} {data.profile.personal?.surname}</bdi></div>
+						<div class="font-medium"><bdi>{data.profile.personal?.fullName}</bdi></div>
 						<div class="text-muted-foreground">{data.profile.personal?.dateOfBirth ? f.date(data.profile.personal.dateOfBirth) : ''} · {data.nationality ? country(data.nationality) : ''}</div>
 					</div>
 					{#each chosenItems as item (key(item))}

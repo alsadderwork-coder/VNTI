@@ -1,4 +1,6 @@
 export interface PersonalDetails {
+	/** ADR-083: the name as one field, in the order of the passport; the parts are for the officers. */
+	fullName?: string;
 	givenNames: string;
 	surname: string;
 	dateOfBirth: string;
@@ -19,6 +21,8 @@ export interface DocumentView {
 	/** ADR-079: the traveller said this passport has no chip; an officer checks a picture of its page. */
 	withoutChip?: boolean;
 	hasPagePicture?: boolean;
+	/** ADR-083: it has a chip, which the traveller's phone could not read, so an officer compares the picture of the page. */
+	chipUnreadable?: boolean;
 }
 
 export interface EvidenceView {
@@ -33,6 +37,8 @@ export interface EvidenceView {
 	mismatches?: string[] | null;
 	/** ADR-077: why the check did not pass, as far as the traveller may know (not-on-register, details-differ, expired-on-register, document-rejected). */
 	reasonCode?: string | null;
+	/** ADR-083: recorded, and not a reason why the check did not pass. */
+	informative?: boolean;
 }
 
 export interface ProfileView {
@@ -247,6 +253,8 @@ export interface DraftView {
 	renewsDraftId?: string | null;
 	/** ADR-049: Destination, HomeApproval (the home country approves first) or Primary (the country chosen to decide first). */
 	role?: 'Destination' | 'HomeApproval' | 'Primary';
+	/** ADR-083: the answers of an unpaid application, to change it. */
+	answers?: Record<string, string> | null;
 	/** ADR-049: the fee was paid with the first approval. */
 	prepaid?: boolean;
 	/** ADR-063 (walkthrough item 13): the destination's decision reason code, its label in the destination's languages, and its note to the traveller. */
@@ -272,7 +280,8 @@ export interface SubmissionView {
 	approvedUntil?: string | null;
 	/** ADR-074: main status (in progress until every country decides) and sub status. */
 	main?: 'InProgress' | 'Completed';
-	subStatus?: 'AwaitingPayment' | 'FirstApprovalReview' | 'UnderReview' | 'ActionNeeded' | 'PartiallyApproved' | 'Approved' | 'Refused' | 'Withdrawn' | 'Expired';
+	/** ADR-083: Draft until the application is paid; the officers do not see it. */
+	subStatus?: 'Draft' | 'AwaitingPayment' | 'FirstApprovalReview' | 'UnderReview' | 'ActionNeeded' | 'PartiallyApproved' | 'Approved' | 'Refused' | 'Withdrawn' | 'Expired';
 }
 
 /** ADR-049: who approves first, before submitting. */

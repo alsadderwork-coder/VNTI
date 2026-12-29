@@ -50,8 +50,10 @@
 		<svelte:element this={embedded ? 'div' : 'form'} method={embedded ? undefined : 'POST'} action={embedded ? undefined : `${action}?/personal`} class="grid gap-4 sm:grid-cols-2">
 			{#if form?.section === 'personal' && form.error}<Alert variant="destructive" formError class="sm:col-span-2">{form.error}</Alert>{/if}
 			{#if form?.section === 'personal' && form.saved}<Alert class="sm:col-span-2">{t('profile.saved')}</Alert>{/if}
-			<Label>{t('field.givenNames')}<Input name="givenNames" required value={profile.personal?.givenNames ?? ''} /></Label>
-			<Label>{t('field.surname')}<Input name="surname" required value={profile.personal?.surname ?? ''} /></Label>
+			<!-- ADR-083 (Ahmad 29 December 2026): one field; the officers keep surname and given names apart. -->
+			<Label class="sm:col-span-2">{t('field.passportName')}<Input name="fullName" required maxlength={200} autocomplete="name" value={profile.personal?.fullName ?? ''} />
+				<span class="text-xs font-normal text-muted-foreground">{t('field.passportNameHint')}</span>
+			</Label>
 			<Label>{t('field.dateOfBirth')}<DatePicker name="dateOfBirth" required min="1900-01-01" max={today} locale={data.locale} placeholder={t('date.choose')} value={profile.personal?.dateOfBirth ?? ''} /></Label>
 			<Label>{t('field.nationality')}
 				<CountrySelect name="nationality" required bind:value={nationality} options={nationalityOptions} locked={!!lockedNationality} scopeLabel={lockedNationality ? t('profile.personal.nationalityLocked') : scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} />

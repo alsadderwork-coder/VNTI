@@ -41,7 +41,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals, url);
 	const c = await context(cookies);
 	// ADR-051 decision 2: one application at a time; while it is open, countries are added on the apply page.
-	if (c.submissions.some((s) => s.open)) redirect(303, '/applications');
+	// An unpaid one is a draft, which the new one replaces (ADR-083).
+	if (c.submissions.some((s) => s.open && s.subStatus !== 'Draft')) redirect(303, '/applications');
 	const flow = readFlow(cookies);
 	const offered = offeredServices(c.catalogue, c.countries, c.firstApproval);
 	const chosen = offered.filter((i) => flow.countries.includes(i.destination));
@@ -75,6 +76,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	return {
 		step,
 		done,
+		replaces: c.submissions.some((s) => s.open),
 		profile: c.profile,
 		documentTypes: c.documentTypes,
 		homeCountry: c.home,

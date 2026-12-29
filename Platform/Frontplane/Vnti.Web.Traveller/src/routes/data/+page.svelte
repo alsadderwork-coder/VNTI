@@ -68,8 +68,9 @@
 				</Select></Label>
 				{#if kind === 'Correction'}
 					<div class="grid gap-4 sm:grid-cols-2">
-						<Label>{t('field.givenNames')}<Input name="givenNames" required value={data.personal?.givenNames ?? ''} /></Label>
-						<Label>{t('field.surname')}<Input name="surname" required value={data.personal?.surname ?? ''} /></Label>
+						<Label class="sm:col-span-2">{t('field.passportName')}<Input name="fullName" required maxlength={200} value={data.personal?.fullName ?? ''} />
+							<span class="text-xs font-normal text-muted-foreground">{t('field.passportNameHint')}</span>
+						</Label>
 						<Label>{t('field.dateOfBirth')}<Input name="dateOfBirth" type="date" required value={data.personal?.dateOfBirth ?? ''} /></Label>
 						<Label>{t('field.nationalityShort')}<Input name="nationality" required minlength={3} maxlength={3} value={data.personal?.nationality ?? ''} /></Label>
 					</div>

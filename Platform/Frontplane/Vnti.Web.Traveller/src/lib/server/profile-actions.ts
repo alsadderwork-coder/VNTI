@@ -1,9 +1,9 @@
 import { fail, type Cookies } from '@sveltejs/kit';
 import { parsePhoneNumberFromString } from 'libphonenumber-js/min';
-import { message } from '@vnti/bff';
+import { ApiError, message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { i18n } from '#lib/i18n.js';
-import { beforeIdentityCheck, MAX_PAGE_BYTES, underReview } from '#lib/profile/documents.js';
+import { beforeIdentityCheck, differing, MAX_PAGE_BYTES, underReview } from '#lib/profile/documents.js';
 import { isOccupationGroup } from '#lib/profile/occupations.js';
 import { isEmploymentStatus, namesCompany, needsRole } from '#lib/profile/employment.js';
 import type { Locale } from '@vnti/ui/i18n';
@@ -20,8 +20,8 @@ const text = (form: FormData, name: string) => String(form.get(name) ?? '').trim
 function personalFrom(form: FormData) {
 	const resident = form.get('resident') === 'on';
 	return {
-		givenNames: text(form, 'givenNames'),
-		surname: text(form, 'surname'),
+		// ADR-083: one field; the home service splits it, by the chip when that was read.
+		fullName: text(form, 'fullName'),
 		dateOfBirth: text(form, 'dateOfBirth'),
 		nationality: text(form, 'nationality').toUpperCase(),
 		// ADR-063: no visit question. A citizen of a country that is not a member either lives in this country with a
@@ -32,7 +32,8 @@ function personalFrom(form: FormData) {
 
 const documentFrom = (form: FormData) => ({
 	documentType: String(form.get('documentType') ?? 'P'),
-	issuingCountry: text(form, 'issuingCountry').toUpperCase(),
+	// ADR-083: not asked for a passport; the home service takes the chip's, or the traveller's own country.
+	issuingCountry: text(form, 'issuingCountry').toUpperCase() || null,
 	// As the home service keeps it: a space or hyphen typed in the number is not part of it.
 	number: text(form, 'number').toUpperCase().replace(/[^\p{L}\p{N}]/gu, ''),
 	expiresOn: text(form, 'expiresOn'),
@@ -48,9 +49,9 @@ async function putPersonal(cookies: Cookies, form: FormData) {
 	const details = personalFrom(form);
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile');
 	const now = profile.personal;
-	const same = (a: string, b: string) => a.trim().toUpperCase() === b.trim().toUpperCase();
+	const same = (a: string, b = '') => a.trim().replace(/\s+/g, ' ').toUpperCase() === b.trim().replace(/\s+/g, ' ').toUpperCase();
 	const unchanged =
-		!!now && !details.residencePermitNumber && same(details.givenNames, now.givenNames) && same(details.surname, now.surname) && details.dateOfBirth === now.dateOfBirth && same(details.nationality, now.nationality);
+		!!now && !details.residencePermitNumber && same(details.fullName, now.fullName) && details.dateOfBirth === now.dateOfBirth && same(details.nationality, now.nationality);
 	if (unchanged && !beforeIdentityCheck(profile)) return;
 	await api.call(cookies, '/api/traveller/profile/personal', { method: 'PUT', body: JSON.stringify(details) });
 }
@@ -69,8 +70,10 @@ async function putTyped(cookies: Cookies, form: FormData, typed: ReturnType<type
 	if (typed.documentType === 'P' && !text(form, 'chip')) throw new Error(i18n(locale).t('profile.passport.chipRequired'));
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile');
 	const now = profile.documents.find((d) => d.status === 'Active' && d.documentType === typed.documentType);
-	if (now && now.number === typed.number && now.issuingCountry === typed.issuingCountry && now.expiresOn === typed.expiresOn && !!now.withoutChip === typed.withoutChip) return;
-	await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify(typed) });
+	if (now && now.number === typed.number && (!typed.issuingCountry || now.issuingCountry === typed.issuingCountry) && now.expiresOn === typed.expiresOn && !!now.withoutChip === typed.withoutChip) return;
+	// ADR-083: that the phone could not read the chip was found out in the app, and stays with a corrected number.
+	const chipUnreadable = typed.withoutChip && !!now?.chipUnreadable;
+	await api.call(cookies, '/api/traveller/profile/documents', { method: 'POST', body: JSON.stringify({ ...typed, chipUnreadable }) });
 }
 
 /** ADR-079: sends the picture of the passport page when one was chosen; a passport without a chip needs it. */
@@ -89,7 +92,11 @@ async function putPassportPage(cookies: Cookies, form: FormData, locale: Locale)
 	if (!['image/jpeg', 'image/png'].includes(chosen.type)) throw new Error(t('profile.passport.pageType'));
 	if (chosen.size > MAX_PAGE_BYTES) throw new Error(t('profile.passport.pageSize'));
 	const contentBase64 = Buffer.from(await chosen.arrayBuffer()).toString('base64');
-	await api.call(cookies, `/api/traveller/profile/documents/${passport.id}/page`, { method: 'POST', body: JSON.stringify({ mediaType: chosen.type, contentBase64 }) });
+	try {
+		await api.call(cookies, `/api/traveller/profile/documents/${passport.id}/page`, { method: 'POST', body: JSON.stringify({ mediaType: chosen.type, contentBase64 }) });
+	} catch (error) {
+		throw error instanceof ApiError && error.code === 'no-face' ? new Error(t('profile.passport.noFace')) : error;
+	}
 }
 
 export async function savePersonal({ request, cookies }: Event) {
@@ -361,7 +368,7 @@ export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken:
 		const seen = latest.get(e.kind);
 		if (!seen || e.observedAt > seen.observedAt) latest.set(e.kind, e);
 	}
-	const all = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked');
+	const all = [...latest.values()].filter((e) => e.outcome !== 'Passed' && e.outcome !== 'NotChecked' && !e.informative);
 	// The home service's own verdict on the document repeats the chip's: one problem, one line, and not about the country.
 	const failed = all.filter((e) => !(e.kind === 'DocumentAuthenticity' && e.provider === 'vnti-home' && all.some((o) => o.kind === 'ChipPassiveAuthentication' || o.kind === 'ChipAuthenticity')));
 	if (failed.length === 0) return t('profile.identity.failed');
@@ -370,8 +377,9 @@ export async function checkIdentity(cookies: Cookies, locale: Locale, faceToken:
 		const key = keys.find((k) => k && t(k) !== k);
 		return t(key || 'profile.identity.why.other');
 	};
+	const differs = (e: (typeof failed)[number]) => t('profile.identity.mismatch', { fields: differing(e.mismatches ?? []).map((m) => t(`profile.identity.field.${m}`)).join(locale === 'ar' ? '، ' : ', ') });
 	// One line per check, so the traveller sees which one failed and what to do about it.
-	return [t('profile.identity.failed'), ...failed.map((e) => `${status(e.kind)}: ${why(e)}`)].join('\n');
+	return [t('profile.identity.failed'), ...failed.map((e) => (e.kind === 'DocumentDataMatch' && e.mismatches?.length ? differs(e) : `${status(e.kind)}: ${why(e)}`))].join('\n');
 }
 
 type NameInput = Pick<NameView, 'script' | 'purpose' | 'givenNames' | 'surname'> & { id?: string };
