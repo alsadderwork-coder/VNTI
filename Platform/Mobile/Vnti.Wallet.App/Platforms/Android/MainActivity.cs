@@ -36,7 +36,16 @@ public class MainActivity : MauiAppCompatActivity
     {
         base.OnCreate(savedInstanceState);
 
-        // ADR-028: no screenshots, screen recording or recent-apps thumbnails of any screen (card, credentials, passport data).
+        Protect(Window);
+    }
+
+    /// <summary>ADR-028: no screenshots, screen recording or recent-apps thumbnails of any screen (card, credentials, passport data).</summary>
+    internal static void Protect(Android.Views.Window? window)
+    {
+#if DEBUG && VNTI_MIRRORING
+        // Built on request, to test a real phone from a computer: -p:VntiAllowMirroring=true (local-stack.md).
+        return;
+#else
 #if DEBUG
         // A test build on an emulator holds synthetic data only; CI takes pictures of its screens there (ADR-078).
         if (DeviceInfo.Current.DeviceType == DeviceType.Virtual)
@@ -44,6 +53,7 @@ public class MainActivity : MauiAppCompatActivity
             return;
         }
 #endif
-        Window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+        window?.SetFlags(WindowManagerFlags.Secure, WindowManagerFlags.Secure);
+#endif
     }
 }

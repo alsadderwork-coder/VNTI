@@ -30,6 +30,8 @@
     <!-- Country roots for sealed answers (O13): the local stack's when DevSetup wrote them, else the committed empty file. -->
     <VntiPinnedRoots Condition="'$(VntiPinnedRoots)' == '' and Exists('$(MSBuildThisFileDirectory)..\..\Cloud\secrets\app-pinned-roots.json')">$(MSBuildThisFileDirectory)..\..\Cloud\secrets\app-pinned-roots.json</VntiPinnedRoots>
     <VntiPinnedRoots Condition="'$(VntiPinnedRoots)' == ''">Resources\Raw\pinned-roots.json</VntiPinnedRoots>
+    <!-- ADR-028: a test build with -p:VntiAllowMirroring=true can be mirrored and recorded from a real phone. Never in a release build. -->
+    <DefineConstants Condition="'$(VntiAllowMirroring)' == 'true' and '$(Configuration)' == 'Debug'">$(DefineConstants);VNTI_MIRRORING</DefineConstants>
     <MauiEnableXamlCBindingWithSourceCompilation>true</MauiEnableXamlCBindingWithSourceCompilation>
     <!-- MAUI's generated code and platform stubs do not meet the server analyzer set. -->
     <AnalysisLevel>latest-minimum</AnalysisLevel>
