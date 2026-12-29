@@ -156,9 +156,9 @@ public sealed partial class SvcCaseReview(
         var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);
         var waits = await workflow.OpenWaitsAsync(id, cancellationToken);
         var countrySettings = (await settings.GetAsync(cancellationToken)).Body;
-        foreach (var held in tasks.Where(t => t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy == actor))
+        if (tasks.Any(t => t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy == actor))
         {
-            held.LastActivityAt = timeProvider.GetUtcNow();
+            await CaseClaims.TouchAsync(session, id, actor, timeProvider.GetUtcNow(), cancellationToken);
         }
 
         await audit.AppendAsync(session, new AuditEntry(actor, "application.viewed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: id.ToString(), Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);

@@ -80,6 +80,15 @@ internal static class CaseClaims
         task.LastActivityAt = now;
     }
 
+    /// <summary>
+    /// Notes that the officer looked at a case they hold, so the claim is not released as idle. Written past the entity and its
+    /// version: a look must neither fail nor make the workflow's own change fail when both happen at once.
+    /// </summary>
+    public static Task TouchAsync(ISession session, Guid applicationId, string actor, DateTimeOffset now, CancellationToken cancellationToken) =>
+        session.CreateQuery("update ReviewTask t set t.LastActivityAt = :now where t.ApplicationId = :id and t.Status = :claimed and t.ClaimedBy = :actor")
+            .SetParameter("now", now).SetParameter("id", applicationId).SetParameter("claimed", ReviewTaskStatus.Claimed).SetParameter("actor", actor)
+            .ExecuteUpdateAsync(cancellationToken);
+
     /// <summary>Takes the claim off a task: it is open for anyone again, or ends when it only carried the claim.</summary>
     public static void Release(ReviewTask task, DateTimeOffset now)
     {

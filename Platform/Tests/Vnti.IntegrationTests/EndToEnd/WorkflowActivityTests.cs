@@ -77,6 +77,9 @@ public sealed class WorkflowActivityTests(PostgresFixture postgres)
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/release", new { }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(0, (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?view=unclaimed", ct)).GetArrayLength());
         (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
+        // Looking at a claimed case never fails because something else changes it at that moment, here the other looks.
+        var looks = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => officer.GetAsync($"/api/countries/JM/applications/{caseId}", ct)));
+        Assert.All(looks, look => Assert.Equal(HttpStatusCode.OK, look.StatusCode));
         (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/events", new { @event = "liaisonCleared" }, ct)).StatusCode);
 
