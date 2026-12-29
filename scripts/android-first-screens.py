@@ -229,14 +229,17 @@ def field(label):
 
 
 def calendar(name):
-    """Opens Android's calendar at the departure and closes it, with a picture, and checks that the days and buttons can be read."""
-    tap(field("Departure (your local time)"))
+    """Opens Android's calendar at the arrival, where every day of the next month can be chosen (days that cannot are pale on purpose),
+    and closes it, with a picture. Checks that a day and the buttons can be read."""
+    tap(field("Arrival date"))
     expect(find("OK").get("enabled") == "true" and find("Cancel").get("enabled") == "true", "The calendar's buttons are switched off.")
     tap(find("Next month"))
     time.sleep(2)
     shot(name)
     for words in ("15", "OK", "Cancel"):
-        ratio = contrast(find(words))
+        node = find(words)
+        expect(node.get("enabled") == "true", f"{words!r} in the calendar is switched off.")
+        ratio = contrast(node)
         print(f"calendar {words}: contrast {ratio:.1f}", flush=True)
         expect(ratio >= 4.5, f"{words!r} in the calendar can hardly be read: contrast {ratio:.1f}.")
     tap(find("Cancel"))
