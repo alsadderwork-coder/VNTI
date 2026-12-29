@@ -470,6 +470,10 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A460 | Drafts in the officer portal | Not in the queue; found by number or with the status "Draft, awaiting payment" | ADR-083 decision 8 | Hide them fully |
 | A461 | A payment that arrives after a draft was discarded | It opens the application again as paid; if the traveller has another application by then, it stays closed and the settlement report names the payment. Ahmad has not answered this question; built under the 30-minute rule | ADR-084 decision 4 | Always leave it closed and only name it in the report |
 | A462 | Earlier refunds on running stacks | Kept in the ledgers and counted in the net amount, without a column; such a payment shows as paid | ADR-084 decision 5 | Keep a read-only column |
+| A463 | Actions without the claim | Reassign, release, legal hold, requests to other countries, suspend and revoke an authorisation | ADR-085 decision 3 | Put any of them under the claim |
+| A464 | A repeated identity check that fails | The earlier pass and its authorisations stay; the new application waits for a passed check | ADR-086 decision 5 | Suspend the profile or tell an officer |
+| A465 | Applications list | The card also names what waits for the traveller (payment, question) | ADR-088 decision 2 | Show the status only |
+| A466 | A waiting trip | One per country at a time; a passed check stays good until the entry right is issued, at most until the departure | ADR-087 decisions 3 and 5 | Ask for a new selfie after a set time |
 
 ## Open items that need Ahmad or real environments
 
@@ -540,4 +544,5 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O64 | Names of people whose passport has one name only: the surname is kept and the given names stay empty. Each country says how its systems take that | Governments |
 | O65 | Whether each country's consumer law and card contract let it refuse to return a duplicate or mistaken charge, and who does it: VNTI has no refund (ADR-084) | Each country with its payment provider |
 | O66 | LAST STEP before a real deployment: remove the build property `VntiAllowMirroring` from the app (`Vnti.Wallet.App.csproj`, `MainActivity.Protect`, local-stack.md, ADR-028). It lets a test build be mirrored and recorded from a real phone; off by default, and a release build ignores it (Ahmad, 29 December 2026) | Before a real deployment |
+| O67 | The findings of 29 December on a real phone: sign out icon, calendar, a new application with chip and face, a trip with a paid entry right | Ahmad |
 | O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

@@ -20,7 +20,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-APP-03 | Quick views My cases / Unclaimed / All; "Claim next" assigns the top case in queue order to the officer; the button shows only while there is a case to take (SRS v3.29) | BUILT in PR 42 (OP item 3) | |
 | BR-APP-04 | List columns: no Product column (shown on the case page); Risk column shows Low/Medium/High from likelihood x severity | BUILT in PR 42 (OP item 4) | |
 | BR-APP-05 | Received, Decision due, Risk and Status sortable on the server (allow-listed columns); default order as BR-APP-01 | BUILT in PR 42 (OP item 5) | |
-| BR-APP-06 | A case is claimed (locked to one officer) before it is decided; the API refuses a decision on an unclaimed task. Today: claim exists (only the claimant can decide or release) but is optional | BUILT in PR 42 (OP item 6) | SvcCaseReview.cs |
+| BR-APP-06 | A case is claimed (locked to one person) before any action on it, by officers, supervisors and administrators alike; the API refuses every action without the claim. Not under the claim: reassign, release, legal hold, requests to other countries, authorisation suspend and revoke | READY TO TEST (SRS v3.32 FR-OPS-055, ADR-085) | SvcCaseReview.cs |
 | BR-APP-07 | A supervisor can reassign or release any claim, with a reason, audited; a claim is released automatically after a per-country number of hours without activity | BUILT in PR 42 (OP item 7) | |
 | BR-GOV-05 | Staff are always shown by display name (email on hover), never by account id, in every list and record | BUILT in PR 42 (OP item 8) | |
 | BR-GOV-06 | The portal wears its country's flag colours; Country settings > Branding can name others (activated by a second administrator, visible within a minute, also in the traveller portal). "Use the flag colours" goes back. Text stays readable in light and dark whatever is chosen | READY TO TEST | SRS v3.23 FR-OPS-054, ADR-077 |
@@ -43,6 +43,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | TS-APP-02 | E2E | "Claim next" assigns the top unclaimed case in queue order; two officers pressing at once never get the same case | READY TO TEST (PR 42) |
 | TS-APP-03 | INT | Deciding an unclaimed case returns 409 "claim first"; claim, then decide succeeds | READY TO TEST (PR 42) |
 | TS-APP-04 | INT | Supervisor releases another officer's claim with a reason: task back to Unclaimed, audit entry written; claim idle longer than the country setting is released by the job | READY TO TEST (PR 42) |
+| TS-APP-05 | E2E | As a supervisor open an unclaimed case: no return to step, terminate, hit resolution or trip clearance. Claim it: the actions show. A second person sees who holds it and no actions | READY TO TEST |
 
 ### 1.4 Known weaknesses (open, not yet decided)
 
@@ -63,7 +64,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-06 | Findings show plain-language rule names (EN/AR), code on hover | BUILT in PR 42 (OP item 12) | |
 | BR-CASE-07 | Requests to another member country are made from the Country requests page (application by number, member country drop-down, purpose, legal basis from a lookup, scope), not from the case page; the case page links to the requests about that traveller | BUILT in PR 42 (OP item 13) | |
 | BR-CASE-08 | Two case views: single page (default) and tabs; the officer's choice is remembered | BUILT in PR 42 (OP item 14) | |
-| BR-CASE-09 | Only the officer holding the claim, or a supervisor, can resolve a screening hit (API enforced) | BUILT in PR 42 (OP item 15) | FR-SEC |
+| BR-CASE-09 | Only the person holding the claim can resolve a screening hit (API enforced); a supervisor claims too | READY TO TEST (ADR-085) | FR-SEC |
 | BR-CASE-10 | An information request (manual or from a Document / Additional information step) may name documents and a form; the case page shows the documents asked, the form's name, the traveller's text, the form answers with their labels (list answers shown by option label), and the files among the attachments under the requested document's name | BUILT in PR 43 (O37) | FR-OPS-019 |
 | BR-CASE-11 | "Take action" opens a dialog with the actions the officer may take, on home and destination cases; after an action the officer returns to the list, after a claim the officer stays | READY TO TEST | SRS v3.22 FR-OPS-051, 053 |
 | BR-CASE-12 | Documents asked for come from the lookup information-documents plus Additional document 1 to 5, with a note to the traveller | READY TO TEST | SRS v3.22 FR-OPS-052 |
@@ -282,3 +283,4 @@ Header (number, service, received, badges, Claim, Legal hold), Submission + Risk
 | 0.29 | 25 Dec 2026 | BR-APP-03: "Claim next" only while there is a case (SRS v3.29) |
 | 0.30 | 29 Dec 2026 | BR-NCP-06 and 07; section 6A renamed (SRS v3.30, ADR-083) |
 | 0.31 | 29 Dec 2026 | BR-CASE-04 amended, BR-PAY-06 (SRS v3.31, ADR-084) |
+| 0.32 | 29 Dec 2026 | BR-APP-06 and BR-CASE-09 amended: every action needs the claim, for everyone; "Our travellers" has the state "Waiting for the entry right" (SRS v3.32, ADR-085, ADR-087) |
