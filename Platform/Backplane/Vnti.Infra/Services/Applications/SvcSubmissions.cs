@@ -372,6 +372,10 @@ public sealed class SvcSubmissions(
         return gate;
     }
 
+    /// <summary>Marks the lines closed by a discard, so that a late payment reopens those and no line the traveller had withdrawn before.</summary>
+    private const string DiscardedUnpaid = "Discarded before payment";
+    private const string PaidButReplaced = "Paid after it was discarded; you have another application";
+
     /// <summary>ADR-083: the traveller drops an application that was not paid yet.</summary>
     public async Task DiscardAsync(Guid accountId, Guid submissionId, CancellationToken cancellationToken)
     {
@@ -391,7 +395,7 @@ public sealed class SvcSubmissions(
 
     /// <summary>
     /// Closes an unpaid application here at once and tells the countries that hold it. A payment that arrives after this
-    /// is returned by the country that collected it. False when it is no draft.
+    /// brings it back (ADR-084, <see cref="PaidAfterDiscardAsync"/>). False when it is no draft.
     /// </summary>
     private async Task<bool> DiscardIfDraftAsync(Guid accountId, Submission submission, CancellationToken cancellationToken)
     {
@@ -412,7 +416,7 @@ public sealed class SvcSubmissions(
             }
 
             draft.Status = DraftStatus.Withdrawn;
-            draft.NextAction = "Discarded before payment";
+            draft.NextAction = DiscardedUnpaid;
             draft.CheckoutUrl = null;
             draft.UpdatedAt = now;
         }
@@ -1071,7 +1075,7 @@ public sealed class SvcSubmissions(
 
         if (draft.Status == DraftStatus.WaitingForApproval)
         {
-            // ADR-049: never sent, so nothing to tell the destination. The first approver refunds its collected share when it is forwarded.
+            // ADR-049: never sent, so nothing to tell the destination.
             var now = timeProvider.GetUtcNow();
             draft.Status = DraftStatus.Withdrawn;
             draft.NextAction = "Withdrawn before it was sent";
@@ -1155,15 +1159,18 @@ public sealed class SvcSubmissions(
             throw new InvalidOperationException($"{sender} may not update draft {status.DraftId}.");
         }
 
-        if ((await session.GetAsync<Submission>(draft.SubmissionId, cancellationToken))?.DiscardedAt is not null)
-        {
-            // ADR-083: closed by the traveller; a message that crossed the withdrawal does not bring it back.
-            return;
-        }
-
         if (!Enum.TryParse<DraftStatus>(status.Status, out var newStatus))
         {
             throw new InvalidOperationException($"Unknown status '{status.Status}'.");
+        }
+
+        if (await session.GetAsync<Submission>(draft.SubmissionId, cancellationToken) is { DiscardedAt: not null } discarded)
+        {
+            // ADR-083: closed by the traveller; a message that crossed the withdrawal does not bring it back, a payment does (ADR-084).
+            if (!status.PaidAfterDiscard || !await PaidAfterDiscardAsync(discarded, draft, newStatus, cancellationToken) || newStatus == DraftStatus.Withdrawn)
+            {
+                return;
+            }
         }
 
         draft.Status = newStatus;
@@ -1224,6 +1231,66 @@ public sealed class SvcSubmissions(
     }
 
     /// <summary>
+    /// ADR-084: a discarded application was paid after all (a second tab, a late confirmation). Fees are not refunded, so
+    /// it is open again as paid, unless the traveller has another application by now: then it stays closed and the
+    /// country's settlement report shows the payment. True when it is open again.
+    /// </summary>
+    private async Task<bool> PaidAfterDiscardAsync(Submission submission, DestinationDraft draft, DraftStatus status, CancellationToken cancellationToken)
+    {
+        var session = vault.Session;
+        var now = timeProvider.GetUtcNow();
+        // The lock a new application takes too, so there is never one of each.
+        var traveller = await session.GetAsync<Traveller>(draft.TravellerId, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        var node = Deployments.Node(draft.Destination);
+        if (await OpenApplicationAsync(traveller.Id, cancellationToken) is not null)
+        {
+            if (draft.NextAction == PaidButReplaced)
+            {
+                return false;
+            }
+
+            draft.NextAction = PaidButReplaced;
+            draft.UpdatedAt = now;
+            if (status != DraftStatus.Withdrawn)
+            {
+                await session.EnqueueAsync(node, MessageTypes.Withdraw, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), new WithdrawV1(draft.Id, "discarded by the traveller, who has another application", Discarded: true, Replaced: true), now, cancellationToken);
+            }
+
+            await NotifyAsync(TravellerNotices.PaidAfterDiscard(traveller.PreferredLanguage, draft.Destination, reopened: false), "application.paid-but-replaced");
+            return false;
+        }
+
+        submission.DiscardedAt = null;
+        submission.CompletedAt = null;
+        var drafts = await session.Query<DestinationDraft>().Where(d => d.SubmissionId == submission.Id).ToListAsync(cancellationToken);
+        foreach (var waiting in drafts.Where(d => d.Id != draft.Id && d.NextAction == DiscardedUnpaid && draft.Id == submission.FirstApprovalDraftId))
+        {
+            waiting.Status = DraftStatus.WaitingForApproval;
+            waiting.NextAction = submission.FirstApproval == FirstApprovalKind.Home ? $"Waiting for your home country ({submission.FirstApprover}) to approve" : $"Waiting for {submission.FirstApprover}, your first country, to decide";
+            waiting.UpdatedAt = now;
+        }
+
+        draft.Status = DraftStatus.InAssessment;
+        draft.NextAction = null;
+        draft.UpdatedAt = now;
+        if (status == DraftStatus.Withdrawn)
+        {
+            await session.EnqueueAsync(node, MessageTypes.Reinstate, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), new ReinstateV1(draft.Id), now, cancellationToken);
+        }
+
+        Refresh(submission, drafts);
+        await NotifyAsync(TravellerNotices.PaidAfterDiscard(traveller.PreferredLanguage, draft.Destination, reopened: true), "application.reinstated");
+        return true;
+
+        async Task NotifyAsync((string Subject, string Body) notice, string action)
+        {
+            await session.EnqueueAsync(OutboxMessage.LocalRecipient, MessageTypes.NotifyTraveller, MessagePurposes.TravellerNotification, draft.Id.ToString(),
+                new NotifyTravellerV1(traveller.AccountId, notice.Subject, notice.Body), now, cancellationToken);
+            await vaultAudit.AppendAsync(session, new AuditEntry(node, action, AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(Submission), TargetId: submission.Id.ToString(), Reason: "paid after the traveller discarded it", CorrelationId: draft.Id.ToString()), cancellationToken);
+        }
+    }
+
+    /// <summary>
     /// ADR-049: moves the submission on after a status from one of its countries. When the first approver approves,
     /// the waiting applications go to their destinations (with the share it collected); when it refuses, they are not
     /// sent. When every destination has decided, the card is released.
@@ -1245,28 +1312,22 @@ public sealed class SvcSubmissions(
             if (draft.Status == DraftStatus.Granted)
             {
                 // A first approver that refused and then granted on reconsideration sends the ones it held back too.
-                // Their share was refunded when it refused (ADR-049), so each destination asks for its own payment.
-                foreach (var next in drafts.Where(d => d.Status == DraftStatus.NotForwarded))
-                {
-                    next.PrepaidJson = null;
-                    await SendAsync(traveller, next, null, null, cancellationToken);
-                    next.NextAction = $"Approved by {submission.FirstApprover} on reconsideration; sent to the destination";
-                }
-
-                foreach (var next in waiting)
+                foreach (var next in drafts.Where(d => d.Status is DraftStatus.NotForwarded or DraftStatus.WaitingForApproval).ToList())
                 {
                     var prepaid = next.PrepaidJson is null ? null : JsonSerializer.Deserialize<PrepaidV1>(next.PrepaidJson, Outbox.JsonOptions)! with { Reference = draft.ApplicationNumber ?? draft.Id.ToString() };
                     next.PrepaidJson = prepaid is null ? null : JsonSerializer.Serialize(prepaid, Outbox.JsonOptions);
+                    var held = next.Status == DraftStatus.NotForwarded;
                     await SendAsync(traveller, next, null, prepaid, cancellationToken);
-                    next.NextAction = submission.FirstApproval == FirstApprovalKind.Home ? "Approved by your home country; sent to the destination" : $"Approved by {submission.FirstApprover}; sent to the destination";
+                    next.NextAction = held ? $"Approved by {submission.FirstApprover} on reconsideration; sent to the destination"
+                        : submission.FirstApproval == FirstApprovalKind.Home ? "Approved by your home country; sent to the destination" : $"Approved by {submission.FirstApprover}; sent to the destination";
                 }
             }
             else if (SubmissionStatusRules.StopsForwarding(draft.Status) && waiting.Count > 0)
             {
                 foreach (var next in waiting)
                 {
+                    // A fee collected for it stays with it (ADR-084): a grant on reconsideration sends it as paid.
                     next.Status = DraftStatus.NotForwarded;
-                    next.PrepaidJson = null;
                     next.NextAction = submission.FirstApproval == FirstApprovalKind.Home ? "Not sent: your home country did not approve the application" : $"Not sent: {submission.FirstApprover} did not approve the application";
                     next.UpdatedAt = now;
                 }

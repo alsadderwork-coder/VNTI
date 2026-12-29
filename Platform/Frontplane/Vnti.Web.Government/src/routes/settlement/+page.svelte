@@ -40,7 +40,6 @@
 				<CardHeader><CardTitle>{t(`settle.recipient.${total.recipient}`)}</CardTitle><CardDescription>{total.currency}</CardDescription></CardHeader>
 				<CardContent class="grid gap-1 text-sm tabular-nums">
 					<div class="flex justify-between"><span>{t('settle.collected')}</span><span>{money(total.collected)}</span></div>
-					<div class="flex justify-between"><span>{t('settle.refunded')}</span><span>{money(total.refunded)}</span></div>
 					<div class="flex justify-between"><span>{t('settle.chargedBack')}</span><span>{money(total.chargedBack)}</span></div>
 					<div class="flex justify-between border-t pt-1 font-medium"><span>{t('settle.net')}</span><span>{money(total.net)}</span></div>
 					<div class="flex justify-between text-muted-foreground"><span>{t('settle.tax')}</span><span>{money(total.tax)}</span></div>
@@ -54,13 +53,12 @@
 	<Card>
 		<CardHeader icon={ListTree}><CardTitle>{t('settle.lines')}</CardTitle><CardDescription>{t('settle.lines.description')}</CardDescription></CardHeader>
 		<CardContent>
-			<Table columns={[t('settle.line'), t('settle.account'), ...['collected', 'refunded', 'chargedBack', 'net', 'tax', 'exempted'].map((k) => ({ label: t(`settle.${k}`), end: true }))]}>
+			<Table columns={[t('settle.line'), t('settle.account'), ...['collected', 'chargedBack', 'net', 'tax', 'exempted'].map((k) => ({ label: t(`settle.${k}`), end: true }))]}>
 					{#each r.lines as l (l.recipient + l.lineCode + l.accountCode + l.currency)}
 						<tr>
 							<td><span class="font-mono">{l.lineCode}</span> <Badge variant="secondary">{t(`settle.recipient.${l.recipient}`)}</Badge></td>
 							<td class="font-mono">{l.accountCode ?? ''}</td>
 							<td class="end">{money(l.collected)}</td>
-							<td class="end">{money(l.refunded)}</td>
 							<td class="end">{money(l.chargedBack)}</td>
 							<td class="end font-medium">{money(l.net)} {l.currency}</td>
 							<td class="end">{money(l.tax)}</td>

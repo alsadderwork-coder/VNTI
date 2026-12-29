@@ -49,9 +49,6 @@ public sealed class PaymentService : V1.Payments.PaymentsBase
         return new V1.Checkout { CheckoutId = checkout.CheckoutId, CheckoutUrl = checkout.CheckoutUrl.ToString() };
     }
 
-    public override async Task<V1.Reference> Refund(V1.RefundRequest request, ServerCallContext context) =>
-        new() { Value = await context.Port<IPaymentProvider>().RefundAsync(new RefundRequest(request.CheckoutId, BusinessMapping.Decimal(request.Amount), request.Currency, request.IdempotencyKey), context.CancellationToken) };
-
     public override async Task<V1.SettlementRecords> Settlement(V1.SettlementRequest request, ServerCallContext context)
     {
         var records = await context.Port<IPaymentProvider>().SettlementAsync(BusinessMapping.Instant(request.From), BusinessMapping.Instant(request.To), context.CancellationToken);

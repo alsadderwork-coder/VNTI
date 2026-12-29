@@ -7,6 +7,9 @@ public static class MessageTypes
     public const string StatusChanged = "Application.StatusChanged.v1";
     public const string ApplicantResponse = "Application.ApplicantResponse.v1";
     public const string Withdraw = "Application.Withdraw.v1";
+
+    /// <summary>Home to node (ADR-084): the application the traveller had discarded was paid after all and is open again.</summary>
+    public const string Reinstate = "Application.Reinstate.v1";
     public const string ReconsiderationRequest = "Application.ReconsiderationRequest.v1";
     public const string ProductPublished = "Catalogue.ProductPublished.v1";
     public const string CarrierPolicyPublished = "Catalogue.CarrierPolicyPublished.v1";
@@ -315,7 +318,8 @@ public sealed record StatusChangedV1(
     string? WalletTxCode = null,
     string? IdentityCheckUrl = null,
     LocalText? ReasonLabel = null,
-    string? TravellerNote = null);
+    string? TravellerNote = null,
+    bool PaidAfterDiscard = false);
 
 /// <summary>
 /// Node to the traveller's service (ADR-034 decision 5): the destination's border recorded the first entry of a
@@ -390,7 +394,11 @@ public sealed record WalletSignInV1(string SubjectId, string State, Guid? DraftI
 public sealed record ApplicantResponseV1(Guid DraftId, Guid InformationRequestId, string Response, IReadOnlyDictionary<string, string>? Answers = null, IReadOnlyList<AttachmentV1>? Attachments = null);
 
 /// <param name="Discarded">ADR-083: the traveller discarded or replaced the application before paying it.</param>
-public sealed record WithdrawV1(Guid DraftId, string Reason, bool Discarded = false);
+/// <param name="Replaced">ADR-084: it was paid, but the traveller has another application, so it is closed all the same.</param>
+public sealed record WithdrawV1(Guid DraftId, string Reason, bool Discarded = false, bool Replaced = false);
+
+/// <summary>ADR-084: home to node, the answer to <see cref="StatusChangedV1.PaidAfterDiscard"/> when the traveller has no other application.</summary>
+public sealed record ReinstateV1(Guid DraftId);
 
 /// <summary>Home to node: the traveller asks the destination to reconsider a refusal (FR-APP-014).</summary>
 public sealed record ReconsiderationRequestV1(Guid DraftId, string Grounds);

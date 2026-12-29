@@ -81,10 +81,8 @@ public class DestinationApplication : ISearchable
     /// <summary>ADR-049 decision 4: as the first approver, the fees this country collects for the waiting destinations (JSON list of <c>CollectV1</c>).</summary>
     public virtual string? CollectJson { get; set; }
 
-    /// <summary>The part of the payment collected for other countries, in this country's currency; refunded when this country does not approve.</summary>
+    /// <summary>The part of the payment collected for other countries, in this country's currency.</summary>
     public virtual decimal? MemberShare { get; set; }
-
-    public virtual DateTimeOffset? MemberShareRefundedAt { get; set; }
 
     protected DestinationApplication()
     {

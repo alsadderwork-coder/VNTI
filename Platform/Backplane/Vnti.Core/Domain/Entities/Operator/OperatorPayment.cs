@@ -18,9 +18,8 @@ public class OperatorPayment
     /// <summary>The node's fee lines as JSON (code, label, recipient, account code, amount, tax rate).</summary>
     public virtual string LinesJson { get; protected set; } = "[]";
 
-    /// <summary>open, paid, failed, refunded, partially-refunded, disputed or charged-back.</summary>
+    /// <summary>open, paid, failed, disputed or charged-back.</summary>
     public virtual string Status { get; set; } = OperatorPaymentStatuses.Open;
-    public virtual decimal Refunded { get; set; }
     public virtual string CheckoutId { get; protected set; } = string.Empty;
     public virtual string CheckoutUrl { get; protected set; } = string.Empty;
 
@@ -56,13 +55,11 @@ public static class OperatorPaymentStatuses
     public const string Open = "open";
     public const string Paid = "paid";
     public const string Failed = "failed";
-    public const string Refunded = "refunded";
-    public const string PartiallyRefunded = "partially-refunded";
     public const string Disputed = "disputed";
     public const string ChargedBack = "charged-back";
 
     /// <summary>Statuses in which the money was captured at some point.</summary>
-    public static readonly string[] Captured = [Paid, Refunded, PartiallyRefunded, Disputed, ChargedBack];
+    public static readonly string[] Captured = [Paid, Disputed, ChargedBack];
 }
 
 /// <summary>ADR-073: a provider event the operator has already applied and forwarded (idempotency).</summary>
@@ -93,7 +90,7 @@ public class OperatorPaymentEvent
 }
 
 /// <summary>
-/// ADR-073: the operator's ledger, one row per fee line per money movement (collected, refunded, charged back). Amounts
+/// ADR-073: the operator's ledger, one row per fee line per money movement (collected, charged back). Amounts
 /// are signed (money returned is negative). A row belongs to at most one settlement statement.
 /// </summary>
 public class OperatorLedgerEntry
@@ -138,13 +135,12 @@ public class OperatorLedgerEntry
 public static class OperatorLedgerKinds
 {
     public const string Collected = "collected";
-    public const string Refunded = "refunded";
     public const string ChargedBack = "charged-back";
 }
 
 /// <summary>
 /// ADR-073: what the operator owes one country for one period and currency: the government lines of the ledger rows not
-/// yet in a statement, net of refunds and chargebacks. Settled once the transfer is recorded.
+/// yet in a statement, net of chargebacks. Settled once the transfer is recorded.
 /// </summary>
 public class OperatorStatement
 {

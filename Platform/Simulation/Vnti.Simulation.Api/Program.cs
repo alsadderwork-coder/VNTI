@@ -386,10 +386,8 @@ app.MapGet("/payments/v1/settlements", (string merchant, DateTimeOffset from, Da
         ? Results.StatusCode(503)
         : Results.Ok(state.Checkouts.Values
             .Where(c => c.Merchant == merchant && c.CreatedAt >= from && c.CreatedAt < to)
-            .Select(c => new { c.CheckoutId, c.OrderId, c.Status, c.Amount, c.Currency, c.Refunded, c.ChargedBack })));
+            .Select(c => new { c.CheckoutId, c.OrderId, c.Status, c.Amount, c.Currency, c.ChargedBack })));
 
-app.MapPost("/payments/v1/refunds", (RefundRequestBody request, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
-    Payments.Refund(request, state, settings, clients, json));
 app.MapPost("/payments/v1/checkouts/{id}/dispute", (string id, string outcome, SimulatorState state, SimulatorOptions settings, IHttpClientFactory clients) =>
     Payments.DisputeAsync(id, outcome, state, settings, clients, json));
 

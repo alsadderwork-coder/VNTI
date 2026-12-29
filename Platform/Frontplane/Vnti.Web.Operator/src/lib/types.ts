@@ -33,7 +33,6 @@ export interface OperatorPayment {
 	amount: number;
 	currency: string;
 	status: string;
-	refunded: number;
 	lines: CheckoutLine[];
 	createdAt: string;
 	paidAt?: string | null;
@@ -55,7 +54,6 @@ export interface StatementLine {
 	lineCode: string;
 	accountCode?: string | null;
 	collected: number;
-	refunded: number;
 	chargedBack: number;
 	net: number;
 	tax: number;

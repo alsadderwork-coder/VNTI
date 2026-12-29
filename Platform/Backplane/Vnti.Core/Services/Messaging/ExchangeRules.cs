@@ -13,6 +13,7 @@ public static class ExchangeRules
         [MessageTypes.SubmissionPackage] = Permissions.ExchangeApplications,
         [MessageTypes.ApplicantResponse] = Permissions.ExchangeApplications,
         [MessageTypes.Withdraw] = Permissions.ExchangeApplications,
+        [MessageTypes.Reinstate] = Permissions.ExchangeApplications,
         [MessageTypes.ReconsiderationRequest] = Permissions.ExchangeApplications,
         [MessageTypes.StatusChanged] = Permissions.ExchangeStatus,
         [MessageTypes.FirstEntryRecorded] = Permissions.ExchangeStatus,

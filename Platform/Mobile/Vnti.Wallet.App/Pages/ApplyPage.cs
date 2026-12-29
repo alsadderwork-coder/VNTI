@@ -106,6 +106,11 @@ public sealed class ApplyPage : LivePage
                 problem.Children.Add(ToProfile("apply.docs.toProfile"));
             }
 
+            if (chosen.Any(r => r.Item.Publication.Fees.Count > 0))
+            {
+                problem.Children.Add(new Label { Text = L.T("apply.noRefund"), FontAttributes = FontAttributes.Bold, FontSize = 14 });
+            }
+
             submit.Text = chosen.Count switch { 0 => L.T("apply.submitNone"), 1 => L.T("apply.submitOne"), var n => L.T("apply.submitMany", ("count", n)) };
             submit.IsEnabled = chosen.Count > 0 && ready && missing.Count == 0;
         }

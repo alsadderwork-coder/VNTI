@@ -40,8 +40,8 @@ forward. An application that was sent but not paid blocked a new one.
    lost.
 8. **An unpaid application is a draft.** The traveller pays, changes or discards it; an application sent while a draft exists
    replaces it. There is still one application at a time. Officers do not see drafts in their queue; they find one by its
-   number or with the status filter. A payment that arrives after the draft was discarded is refunded by the country that
-   collected it.
+   number or with the status filter. A payment that arrives after the draft was discarded opens it again
+   (ADR-084; first built as a refund).
 9. **Document types.** The example services ask for "Airline loyalty card" (`loyalty-card`, optional) instead of "Proof of
    accommodation" (`accommodation`). Files already uploaded stay readable.
 10. **What does not block is not a reason.** Evidence that a test stack records without holding it against the traveller is
@@ -55,8 +55,7 @@ forward. An application that was sent but not paid blocked a new one.
   require a chip (BR-PRF-13).
 - A stack that is already running keeps the old document type: seed files are applied once. Reset the local stack, or change
   the document types of the service in the government portal.
-- A payment confirmed at the same moment as the discard, followed by an automatic grant, is refunded, and the grant is not
-  shown to the traveller.
+- A payment confirmed at the same moment as the discard: ADR-084 decision 4.
 - `NfcAntennaInfo` was not tried on the Galaxy S25 Ultra; whether that phone reports its antenna is open (O63).
 
 ## Alternatives considered

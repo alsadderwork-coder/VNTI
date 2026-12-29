@@ -3,7 +3,10 @@ namespace Vnti.Core.Domain.Enums;
 public enum LedgerEntryKind
 {
     Collected,
+
+    /// <summary>Written before fees became non-refundable (ADR-084). Kept so that the append-only ledger stays readable; nothing writes it.</summary>
     Refunded,
+
     ChargedBack,
 
     /// <summary>A fee line waived by an exemption: the amount not charged, for reporting only.</summary>

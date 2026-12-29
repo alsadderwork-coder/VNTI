@@ -50,7 +50,7 @@ Acceptance: AT-001, AT-002 (without payment), AT-005, AT-009; two countries publ
 Decision due by end of M2: ADR-009 credential format and whether each issuing node runs the OpenID4VCI/HAIP authorisation server (review Q5).
 
 ### M3: Fees and payments
-Deliverables: fee schedules, payment orders from server-side configuration, payment simulator, webhook processing with durable idempotency, ledger, refunds, reconciliation foundation, country finance configuration, separate platform-fee accounting (FR-PAY-008).
+Deliverables: fee schedules, payment orders from server-side configuration, payment simulator, webhook processing with durable idempotency, ledger, reconciliation foundation, country finance configuration, separate platform-fee accounting (FR-PAY-008).
 Acceptance: AT-002, AT-003; duplicate callbacks do not duplicate payment; client cannot alter amount or merchant; browser redirect alone never confirms payment.
 
 ### M4: Policy studio and officer assessment

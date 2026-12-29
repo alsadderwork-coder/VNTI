@@ -73,7 +73,7 @@ internal static class BusinessMapping
 
     public static V1.PaymentRecord ToMessage(ProviderPaymentRecord r) => new()
     {
-        CheckoutId = r.CheckoutId, OrderId = r.OrderId.ToString(), Status = r.Status, Amount = Text(r.Amount), Currency = r.Currency, Refunded = Text(r.Refunded), ChargedBack = r.ChargedBack,
+        CheckoutId = r.CheckoutId, OrderId = r.OrderId.ToString(), Status = r.Status, Amount = Text(r.Amount), Currency = r.Currency, ChargedBack = r.ChargedBack,
     };
 
     public static IdentityVerificationRequest FromMessage(V1.IdentityVerificationRequest m) => new(

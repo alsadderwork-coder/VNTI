@@ -108,6 +108,8 @@
   "app.nav.account": "Account",
   "app.nav.settings": "Settings",
   "app.busy.body": "Please keep the app open.",
+  "app.busy.identity": "Checking your identity",
+  "app.busy.payment": "Preparing your payment",
   "app.busy.long": "This takes longer than usual. Please keep the app open.",
   "app.starting": "Starting VNTI",
   "app.first.nationality": "Please select your nationality",

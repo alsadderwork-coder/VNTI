@@ -61,7 +61,6 @@
 	const printedOnly = $derived(!!dataMatch?.method?.startsWith('printed MRZ'));
 	// Actions on the case that ask for a reason, each in a dialog.
 	let holding = $state(false);
-	let refunding = $state(false);
 	let resolving = $state<(typeof d.screeningHits)[number] | null>(null);
 	// OP item 8: staff by display name; an actor that is not a staff account (a system job) is shown as it is.
 	const nm = (id: string | null | undefined) => (id ? (d.staff?.[id]?.name ?? id) : '');
@@ -71,7 +70,6 @@
 	const canRelease = $derived(!!s.openTaskId && !!s.claimedBy && (mine || supervisor));
 	const canReassign = $derived(!!s.openTaskId && supervisor);
 	const canHold = $derived(can(data.account, P.authorisationsManage) && !d.retention?.contentRedactedAt);
-	const canRefund = $derived(can(data.account, P.paymentsRefund) && !!d.payment && (d.payment.status === 'Paid' || d.payment.status === 'PartiallyRefunded') && d.payment.refundRequestedAmount < d.payment.amount);
 	let releasing = $state(false);
 	let reassigning = $state(false);
 	// OP item 12: a finding named in plain language; the rule's code stays on hover.
@@ -117,7 +115,6 @@
 			{#if available.length}<Button onclick={() => (acting = true)}><Gavel />{t('case.action.title')}</Button>{/if}
 			{#if canRelease}<Button variant="outline" onclick={() => (releasing = true)}>{t('case.release')}</Button>{/if}
 			{#if canReassign}<Button variant="outline" onclick={() => (reassigning = true)}>{t('case.reassign')}</Button>{/if}
-			{#if canRefund}<Button variant="outline" onclick={() => (refunding = true)}>{t('case.payment.refund')}</Button>{/if}
 			{#if canHold}<Button variant="outline" onclick={() => (holding = true)}>{d.retention?.legalHold ? t('case.hold.lift') : t('case.hold.place')}</Button>{/if}
 		{/snippet}
 	</PageHeader>
@@ -180,7 +177,7 @@
 					{#if d.submission.stage === 'firstApproval'}
 						<p class="text-sm">{t(d.submission.firstApprovalKind === 'home' ? 'case.submission.home' : 'case.submission.primary')}</p>
 						{#if d.submission.collectedForOthers}
-							<p class="text-sm text-muted-foreground">{t(d.submission.collectedShareRefunded ? 'case.submission.collectedRefunded' : 'case.submission.collected', { amount: String(d.submission.collectedForOthers) })}</p>
+							<p class="text-sm text-muted-foreground">{t('case.submission.collected', { amount: String(d.submission.collectedForOthers) })}</p>
 						{/if}
 					{:else if d.submission.paidTo}
 						<p class="text-sm">{t('case.submission.paidTo', { country: d.submission.paidTo })}</p>
@@ -500,15 +497,6 @@
 				{#if d.payment}
 					{@const pay = d.payment}
 					<div>{t('case.payment')} {fmt.money(pay.amount, pay.currency)} <Badge variant="outline">{status(pay.status)}</Badge> {when(pay.completedAt)}</div>
-					{#if pay.refundedAmount > 0 || pay.refundRequestedAmount > pay.refundedAmount}
-						<div class="text-xs text-muted-foreground">{t('case.payment.refunds', { refunded: fmt.money(pay.refundedAmount, pay.currency), pending: fmt.money(pay.refundRequestedAmount - pay.refundedAmount, pay.currency) })}</div>
-					{/if}
-					{#if canRefund}
-						<FormDialog bind:open={refunding} title={t('case.payment.refund')} description={s.applicationNumber} action="?/refund" submitLabel={t('case.payment.refund')} cancelLabel={t('ui.cancel')}>
-							<Label>{t('case.payment.amount')}<Input name="amount" type="number" min="0.01" step="0.01" max={pay.amount - pay.refundRequestedAmount} required /></Label>
-							<Label>{t('common.reasonAudited')}<Textarea name="reason" required rows={3} /></Label>
-						</FormDialog>
-					{/if}
 				{/if}
 			</CardContent>
 		</Card>

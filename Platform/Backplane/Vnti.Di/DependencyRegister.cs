@@ -248,7 +248,7 @@ public static class DependencyRegister
         services.AddSingleton(new NodeSettings(country, publicBaseUrl, returnUrl, webhookSecret) { IntegrationBaseUrl = configuration["Node:IntegrationBaseUrl"] is { Length: > 0 } integrationUrl ? new Uri(integrationUrl) : null!, Programme = programme, PaymentReturnUrls = returnUrls, LegalBasis = configuration.GetSection(LegalBasisRegister.Section).Get<LegalBasisRegister>() ?? new LegalBasisRegister() });
         services.AddScoped(sp => StaffAccounts(sp, sp.GetRequiredService<NodeSettings>().CountryValue));
 
-        // ADR-073: Payments:Collection = operator sends this country's checkouts, refunds and reconciliation to the operator
+        // ADR-073: Payments:Collection = operator sends this country's checkouts and reconciliation to the operator
         // payment service (Payments:OperatorBaseUrl), signed with the country's webhook secret; country (default) keeps its own merchant.
         var collection = configuration["Payments:Collection"] ?? FeeCollectionMode.Country;
         if (!FeeCollectionMode.IsKnown(collection))
@@ -357,6 +357,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, SubmissionPackageHandler>();
         services.AddScoped<IMessageHandler, ApplicantResponseHandler>();
         services.AddScoped<IMessageHandler, WithdrawHandler>();
+        services.AddScoped<IMessageHandler, ReinstateHandler>();
         services.AddScoped<IMessageHandler, ReconsiderationRequestHandler>();
         services.AddScoped<IMessageHandler, DocumentChangedHandler>();
         services.AddScoped<IMessageHandler, RelinkRequestHandler>();

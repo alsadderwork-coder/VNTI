@@ -165,7 +165,7 @@ internal static class CheckoutPage
         foreach (var c in state.Checkouts.Values.OrderByDescending(c => c.CreatedAt).Take(100))
         {
             var tone = c.Status switch { "paid" => "ok", "open" => string.Empty, _ => "bad" };
-            var extra = (c.Refunded > 0 ? $" · refunded {c.Refunded.ToString("N2", CultureInfo.InvariantCulture)}" : string.Empty) + (c.ChargedBack ? " · charged back" : string.Empty);
+            var extra = c.ChargedBack ? " · charged back" : string.Empty;
             rows.Append(CultureInfo.InvariantCulture, $"""
                 <tr><td class="mono"><a href="/pay/{SimUi.E(c.CheckoutId)}">{SimUi.E(c.CheckoutId[..Math.Min(16, c.CheckoutId.Length)])}…</a></td><td>{SimUi.E(SimUi.CountryName(c.Merchant))}</td>
                 <td>{SimUi.E(c.Description)}</td><td class="mono">{SimUi.E(c.Currency)} {c.Amount.ToString("N2", CultureInfo.InvariantCulture)}</td>

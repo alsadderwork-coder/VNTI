@@ -18,7 +18,6 @@ public sealed record ReasonRequest(string Reason);
 
 public sealed record PublishRequest(string? ChangeNote);
 
-public sealed record RefundInput(decimal Amount, string Reason);
 
 public sealed record LegalHoldRequest(bool Hold, string Reason);
 

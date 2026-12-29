@@ -313,6 +313,30 @@ public sealed partial class SvcWorkflowRuntime(
         }
     }
 
+    /// <summary>
+    /// ADR-084: a run closed because the traveller discarded the unpaid application waits again where it stopped, so the
+    /// payment resumes it. Nothing happens when the run had not started.
+    /// </summary>
+    public async Task ReopenWaitsAsync(Guid applicationId, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var cancelled = await session.Query<WorkflowWait>().Where(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Cancelled).ToListAsync(cancellationToken);
+        if (cancelled.Count == 0)
+        {
+            return;
+        }
+
+        var closedAt = cancelled.Max(w => w.ResolvedAt);
+        foreach (var wait in cancelled.Where(w => w.ResolvedAt == closedAt))
+        {
+            wait.Status = WorkflowWaitStatus.Open;
+            wait.ResolvedAt = null;
+        }
+
+        var instance = await session.GetAsync<WorkflowInstance>(cancelled[0].InstanceId, LockMode.Upgrade, cancellationToken);
+        Wait(instance);
+    }
+
     /// <summary>OP item 28: whether the run waits for the traveller's answer to a request it made itself.</summary>
     public async Task<bool> WaitsForInformationAsync(Guid applicationId, CancellationToken cancellationToken) =>
         await unitOfWork.Session.Query<WorkflowWait>().AnyAsync(w => w.ApplicationId == applicationId && w.Status == WorkflowWaitStatus.Open && w.Kind == WorkflowWaitKind.Event && w.EventName == SystemEvents.InformationProvided, cancellationToken);

@@ -64,7 +64,18 @@ internal sealed class IdentitySection : ContentView
             return;
         }
 
-        var profile = await _api.VerifyIdentityAsync(face, _passport.WithoutChip ? await PrintedMrz.RecallAsync() : null, CancellationToken.None);
+        // The green tick of the camera screen means only that a living person was there; the check itself runs now.
+        Busy.Doing = L.T("app.busy.identity");
+        ProfileView profile;
+        try
+        {
+            profile = await _api.VerifyIdentityAsync(face, _passport.WithoutChip ? await PrintedMrz.RecallAsync() : null, CancellationToken.None);
+        }
+        finally
+        {
+            Busy.Doing = null;
+        }
+
         if (profile.Status == "Active")
         {
             Ui.Toast(L.T("profile.identity.verified"));

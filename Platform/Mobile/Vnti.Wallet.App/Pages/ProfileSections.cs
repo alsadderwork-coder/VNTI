@@ -318,7 +318,7 @@ internal sealed class OtherDocumentsSection : ContentView
         {
             if (!_saved.Task.IsCompleted)
             {
-                await Ui.CloseOverAsync(Navigation);
+                await Ui.CloseOverAsync(this);
                 _saved.TrySetResult(saved);
             }
         }

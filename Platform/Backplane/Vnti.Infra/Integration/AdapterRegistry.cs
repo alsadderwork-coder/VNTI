@@ -83,8 +83,8 @@ public sealed class AdapterRegistry
         },
         new()
         {
-            Id = Payment, Name = "Hosted checkout, refunds and disputes (simulated)", Categories = [AdapterCategories.Payment], Direction = "outbound",
-            Operations = ["create-checkout", "refund", "webhook: checkout, refund and dispute events"], DataCategories = ["amount", "currency", "order-reference"], Availability = ["*"],
+            Id = Payment, Name = "Hosted checkout and disputes (simulated)", Categories = [AdapterCategories.Payment], Direction = "outbound",
+            Operations = ["create-checkout", "webhook: checkout and dispute events"], DataCategories = ["amount", "currency", "order-reference"], Availability = ["*"],
             Authentication = "outbound: service network only (pilot); inbound webhooks: HMAC-SHA256 signature with a 5 minute tolerance", TimeoutSeconds = 10, RetryPolicy = "provider retries webhooks; each event is applied once by its id",
             Retention = Simulated + "; no card data reaches VNTI", ProcessingLocations = ["destination country"], StorageLocations = ["destination country"],
         },

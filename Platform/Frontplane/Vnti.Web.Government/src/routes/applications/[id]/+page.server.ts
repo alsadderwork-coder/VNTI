@@ -118,15 +118,6 @@ export const actions: Actions = {
 		const form = await request.formData();
 		return postAndLeave(cookies, `/applications/${params.id}/reassign`, { accountId: String(form.get('accountId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, 'case.done.reassigned');
 	},
-	refund: async ({ request, cookies, params, locals }) => {
-		const form = await request.formData();
-		return post(
-			cookies,
-			`/applications/${params.id}/payment/refund`,
-			{ amount: Number(form.get('amount')), reason: String(form.get('reason') ?? '').trim() },
-			i18n(locals.locale).t('case.done.refund')
-		);
-	},
 	signal: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
 		const name = String(form.get('event') ?? '').trim();

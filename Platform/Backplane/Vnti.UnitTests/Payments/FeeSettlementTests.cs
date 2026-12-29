@@ -17,7 +17,7 @@ using Vnti.Infra.Settings;
 
 namespace Vnti.UnitTests.Payments;
 
-/// <summary>FR-PAY-008, 009: recipients, exemptions, included tax and pro rata spreading of refunds.</summary>
+/// <summary>FR-PAY-008, 009: recipients, exemptions, included tax and pro rata spreading of chargebacks.</summary>
 public sealed class FeeSettlementTests
 {
     private static readonly ProductDefinition Product = new(
@@ -84,7 +84,7 @@ public sealed class FeeSettlementTests
     }
 
     [Fact]
-    public void Refunds_spread_in_proportion_and_the_last_line_takes_the_remainder()
+    public void A_charged_back_amount_spreads_in_proportion_and_the_last_line_takes_the_remainder()
     {
         var lines = Priced("JOR").Lines;
         Assert.Equal([("base", 30m), (PlatformFee.LineCode, 2m)], FeeLedgerSpread(lines, 32));

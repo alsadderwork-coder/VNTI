@@ -42,6 +42,28 @@ public sealed class AuditChainTests(PostgresFixture db)
         Assert.Equal(20, (await trail.GetHeadAsync(TestContext.Current.CancellationToken)).LastSequence);
     }
 
+    [Fact]
+    public async Task A_chain_that_grows_while_it_is_verified_is_still_intact()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var trail = Trail(await db.CreateNodeDatabaseAsync("JM"), "JM");
+        var appending = Task.WhenAll(Enumerable.Range(0, 4).Select(async _ =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                await trail.AppendAsync(Entry, ct);
+            }
+        }));
+        while (!appending.IsCompleted)
+        {
+            var result = await trail.VerifyAsync(ct);
+            Assert.True(result.IsIntact, result.Problem);
+        }
+
+        await appending;
+        Assert.Equal(400, (await trail.VerifyAsync(ct)).EventsChecked);
+    }
+
     /// <summary>A unit of work keeps its session across commits; meanwhile the deployment's other process may append (ADR-044).</summary>
     [Fact]
     public async Task A_unit_of_work_with_several_commits_continues_after_events_of_another_process()

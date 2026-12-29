@@ -140,7 +140,6 @@ message IdentitySession {
 
 service Payments {
   rpc CreateCheckout (CheckoutRequest) returns (Checkout);
-  rpc Refund (RefundRequest) returns (Reference);
   rpc Settlement (SettlementRequest) returns (SettlementRecords);
 }
 
@@ -158,13 +157,6 @@ message Checkout {
   string checkout_url = 2;
 }
 
-message RefundRequest {
-  string checkout_id = 1;
-  string amount = 2;
-  string currency = 3;
-  string idempotency_key = 4;
-}
-
 message SettlementRequest {
   string from = 1;
   string to = 2;
@@ -176,7 +168,9 @@ message PaymentRecord {
   string status = 3;
   string amount = 4;
   string currency = 5;
-  string refunded = 6;
+  // 6 was the refunded amount; fees are not refundable (ADR-084).
+  reserved 6;
+  reserved "refunded";
   bool charged_back = 7;
 }
 

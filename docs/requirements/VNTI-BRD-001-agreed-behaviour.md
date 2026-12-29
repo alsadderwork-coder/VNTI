@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.28 (draft, grows page by page) |
+| Version | 0.29 (draft, grows page by page) |
 | Date | 24 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -259,8 +259,11 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-54 | App: after a failed try to read the chip, a picture of the photo page can be sent instead; an officer decides and sees "Chip not read" | READY TO TEST | SRS v3.30 FR-APP-098 |
 | BR-PRF-55 | Web and app: the photo found on the picture of the page is shown before the selfie (countries with the face service) | READY TO TEST | SRS v3.30 FR-APP-099 |
 | BR-PRF-56 | App: the picture shows where this phone's antenna is; the phone vibrates when the chip is found or lost; another place is named every 10 seconds; the search ends after 40 seconds | READY TO TEST | SRS v3.30 FR-APP-100 |
-| BR-PRF-57 | Web and app: an unpaid application is a draft: pay, change or discard. A new application replaces it. A payment that arrives after the discard is returned | READY TO TEST | SRS v3.30 FR-APP-102 |
+| BR-PRF-57 | Web and app: an unpaid application is a draft: pay, change or discard. A new application replaces it. A payment that arrives after the discard: BR-PRF-59 | READY TO TEST | SRS v3.30 FR-APP-102 |
 | BR-PRF-58 | App: view and delete of a file are icons. "Airline loyalty card" replaces "Proof of accommodation" | READY TO TEST | SRS v3.30 FR-APP-103, ADR-083 |
+| BR-PRF-59 | Web and app: a payment that arrives after the discard opens the application again as paid. If there is another application by then, the discarded one stays closed. An e-mail says which | READY TO TEST (assumption A461) | SRS v3.31 FR-APP-105 |
+| BR-PRF-60 | Web and app: fees are not refundable, and the page says so before each payment | READY TO TEST | SRS v3.31 FR-PAY-025 |
+| BR-PRF-61 | Web and app: an application whose fee is due is never called submitted | READY TO TEST | SRS v3.31 FR-APP-104 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -335,6 +338,8 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-47 | App | Read the chip in step 1: name, date of birth and passport are filled in. Take the selfie: the chip is not asked for again | READY TO TEST |
 | TS-PRF-48 | App | Let one read fail: "use a picture of the page" shows. Send it, take the selfie, "Under review". The officer's case says "Chip not read"; accept it and continue | READY TO TEST |
 | TS-PRF-49 | Web, app | Submit without paying: status Draft, the officer's queue does not have it. Change the draft: countries and answers are filled in. Discard it: a new application can start | READY TO TEST; INT test DraftApplicationTests |
+| TS-PRF-50 | Web, app | Submit without paying and keep the payment page open in another tab. Discard the application, then pay in that tab: the application is back, paid, and Jordan's officers see it | READY TO TEST; INT test DraftApplicationTests |
+| TS-PRF-51 | App | Pay in the app: the payment page closes, a waiting screen shows until the payment is confirmed, the app stays open | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -401,3 +406,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.26 | 25 Dec 2026 | BR-PRF-45 to 48, TS-PRF-39 to 42 (SRS v3.28, ADR-081, ADR-082) |
 | 0.27 | 25 Dec 2026 | BR-PRF-49 to 51, TS-PRF-43 to 46 (SRS v3.29) |
 | 0.28 | 29 Dec 2026 | BR-PRF-52 to 58, TS-PRF-47 to 49 (SRS v3.30, ADR-083); BR-PRF-49 now 40 seconds |
+| 0.29 | 29 Dec 2026 | BR-PRF-57 amended, BR-PRF-59 to 61, TS-PRF-50 and 51 (SRS v3.31, ADR-084) |

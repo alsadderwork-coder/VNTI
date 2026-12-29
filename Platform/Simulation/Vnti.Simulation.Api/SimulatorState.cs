@@ -44,8 +44,6 @@ public sealed record CheckoutRecord(string CheckoutId, Guid OrderId, decimal Amo
 {
     public string Status { get; set; } = "open";
 
-    public decimal Refunded { get; set; }
-
     public bool ChargedBack { get; set; }
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
@@ -59,8 +57,6 @@ public sealed class SimulatorState
     public ConcurrentDictionary<string, CheckoutRecord> Checkouts { get; } = new(StringComparer.Ordinal);
     public ConcurrentQueue<MailMessage> Mailbox { get; } = new();
 
-    /// <summary>Refund id by idempotency key, so a retried request refunds once.</summary>
-    public ConcurrentDictionary<string, string> Refunds { get; } = new(StringComparer.Ordinal);
     public ConcurrentDictionary<string, bool> Outages { get; } = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Surnames added to the synthetic national watchlist at run time, to exercise re-screening.</summary>

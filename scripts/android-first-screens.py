@@ -21,6 +21,16 @@ HOLD = 20
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "android-stand-in.json"), encoding="utf-8") as recorded:
     ANSWERS = json.load(recorded)
 
+# A test fee of Trinidad and Tobago is due. The provider's page posts and is answered with a redirect to the portal, which no
+# phone on a cable can open: the app must take that address as the way back, once.
+CHECKOUT = "http://10.0.2.2:5101/pay/chk_walk"
+PORTAL = "http://10.0.2.2:5999/applications?paid=chk_walk"
+ANSWERS["unpaid"] = json.loads(json.dumps(ANSWERS["granted"]))
+for line in [*ANSWERS["unpaid"]["/api/traveller/applications"],
+             *(a for s in ANSWERS["unpaid"]["/api/traveller/submissions"] for a in s["applications"])]:
+    if line["destination"] == "TT":
+        line.update(status="PaymentRequired", checkoutUrl=CHECKOUT)
+
 
 def adb(*args):
     return subprocess.run(["adb", *args], check=True, capture_output=True, timeout=60).stdout
@@ -42,11 +52,24 @@ class HomeService(BaseHTTPRequestHandler):
     traveller = None
 
     def do_GET(self):
+        if self.path.startswith("/pay/"):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<!doctype html><meta name=viewport content='width=device-width'><form method=post>"
+                             b"<button style='width:100%;height:200px;font-size:32px'>Pay now</button></form>")
+            return
         known = {**ANSWERS["always"], **ANSWERS.get(self.traveller, {})}
         self.answer(200, known[self.path]) if self.path in known else self.answer(404, {"title": "not recorded"})
 
     def do_POST(self):
         self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        if self.path.startswith("/pay/"):
+            self.send_response(302)
+            self.send_header("Location", PORTAL)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         if self.traveller is None:
             time.sleep(HOLD)
             self.close_connection = True
@@ -123,6 +146,17 @@ def find(text, seconds=20):
             scroll(turn)
             turn += 1
         time.sleep(1)
+
+
+def below(text):
+    """The node with these words further down a page longer than find() scrolls."""
+    for _ in range(25):
+        found = next((n for n in nodes() if n.get("text", "").casefold().startswith(text.casefold())), None)
+        if found is not None:
+            return found
+        scroll(0)
+    shot("failed")
+    expect(False, f"Not further down the page: {text!r}.")
 
 
 def tap(node):
@@ -262,6 +296,20 @@ tap(button("Sign in"))
 find("Choose the countries", 40)
 expect(not any(n.get("text") == "My trips" for n in nodes()), "Trips is in the menu before the first application.")
 shot("7-guided-application")
+
+# Paying: the provider's page opens in the app, and its way back closes it once (it ended the app, Ahmad 29 December 2026).
+HomeService.traveller = "unpaid"
+adb("shell", "am", "force-stop", PACKAGE)
+adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+find("Your submissions", 60)
+below("The fee is not refundable")
+shot("7a-fee-due")
+tap(next(n for n in nodes() if n.get("class") == "android.widget.Button" and n.get("text", "").startswith("Pay")))
+tap(find("Pay now", 60))
+find("Confirming payment", 60)
+time.sleep(5)
+expect(adb("shell", f"pidof {PACKAGE} || true").strip(), "The app ended after the payment.")
+shot("7b-paid")
 
 # The same phone after a country granted: every page of the menu opens.
 HomeService.traveller = "granted"

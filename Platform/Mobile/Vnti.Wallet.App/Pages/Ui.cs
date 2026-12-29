@@ -215,26 +215,41 @@ internal static class Ui
     public static VerticalStackLayout Fact(string label, string value) =>
         new() { Spacing = 1, Children = { Note(label), new Label { Text = value, FontSize = 15 } } };
 
+    private static readonly HashSet<Page> Over = [];
     private static int _over;
 
     /// <summary>A page over the app is open. The page under it "appears" again when it closes, and must not load itself anew: that would empty its form.</summary>
     public static bool IsCovered => _over > 0;
 
     /// <summary>The window shows a new root: whatever was open over the earlier one went with it.</summary>
-    public static void Uncovered() => _over = 0;
+    public static void Uncovered()
+    {
+        Over.Clear();
+        _over = 0;
+    }
 
     /// <summary>Shows a page over the app, with its own title bar, in the reading direction of the language.</summary>
     public static Task OpenOverAsync(INavigation navigation, Page page)
     {
+        Over.Add(page);
         _over++;
         return navigation.PushModalAsync(new NavigationPage(page) { FlowDirection = L.Direction });
     }
 
-    public static async Task CloseOverAsync(INavigation navigation)
+    /// <summary>
+    /// Closes a page opened with <see cref="OpenOverAsync"/>, once: a second press on Close, or a payment page that reports its
+    /// return twice, finds it closing already. Asking the framework again would close the page below it, or end the app.
+    /// </summary>
+    public static async Task CloseOverAsync(Page page)
     {
+        if (!Over.Remove(page))
+        {
+            return;
+        }
+
         try
         {
-            await navigation.PopModalAsync();
+            await page.Navigation.PopModalAsync();
         }
         finally
         {

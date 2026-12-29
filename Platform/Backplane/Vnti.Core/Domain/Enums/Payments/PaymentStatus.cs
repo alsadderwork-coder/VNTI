@@ -10,8 +10,6 @@ public enum PaymentStatus
     Paid,
     Failed,
     Cancelled,
-    PartiallyRefunded,
-    Refunded,
     Disputed,
     ChargedBack,
 }

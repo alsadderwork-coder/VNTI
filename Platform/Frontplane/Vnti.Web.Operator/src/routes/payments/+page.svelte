@@ -11,7 +11,7 @@
 
 	let { data }: PageProps = $props();
 	const { t, f, country, status } = $derived(i18n(data.locale));
-	const statuses = ['open', 'paid', 'failed', 'refunded', 'partially-refunded', 'disputed', 'charged-back'];
+	const statuses = ['open', 'paid', 'failed', 'disputed', 'charged-back'];
 	const field = 'h-9 rounded-md border bg-background px-3 text-sm';
 	const href = (page: number) => {
 		const q = new URLSearchParams({ ...(data.filter.country ? { country: data.filter.country } : {}), ...(data.filter.status ? { status: data.filter.status } : {}), page: String(page) });
@@ -53,7 +53,7 @@
 							{#each p.lines as l (l.code)}<li>{l.label} · {t(`recipient.${l.recipient === 'platform' ? 'platform' : 'government'}`)} · {f.money(l.amount, p.currency)}</li>{/each}
 						</ul>
 					</td>
-					<td class="end font-medium">{f.money(p.amount, p.currency)}{#if p.refunded > 0}<span class="block text-xs text-muted-foreground">{t('pay.refunded')} {f.money(p.refunded, p.currency)}</span>{/if}</td>
+					<td class="end font-medium">{f.money(p.amount, p.currency)}</td>
 					<td><Badge variant={tone(p.status)}>{status(p.status)}</Badge></td>
 				</tr>
 			{/each}

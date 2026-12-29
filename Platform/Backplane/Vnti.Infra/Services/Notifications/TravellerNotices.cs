@@ -54,6 +54,15 @@ public static class TravellerNotices
         return (subject, note is null ? body : $"{body}\n\n{note}");
     }
 
+    /// <summary>ADR-084: the payment of an application the traveller had discarded arrived.</summary>
+    public static (string Subject, string Body) PaidAfterDiscard(string language, string destination, bool reopened) => (Normalise(language), reopened) switch
+    {
+        ("ar", true) => ("طلبك مفتوح من جديد", $"وصلت دفعة الطلب الذي ألغيته. الرسوم غير قابلة للاسترداد، لذلك أُعيد فتح الطلب مدفوعاً لدى {destination}."),
+        ("ar", false) => ("وصلت دفعة لطلب ملغى", $"وصلت دفعة طلب ألغيته لدى {destination}. لديك طلب آخر، لذلك يبقى الطلب الملغى مغلقاً. الرسوم غير قابلة للاسترداد. تواصل مع {destination} بشأن هذه الدفعة."),
+        (_, true) => ("Your application is open again", $"The payment for the application you discarded arrived. The fee is not refundable, so the application is open again at {destination}, as paid."),
+        _ => ("A payment arrived for a discarded application", $"The payment for an application you discarded arrived at {destination}. You have another application, so the discarded one stays closed. The fee is not refundable. Contact {destination} about this payment."),
+    };
+
     public static (string Subject, string Body) WalletCode(string language, string code, string reference) => Normalise(language) switch
     {
         "ar" => ("رمز إضافة التصريح إلى المحفظة", $"رمز إضافة التصريح {reference} إلى محفظتك هو {code}. لا تشارك هذا الرمز مع أحد."),

@@ -113,18 +113,11 @@ public sealed class BusinessPaymentClient(V1.Payments.PaymentsClient client, Bus
         return new Checkout(checkout.CheckoutId, new Uri(checkout.CheckoutUrl));
     }
 
-    public async Task<string> RefundAsync(RefundRequest request, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(request);
-        var message = new V1.RefundRequest { CheckoutId = request.CheckoutId, Amount = BusinessText.Of(request.Amount), Currency = request.Currency, IdempotencyKey = request.IdempotencyKey };
-        return (await calls.CallAsync(AdapterIds.Payment, options => client.RefundAsync(message, options), cancellationToken)).Value;
-    }
-
     public async Task<IReadOnlyList<ProviderPaymentRecord>> SettlementAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken)
     {
         var message = new V1.SettlementRequest { From = BusinessText.Of(from), To = BusinessText.Of(to) };
         var records = await calls.CallAsync(AdapterIds.Payment, options => client.SettlementAsync(message, options), cancellationToken);
-        return records.Records.Select(r => new ProviderPaymentRecord(r.CheckoutId, Guid.Parse(r.OrderId), r.Status, BusinessText.Decimal(r.Amount), r.Currency, BusinessText.Decimal(r.Refunded), r.ChargedBack)).ToList();
+        return records.Records.Select(r => new ProviderPaymentRecord(r.CheckoutId, Guid.Parse(r.OrderId), r.Status, BusinessText.Decimal(r.Amount), r.Currency, r.ChargedBack)).ToList();
     }
 }
 

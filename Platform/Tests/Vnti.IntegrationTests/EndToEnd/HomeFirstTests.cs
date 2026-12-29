@@ -63,9 +63,9 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, tt.GetProperty("checkoutUrl").ValueKind);
         Assert.Equal(0m, tt.GetProperty("quote").GetProperty("total").GetDecimal());
 
-        // The card is held while TT has not decided.
+        // The card is held while TT has not decided. Both come from one answer: TT may grant between two requests.
         var submission = await SubmissionAsync(home, ct);
-        if (StatusOf(drafts, "Destination") != "Granted")
+        if (StatusOf([.. submission.GetProperty("applications").EnumerateArray()], "Destination") != "Granted")
         {
             Assert.Equal(JsonValueKind.Null, submission.GetProperty("cardReleasedAt").ValueKind);
         }
@@ -170,7 +170,7 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var drafts = await DraftsAsync(home, d => StatusOf(d, "Destination") == "NotForwarded", "TT not sent", ct);
         Assert.False(drafts.Single(d => d.GetProperty("role").GetString() == "Destination").GetProperty("prepaid").GetBoolean());
 
-        // TT never asked for a fee: no order on its node, nothing to refund.
+        // TT never asked for a fee: no order on its node.
         var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
         Assert.Equal(0, (await ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct)).GetArrayLength());
         var submission = await SubmissionAsync(home, ct);

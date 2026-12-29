@@ -38,19 +38,6 @@ public sealed class NodePaymentsController(OperatorSettings settings, TimeProvid
         return request is null ? Results.BadRequest() : Results.Ok(await svc.CheckoutAsync(country, request, ct));
     }
 
-    [HttpPost("refunds")]
-    public async Task<IResult> Refund([FromServices] SvcOperatorPayments svc, CancellationToken ct)
-    {
-        var (country, body) = await VerifiedAsync(ct);
-        if (country is null)
-        {
-            return Results.Unauthorized();
-        }
-
-        var request = JsonSerializer.Deserialize<OperatorRefundRequest>(body, Json);
-        return request is null ? Results.BadRequest() : Results.Ok(await svc.RefundAsync(country, request, ct));
-    }
-
     [HttpGet("payments/records")]
     public async Task<IResult> Records([FromQuery] DateTimeOffset from, [FromQuery] DateTimeOffset to, [FromServices] SvcOperatorPayments svc, CancellationToken ct)
     {

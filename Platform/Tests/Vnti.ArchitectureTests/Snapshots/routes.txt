@@ -249,7 +249,6 @@ main node POST /api/countries/{countryCode}/applications/{id:guid}/decision appl
 main node POST /api/countries/{countryCode}/applications/{id:guid}/employer-review applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/information-requests applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/legal-hold authorisations.manage country
-main node POST /api/countries/{countryCode}/applications/{id:guid}/payment/refund payments.refund country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/reassign applications.supervise country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/release applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/screening-hits/{hitId:guid}/resolve applications.decide country
@@ -376,7 +375,6 @@ operator operator POST /auth/v1/logout anonymous limit:sign-in
 operator operator POST /auth/v1/refresh anonymous limit:sign-in
 operator operator POST /operator/v1/checkouts anonymous
 operator operator POST /operator/v1/provider/webhook anonymous
-operator operator POST /operator/v1/refunds anonymous
 operator operator POST /operator/v1/staff/content/publish operator.content.manage
 operator operator POST /operator/v1/staff/settlement/statements operator.settlement.manage
 operator operator POST /operator/v1/staff/settlement/statements/{id:guid}/transfer operator.settlement.manage

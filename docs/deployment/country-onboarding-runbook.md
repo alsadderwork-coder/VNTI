@@ -49,7 +49,7 @@ Add the country to the environment file (`countries:` with `code`, `nodeHost`, `
 
 ## 8. Acceptance (both)
 
-Run the walkthrough on synthetic data: application, payment, decision, wallet issuance, carrier check, OpenID4VP presentation, refund. Check the audit chain verification, the disclosure log entries and that the hub holds no case content of the country.
+Run the walkthrough on synthetic data: application, payment, decision, wallet issuance, carrier check, OpenID4VP presentation. Check the audit chain verification, the disclosure log entries and that the hub holds no case content of the country.
 
 ## 9. Operations hand-over
 
