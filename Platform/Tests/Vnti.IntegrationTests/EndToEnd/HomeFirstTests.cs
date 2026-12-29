@@ -63,9 +63,9 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Equal(JsonValueKind.Null, tt.GetProperty("checkoutUrl").ValueKind);
         Assert.Equal(0m, tt.GetProperty("quote").GetProperty("total").GetDecimal());
 
-        // The card is held while TT has not decided.
+        // The card is held while TT has not decided. Both come from one answer: TT may grant between two requests.
         var submission = await SubmissionAsync(home, ct);
-        if (StatusOf(drafts, "Destination") != "Granted")
+        if (StatusOf([.. submission.GetProperty("applications").EnumerateArray()], "Destination") != "Granted")
         {
             Assert.Equal(JsonValueKind.Null, submission.GetProperty("cardReleasedAt").ValueKind);
         }
