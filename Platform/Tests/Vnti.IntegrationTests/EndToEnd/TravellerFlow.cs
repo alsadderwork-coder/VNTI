@@ -51,11 +51,12 @@ internal static class TravellerFlow
     public static async Task<Dictionary<string, string>> ApplyAndPayAsync(HttpClient home, HttpClient sim, string[] destinations, CancellationToken ct, IReadOnlyDictionary<string, string>? answers = null, string? primary = null, int? payments = null)
     {
         primary ??= destinations.Length > 1 && destinations.Contains("TT") ? "TT" : null;
-        (await home.PostAsJsonAsync("/api/traveller/submissions", new
+        var submitted = await home.PostAsJsonAsync("/api/traveller/submissions", new
         {
             consentGiven = true,
             items = destinations.Select(d => new { destination = d, productCode = Products[d], expedited = false, answers = answers ?? Answers, primary = d == primary }).ToArray(),
-        }, ct)).EnsureSuccessStatusCode();
+        }, ct);
+        Assert.True(submitted.IsSuccessStatusCode, await submitted.Content.ReadAsStringAsync(ct));
         // ADR-074, amended 22 December 2026: no destination charges at application (fees are paid at trip time as entry
         // rights). A primary country charges its home approval fee to the visitor whose profile it hosts, but the pilot
         // stack seeds no home approval unless the test starts it with CountryPacks; such a test passes the number of payments.

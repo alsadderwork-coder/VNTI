@@ -226,6 +226,14 @@ services:
       Simulator__Seed__AtStartup: ${VNTI_DEMO_TRAVELLERS:-false}
       # Optional, git-ignored: people who are on Jordan's civil register after every reset (local/README.md).
       Simulator__CivilRegister__SeedFile: /local/civil-register.json
+      # ADR-091, local tests only: http://localhost:5300/test-data deletes a traveller with everything. Removed before a real
+      # deployment (O69).
+      Simulator__TestData__Enabled: "true"
+      Simulator__TestData__ConnectionString: Host=postgres;Port=5432;Username=vnti
+      Simulator__TestData__PasswordFile: /secrets/postgres-password
+      Simulator__TestData__ObjectStorageUrl: http://rustfs:9000
+      Simulator__TestData__AccessKeyFile: /secrets/rustfs-access-key
+      Simulator__TestData__SecretKeyFile: /secrets/rustfs-secret-key
     volumes:
       - ./secrets:/secrets:ro
       - ./local:/local:ro

@@ -5,5 +5,7 @@
     <PackageReference Include="System.Security.Cryptography.Pkcs" />
     <!-- ADR-050: the simulated civil register keeps its records in its own database on the local stack. -->
     <PackageReference Include="Npgsql" />
+    <!-- ADR-091: the test data page removes a deleted traveller's stored files. -->
+    <PackageReference Include="AWSSDK.S3" />
   </ItemGroup>
 </Project>

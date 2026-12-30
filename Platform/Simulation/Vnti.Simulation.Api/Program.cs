@@ -36,6 +36,8 @@ builder.Services.AddSingleton(builder.Configuration.GetSection("Simulator:Seed")
 builder.Services.AddSingleton<DemoSeeder>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<DemoSeeder>());
 
+builder.AddTestData();
+
 var app = builder.Build();
 if (register.Enabled || !string.IsNullOrWhiteSpace(checksConnection))
 {
@@ -68,6 +70,7 @@ app.MapCivilRegister();
 app.MapJordanWatchlist();
 app.MapNationalWatchlists();
 app.MapChecks();
+app.MapTestData();
 var json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
 
 app.MapProviderConsoles(json);
@@ -92,6 +95,7 @@ app.MapGet("/", () => Results.Content(SimUi.Page("VNTI simulators", "VNTI simula
       <a class="card tile" href="/outages"><div class="k">Resilience</div><h3>Provider outages</h3><p>Switch a provider off to show degraded operation.</p></a>
       <a class="card tile" href="/seed"><div class="k">Demo data</div><h3>Seed travellers</h3><p>Create the synthetic demo travellers and applications.</p></a>
       {{(register.Enabled ? $"<a class=\"card tile\" href=\"/registry/{register.Country.ToLowerInvariant()}\"><div class=\"k\">Civil register</div><h3>{register.Country} register and PKD</h3><p>Synthetic citizens and the CSCA material for chip checks.</p></a>" : string.Empty)}}
+      {{(app.Services.GetRequiredService<TestDataOptions>().Enabled ? "<a class=\"card tile\" href=\"/test-data\"><div class=\"k\">Local tests only</div><h3>Delete a traveller</h3><p>Remove a traveller with everything, to register the same person again.</p></a>" : string.Empty)}}
     </div>
     <details class="card trg"><summary><strong>Deterministic triggers and API routes</strong></summary>
     <ul style="margin-top:14px">
