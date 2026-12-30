@@ -11,11 +11,14 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import { enhance } from '$app/forms';
+	import type { SubmitFunction } from '$app/forms';
+	import { toast } from 'svelte-sonner';
+	import { enhance as enhanceBusy } from '@vnti/ui/enhance';
 	import ApplicantFormView from '@vnti/ui/applicant-form.svelte';
 	import { credentialClaims, statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
 	import { confirmForMs, isConfirming, openPayment } from '#lib/paid.js';
-	import { inOrder, moving, renewable, subVariant } from '#lib/applications.js';
+	import { approvalChanges, approvalText, inOrder, moving, renewable, subVariant } from '#lib/applications.js';
 	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import { pick } from '@vnti/ui/content-languages';
@@ -51,9 +54,21 @@
 	/** The traveller has something to do for this country, so its line is open by itself. */
 	const needsTraveller = (d: (typeof lines)[number]) =>
 		!!d.identityCheckUrl || d.status === 'InformationRequested' || d.status === 'RequiresRelink' || (d.status === 'PaymentRequired' && !!d.checkoutUrl && !confirmingDraft(d.id));
-	/** Lines the traveller opened or closed: they stay so while the page refreshes. */
+	/** Lines the traveller opened or closed: they stay so while the page refreshes. A new question starts afresh (ADR-092). */
 	let turned = $state<Record<string, boolean>>({});
-	const isOpen = (d: (typeof lines)[number]) => turned[d.id] ?? needsTraveller(d);
+	const lineKey = (d: (typeof lines)[number]) => `${d.id}:${d.status === 'InformationRequested' ? (d.informationRequest?.id ?? '') : ''}`;
+	const isOpen = (d: (typeof lines)[number]) => turned[lineKey(d)] ?? needsTraveller(d);
+	const changes = $derived(approvalChanges(sub));
+
+	/** ADR-092: the answer went out, so its line closes; when sending failed everything typed stays. */
+	const answering = (d: (typeof lines)[number]): SubmitFunction => () => async ({ result, update }) => {
+		const already = result.type === 'failure' && result.data?.code === 'already-answered';
+		if (already) await invalidateAll();
+		else await update({ reset: false });
+		if (result.type !== 'success' && !already) return;
+		turned = Object.fromEntries(Object.entries(turned).filter(([key]) => !key.startsWith(d.id)));
+		toast.success(t(already ? 'applications.answerSentAlready' : 'applications.answerSent', { country: country(d.destination) }));
+	};
 
 	/** The authorisation whose wallet code was just e-mailed. */
 	const codeSent = $derived(form && 'walletCodeSent' in form ? form.walletCodeSent : null);
@@ -77,6 +92,8 @@
 	<!-- Nothing is "submitted" while its first fee is due: then the draft and its Pay button say what to do. -->
 	{#if data.submitted && !feeDue}<Alert>{t(unanswered ? 'applications.preparing' : 'applications.submitted')}</Alert>{/if}
 	{#if form && 'error' in form && form.error && !('section' in form)}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
+
+	{#each changes as change (change.line.id)}<Alert variant={change.kind === 'reinstated' ? 'default' : 'destructive'}>{approvalText(change, t, country, f.date)}</Alert>{/each}
 
 	<FormDialog bind:open={discarding} title={t('applications.draft.discard')} description={t('applications.draft.discardBody')} action="?/draftDiscard" hidden={{ id: sub.id }} submitLabel={t('applications.draft.discard')} cancelLabel={t('ui.cancel')} variant="destructive" />
 
@@ -141,14 +158,14 @@
 	{#each lines as d (d.id)}
 		{@const claims = credentialClaims(d.credentialJws)}
 		{@const authz = (claims?.vnti_authz ?? null) as Record<string, unknown> | null}
-		<details class="group rounded-panel border bg-card shadow-soft" open={isOpen(d)} ontoggle={(e) => { if (e.currentTarget.open !== isOpen(d)) turned[d.id] = e.currentTarget.open; }}>
+		<details class="group rounded-panel border bg-card shadow-soft" open={isOpen(d)} ontoggle={(e) => { if (e.currentTarget.open !== isOpen(d)) turned[lineKey(d)] = e.currentTarget.open; }}>
 			<summary class="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-panel px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
 				<h2 class="min-w-0 flex-1 font-semibold">{d.role === 'HomeApproval' ? `${t('applications.homeApproval')} (${country(d.destination)})` : country(d.destination)}</h2>
 				<Badge variant={statusVariant(d.status) as never}>{confirmingDraft(d.id) ? t('pay.confirming') : status(d.status)}</Badge>
 				<ChevronDown class="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
 			</summary>
 			<div class="grid gap-4 border-t px-4 py-4 sm:px-5">
-				<p class="text-xs text-muted-foreground"><span class="font-mono" dir="ltr">{d.productCode} v{d.productVersion}</span> · <span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}</p>
+				<p class="text-xs text-muted-foreground"><span dir="ltr">{d.applicationNumber ?? t('applications.numberPending')}</span>{d.expedited ? ` · ${t('applications.expedited')}` : ''}{d.priority ? ` · ${t('applications.priority')}` : ''}{d.renewsDraftId ? ` · ${t('applications.renewal')}` : ''} · {t('applications.updated', { when: f.dateTime(d.updatedAt) })}</p>
 				{#if d.nextAction && !confirmingDraft(d.id)}<p class="text-sm">{d.nextAction}</p>{/if}
 				{#if d.decisionReasonLabel || d.decisionNote}
 					<div class="rounded-lg border bg-muted/40 p-3 text-sm">
@@ -157,7 +174,8 @@
 					</div>
 				{/if}
 
-				{#if d.quote}
+				<!-- A country that charges nothing shows no fee lines and no total. -->
+				{#if d.quote && d.quote.total > 0}
 					<div class="rounded-lg border p-3 text-sm">
 						{#each d.quote.lines as line (line.code)}
 							<div class="flex justify-between gap-3"><span class="min-w-0">{line.label}{#if line.exempted} ({t('quote.exempt')}){/if}</span><span>{f.money(line.amount, d.quote.currency)}</span></div>
@@ -192,7 +210,7 @@
 
 				{#if d.status === 'InformationRequested' && d.informationRequest}
 					{@const ir = d.informationRequest}
-					<form method="POST" action="?/respond" enctype="multipart/form-data" class="grid gap-3 rounded-lg border p-3">
+					<form method="POST" action="?/respond" enctype="multipart/form-data" class="grid gap-3 rounded-lg border p-3" use:enhanceBusy={answering(d)}>
 						<input type="hidden" name="id" value={d.id} />
 						<input type="hidden" name="requestId" value={ir.id} />
 						<div class="text-sm"><span class="font-medium">{t('applications.asks')}</span> {ir.question}</div>
@@ -210,6 +228,21 @@
 						<Label>{t('applications.answer')}<Textarea name="response" required={!ir.documents?.length && !ir.form} maxlength={4000} /></Label>
 						<div><Button type="submit">{t('applications.sendAnswer')}</Button></div>
 					</form>
+				{/if}
+
+				{#if d.informationAnswer}
+					{@const answer = d.informationAnswer}
+					<!-- ADR-092: to read back only; a new question of the country opens the form again. -->
+					<div class="grid gap-2 rounded-lg border bg-muted/40 p-3 text-sm">
+						<p><span class="font-medium">{t('applications.asks')}</span> {answer.question}</p>
+						<div class="grid gap-1">
+							<p class="font-medium">{t('applications.answered.title')}</p>
+							{#if answer.response}<p class="whitespace-pre-line" dir="auto">{answer.response}</p>{/if}
+							{#each answer.answers as a, i (i)}<p><span class="text-muted-foreground">{a.label}:</span> <bdi>{a.value}</bdi></p>{/each}
+							{#if answer.files.length}<p><span class="text-muted-foreground">{t('applications.answered.files')}:</span> <bdi>{answer.files.join(', ')}</bdi></p>{/if}
+						</div>
+						<p class="text-xs text-muted-foreground">{t('applications.answered.sent', { when: f.dateTime(answer.sentAt) })}</p>
+					</div>
 				{/if}
 
 				{#if d.status === 'Refused' && data.reconsideration[`${d.destination}:${d.productCode}`]}

@@ -6,13 +6,13 @@ import { members as loadMembers } from '#lib/server/members.js';
 import * as profileActions from '#lib/server/profile-actions.js';
 import { captureUrl, registerUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { homeApprovalAsking } from '#lib/profile/documents.js';
-import type { CatalogueItem, DocumentTypeView, Employer, FinancialDocumentView, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
+import type { CatalogueItem, CombinedCard, DocumentTypeView, Employer, FinancialDocumentView, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals, url);
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
-	const [financial, documentTypes, employer, unsent, { members, home }, catalogue, submissions, firstApproval] = await Promise.all([
+	const [financial, documentTypes, employer, unsent, { members, home }, catalogue, submissions, firstApproval, card] = await Promise.all([
 		api.call<FinancialDocumentView[]>(cookies, '/api/traveller/financial').catch(() => [] as FinancialDocumentView[]),
 		api.call<DocumentTypeView[]>(cookies, '/api/traveller/document-types').catch(() => [{ code: 'P', label: 'Passport', travelDocument: true }]),
 		api.call<{ employer: Employer | null }>(cookies, '/api/traveller/profile/employer').then((r) => r.employer).catch(() => null),
@@ -20,7 +20,9 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		loadMembers(),
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
 		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(() => [] as SubmissionView[]),
-		api.call<FirstApprovalPreview>(cookies, '/api/traveller/submissions/first-approval').catch(() => null)
+		api.call<FirstApprovalPreview>(cookies, '/api/traveller/submissions/first-approval').catch(() => null),
+		// ADR-096: the card stands on the profile too, once it is issued.
+		api.call<CombinedCard>(cookies, '/api/traveller/card').catch(() => null)
 	]);
 	// ADR-063 (walkthrough item 17): the countries of the open application decide which document types are required.
 	const open = submissions.find((s) => s.open);
@@ -31,6 +33,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	// ADR-031: this portal belongs to one member country's traveller service.
 	return {
 		profile,
+		card: card?.card ? card : null,
 		financial: financial.filter((f) => f.method !== 'open-banking'),
 		documentTypes,
 		employer,

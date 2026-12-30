@@ -35,8 +35,22 @@ export function waitingOf(sub: SubmissionView, now = Date.now()): Waiting[] {
 }
 
 /** Statuses in which something moves on a country's side, so the page looks again. */
-export const moving = new Set(['Submitting', 'Submitted', 'InAssessment', 'UnderReconsideration', 'WaitingForApproval']);
+export const moving = new Set(['Submitting', 'Submitted', 'InAssessment', 'Resubmitted', 'UnderReconsideration', 'WaitingForApproval']);
 
 /** ADR-074: colour of the application's sub status. */
 export const subVariant = (sub?: string) =>
 	({ Approved: 'success', PartiallyApproved: 'warning', Refused: 'destructive', Expired: 'secondary', Withdrawn: 'secondary', ActionNeeded: 'warning', Draft: 'warning', AwaitingPayment: 'warning' })[sub ?? ''] ?? 'secondary';
+
+export type ApprovalChange = { kind: 'suspended' | 'revoked' | 'reinstated'; line: DraftView };
+
+/** ADR-094: approvals a country suspended, revoked or made valid again, said on the list and on the application. */
+export function approvalChanges(sub: SubmissionView): ApprovalChange[] {
+	return inOrder(sub.applications).flatMap((line): ApprovalChange[] =>
+		line.status === 'Suspended' ? [{ kind: 'suspended', line }] : line.status === 'Revoked' ? [{ kind: 'revoked', line }] : line.status === 'Granted' && line.reinstatedAt ? [{ kind: 'reinstated', line }] : []
+	);
+}
+
+export const approvalText = ({ kind, line }: ApprovalChange, t: (key: string, values?: Record<string, string | number>) => string, country: (code: string) => string, date: (value: string) => string) =>
+	kind === 'suspended' && line.suspendedUntil
+		? t('applications.approval.suspendedUntil', { country: country(line.destination), when: date(line.suspendedUntil) })
+		: t(`applications.approval.${kind}`, { country: country(line.destination) });

@@ -1,6 +1,5 @@
 import { loadBranding } from '@vnti/ui/branding';
 import { redirect } from '@sveltejs/kit';
-import { catalogue } from '#lib/server/catalogue.js';
 
 /**
  * ADR-063 (walkthrough item 18): until the first application is submitted the traveller sees only the guided flow,
@@ -18,8 +17,6 @@ export const load: LayoutServerLoad = async ({ locals, url }) => {
 		locale: locals.locale,
 		theme: locals.theme,
 		rail: locals.rail,
-		// For the map beside the signed-out forms (ADR-048).
-		destinations: !locals.account && /^\/(login|register|verify-email|start|forgot-password|reset-password)\/?$/.test(url.pathname) ? [...new Set((await catalogue()).map((c) => c.destination))] : [],
 		homeCountry: (process.env.HOME_COUNTRY ?? '').toUpperCase(),
 		// Home country's active branding (ADR-039), cached for a minute; without colours of its own the portal takes those of the flag (ADR-077).
 		branding: await loadBranding(process.env.HOME_API_URL ?? 'http://localhost:5101')

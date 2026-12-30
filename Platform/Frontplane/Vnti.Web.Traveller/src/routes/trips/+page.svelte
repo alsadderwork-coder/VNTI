@@ -17,6 +17,8 @@
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
 	import { Plane, Ship, Car, Luggage, CircleCheck, TriangleAlert, LoaderCircle } from '@lucide/svelte';
+	import { alpha2Of } from '@vnti/ui/countries';
+	import { countryName } from '@vnti/ui/i18n';
 	import { pick } from '@vnti/ui/content-languages';
 	import { i18n } from '#lib/i18n.js';
 	import { confirmForMs, isConfirming, openPayment } from '#lib/paid.js';
@@ -24,6 +26,7 @@
 
 	let { data, form }: PageProps = $props();
 	const { t, country, f } = $derived(i18n(data.locale));
+	const name = $derived(countryName(data.locale));
 	// The payment page returned with the checkout that was just paid; stop waiting for its confirmation after a while.
 	let gaveUp = $state(false);
 	$effect(() => {
@@ -44,18 +47,24 @@
 	let draftId = $state(untrack(() => data.options.find((o) => o.draftId === data.chosenDraft)?.draftId ?? data.options[0]?.draftId ?? ''));
 	const option = $derived(data.options.find((o) => o.draftId === draftId) ?? data.options[0]);
 	let tzOffset = $state('0');
+	// ADR-093: the trip is asked for with the passport of the approval, which must last until the arrival.
+	let arrival = $state('');
+	const passport = $derived(option?.passport ?? null);
+	const expiresBefore = $derived(!!passport && !!arrival && passport.expiresOn < arrival);
+	/** No officer decided before the day of arrival: said as such, never as a refusal. */
+	const unanswered = (trip: (typeof data.trips)[number]) => trip.status === 'checking' && trip.arrivalDate < today;
 	// Ahmad 23 December 2026: the departure is within the destination's window (7 days unless the country changed it).
 	const windowHours = $derived(option?.windowHours ?? 168);
 	const windowText = $derived(windowHours % 24 ? t('trips.windowHours', { count: windowHours }) : t('trips.windowDays', { count: windowHours / 24 }));
 	let opened = $state(0);
 	const local = (at: number) => new Date(at - Number(tzOffset) * 60_000).toISOString().slice(0, 16);
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
-	const checking = $derived(data.trips.some((trip) => trip.status === 'checking' || trip.status === 'waitingEntryRight'));
+	const checking = $derived(data.trips.some((trip) => (trip.status === 'checking' && !unanswered(trip)) || trip.status === 'waitingEntryRight'));
 	const waitingHere = $derived(data.trips.some((trip) => trip.status === 'waitingEntryRight' && trip.draftId === option?.draftId));
 	const entryLabel = (typeCode: string, offerDraft: string) => pick(data.options.find((o) => o.draftId === offerDraft)?.entryTypes?.find((e) => e.code === typeCode)?.label ?? {}, data.locale) ?? typeCode;
 	const known = new Set([
 		'not-authorised', 'requires-relink', 'not-yet-valid', 'expires-before-arrival', 'entries-used', 'profile-not-active', 'document-replaced',
-		'document-expired', 'identity-evidence-expired', 'card-cancelled', 'issuer-unavailable', 'issuer-failed', 'issuer-review',
+		'document-expired', 'approval-suspended', 'approval-revoked', 'fines-unpaid', 'identity-evidence-expired', 'card-cancelled', 'issuer-unavailable', 'issuer-failed', 'issuer-review',
 		'assessment-not-satisfied', 'check-not-passed', 'check-unavailable', 'stay-too-long', 'officer-action-needed', 'entry-right-refused', 'entry-right-late'
 	]);
 	const reason = (code: string) => t((known.has(code) ? `trips.reason.${code}` : 'trips.reason.other') as Parameters<typeof t>[0]);
@@ -88,10 +97,12 @@
 		for (const [name, value] of Object.entries(values)) {
 			const control = tripForm.elements.namedItem(name);
 			if (control instanceof RadioNodeList || control instanceof HTMLInputElement || control instanceof HTMLSelectElement) {
-				if (control instanceof HTMLInputElement && control.type === 'radio') control.checked = control.value === value;
+				if (control instanceof HTMLInputElement && control.type === 'checkbox') control.checked = value === 'on';
+				else if (control instanceof HTMLInputElement && control.type === 'radio') control.checked = control.value === value;
 				else control.value = value;
 			}
 		}
+		arrival = values.arrivalDate ?? '';
 		if (data.capture) tripForm.requestSubmit();
 	}
 	// The check did not pass: the reference is used up, so the page asks for a new check with the details still filled in.
@@ -136,12 +147,16 @@
 								<Badge variant="destructive"><TriangleAlert class="size-3.5" />{t('trips.status.actionNeeded')}</Badge>
 							{:else if trip.status === 'waitingEntryRight'}
 								<Badge variant="secondary">{t('trips.status.waitingEntryRight')}</Badge>
+							{:else if unanswered(trip)}
+								<Badge variant="outline">{t('trips.status.noAnswer')}</Badge>
 							{:else}
 								<Badge variant="outline"><LoaderCircle class="size-3.5 animate-spin" />{t('trips.status.checking')}</Badge>
 							{/if}
 						</div>
 						{#if trip.status === 'clear'}
 							<p class="text-sm text-muted-foreground">{t('trips.clearNote')}</p>
+						{:else if unanswered(trip)}
+							<p class="text-sm text-muted-foreground">{t('trips.noAnswerNote')}</p>
 						{:else if trip.status === 'actionNeeded'}
 							<ul class="grid gap-1 text-sm">
 								{#each trip.reasons.length ? trip.reasons : ['other'] as code (code)}<li class="flex gap-2"><TriangleAlert class="mt-0.5 size-4 shrink-0 text-destructive" />{reason(code)}</li>{/each}
@@ -204,14 +219,16 @@
 							{/each}
 						</div>
 					{/if}
-					{#if waitingHere}
+					{#if passport?.replaced}
+						<Alert variant="destructive">{t('trips.passport.replaced')} <a class="font-medium underline" href="/applications">{t('trips.passport.toApplications')}</a></Alert>
+					{:else if waitingHere}
 						<Alert>{t('trips.waiting.other')}</Alert>
 					{:else if data.captureEnabled && !data.capture}
 						<!-- A full post: the server sends the traveller to the provider's page, which comes back here. -->
 						<form method="POST" action="?/identity" class="grid gap-4" bind:this={tripForm} onsubmit={keep}>
 							{@render details()}
 							<p class="text-sm text-muted-foreground">{t('trips.identityHosted')}</p>
-							<Button type="submit">{t('trips.identityStart')}</Button>
+							<Button type="submit" disabled={expiresBefore}>{t('trips.identityStart')}</Button>
 							<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
 						</form>
 					{:else}
@@ -226,7 +243,7 @@
 								<Label>{t('trips.faceToken')}<Input name="faceToken" required placeholder={t('profile.identity.faceTokenPlaceholder')} /></Label>
 								<p class="text-xs text-muted-foreground">{t('trips.identityNote')}</p>
 							{/if}
-							<Button type="submit">{t('trips.submit')}</Button>
+							<Button type="submit" disabled={expiresBefore}>{t('trips.submit')}</Button>
 							<p class="text-xs text-muted-foreground">{t('trips.noAnswerNote')}</p>
 						</form>
 					{/if}
@@ -270,9 +287,22 @@
 		</Select>
 	</Label>
 	<Label>{t('trips.departure')}<Input type="datetime-local" name="departureAt" required min={opened ? local(opened) : undefined} max={opened ? local(opened + windowHours * 3_600_000) : undefined} /></Label>
-	<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required /></Label>
+	<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required bind:value={arrival} /></Label>
+	{#if passport && expiresBefore}<Alert variant="destructive">{t('trips.passport.expiresBefore', { when: f.date(passport.expiresOn) })}</Alert>{/if}
 	<Label>{t('trips.stay')}<Input type="number" name="stayDays" min={1} max={option?.maxStayDays || 365} required inputmode="numeric" /></Label>
 	<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>
 	<Label>{t('trips.service')}<Input name="serviceNumber" maxlength={12} autocomplete="off" dir="ltr" /></Label>
 	<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
+	{#if passport}
+		<!-- ADR-093: filled in and locked; the trip is asked for with this passport and no other. -->
+		<fieldset class="grid gap-3 rounded-xl border p-3 text-sm">
+			<legend class="px-1 font-medium">{t('trips.passport.title')}</legend>
+			<Label>{t('trips.passport.number')}<Input value={passport.number} disabled dir="ltr" /></Label>
+			<Label>{t('field.passportName')}<Input value={passport.fullName} disabled dir="auto" /></Label>
+			<Label>{t('trips.passport.country')}<Input value={name(alpha2Of(passport.issuingCountry) ?? passport.issuingCountry)} disabled /></Label>
+			<Label>{t('trips.passport.expires')}<Input value={f.date(passport.expiresOn)} disabled /></Label>
+			<a class="w-fit text-sm font-medium text-primary hover:underline" href="/profile">{t('trips.passport.changed')}</a>
+			<label class="flex items-start gap-2"><input type="checkbox" name="passportConfirmed" required class="mt-0.5 size-4 shrink-0" /><span>{t('trips.passport.confirm')}</span></label>
+		</fieldset>
+	{/if}
 {/snippet}

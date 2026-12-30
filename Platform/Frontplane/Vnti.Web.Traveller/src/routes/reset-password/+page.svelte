@@ -13,7 +13,6 @@
 	const email = $derived(form?.email ?? data.email);
 </script>
 
-<h1 class="text-3xl font-medium tracking-tight">{t('reset.title')}</h1>
 <p class="mt-1.5 mb-4 text-sm text-pretty text-muted-foreground">{t('reset.lead')}</p>
 <form method="POST" class="grid gap-4">
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}

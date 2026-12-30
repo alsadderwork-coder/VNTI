@@ -60,7 +60,7 @@
 </script>
 
 <div class="grid gap-4">
-	<PageHeader title={data.amend ? t('apply.amend.title') : t('apply.title')} subtitle={data.amend ? t('apply.amend.lead') : t('apply.lead')} icon={SquarePen} />
+	<PageHeader title={data.amend ? t('apply.amend.title') : t('apply.title')} subtitle={data.amend ? t('apply.amend.lead') : t('apply.lead')} icon={SquarePen} backHref={data.amend ? `/applications/${data.amend.id}` : '/applications'} backLabel={t('applications.backTo')} />
 	{#if data.amend}
 		<Alert title={t('apply.amend.note', { country: country(data.amend.firstApprover) })}>
 			{data.amend.included.length ? t('apply.amend.included', { countries: data.amend.included.map((c) => country(c)).join(', ') }) : ''}

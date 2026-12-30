@@ -18,15 +18,22 @@ export const actions: Actions = {
 	default: async ({ request, cookies, locals, getClientAddress, url }) => {
 		const { t } = i18n(locals.locale);
 		const form = await request.formData();
-		const email = String(form.get('email') ?? '');
-		const result = await api.anonymous<TokenResponse & { error?: string; code?: string }>('/auth/v1/login', {
+		const email = String(form.get('email') ?? '').trim();
+		const remember = form.get('remember') === 'on';
+		const result = await api.anonymous<TokenResponse & { error?: string; code?: string; retryAt?: string | null }>('/auth/v1/login', {
 			method: 'POST',
-			body: JSON.stringify({ email, password: form.get('password') })
+			body: JSON.stringify({ email, password: form.get('password'), remember })
 		}, getClientAddress());
 		// Said only after the right password (BR-AUTH-03): the address still waits for its code.
 		if (!result.ok && result.body?.code === 'email-not-verified') redirect(303, `/verify-email?email=${encodeURIComponent(email)}`);
-		if (!result.ok) return fail(result.status, { email, error: result.status === 429 ? t('login.tooMany') : t('login.failed') });
-		api.store(cookies, result.body);
+		if (!result.ok) {
+			// ADR-096: the reason is said. A locked account says for how long, not until when: the server does not know the browser's clock.
+			const code = result.body?.code ?? null;
+			const minutes = Math.max(1, Math.ceil((Date.parse(result.body?.retryAt ?? '') - Date.now()) / 60_000) || 1);
+			const error = result.status === 429 ? t('login.tooMany') : code === 'wrong-password' ? t('login.wrongPassword') : code === 'locked' ? t('login.locked', { minutes }) : t('login.failed');
+			return fail(result.status, { email, remember, code, error });
+		}
+		api.store(cookies, result.body, remember);
 		redirect(303, safeNext(url.searchParams.get('next')) ?? '/applications');
 	}
 };

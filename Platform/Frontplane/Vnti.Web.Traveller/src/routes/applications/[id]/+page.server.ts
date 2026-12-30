@@ -1,6 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
-import { message } from '@vnti/bff';
+import { ApiError, message } from '@vnti/bff';
 import { i18n } from '#lib/i18n.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { clearFlow, flowOf, writeFlow } from '#lib/server/flow.js';
@@ -43,7 +43,7 @@ async function post(cookies: Parameters<typeof api.call>[0], path: string, body?
 		await api.call(cookies, path, { method: 'POST', body: JSON.stringify(body ?? {}) });
 		return { done: true };
 	} catch (error) {
-		return fail(400, { error: message(error) });
+		return fail(400, { error: message(error), code: error instanceof ApiError ? error.code : undefined });
 	}
 }
 

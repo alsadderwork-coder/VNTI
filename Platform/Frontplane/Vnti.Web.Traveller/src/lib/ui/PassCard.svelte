@@ -12,6 +12,7 @@
 		holder,
 		number,
 		validUntil,
+		photo = null,
 		countries = [],
 		tilt = true,
 		class: className
@@ -21,6 +22,8 @@
 		holder?: string;
 		number?: string;
 		validUntil?: string;
+		/** The holder's photo; without one the card keeps its place for text (ADR-096). */
+		photo?: { src: string; alt: string } | null;
 		countries?: { code: string; state?: 'granted' | 'pending' | 'refused' }[];
 		tilt?: boolean;
 		class?: string;
@@ -70,23 +73,28 @@
 					</defs>
 				</svg>
 			</div>
-			<div class="flex flex-wrap gap-1.5">
-				{#each countries as c (c.code)}
-					<span
-						class={cn(
-							'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[clamp(0.55rem,1.5vw,0.7rem)] font-semibold tracking-wider ring-1 backdrop-blur-sm',
-							c.state === 'pending' ? 'bg-white/5 text-white/70 ring-white/20' : c.state === 'refused' ? 'bg-rose-500/15 text-rose-100 ring-rose-200/30 line-through' : 'bg-white/14 text-white ring-white/30'
-						)}>
-						<span class={cn('size-1.5 rounded-full', c.state === 'pending' ? 'bg-amber-300' : c.state === 'refused' ? 'bg-rose-300' : 'bg-emerald-300')}></span>{c.code}
-					</span>
-				{/each}
-			</div>
-			<div class="flex items-end justify-between gap-3">
-				<div class="min-w-0 leading-tight">
-					{#if holder}<p class="truncate text-[clamp(0.7rem,2vw,0.95rem)] font-semibold tracking-wide uppercase"><bdi>{holder}</bdi></p>{/if}
-					{#if number}<p class="font-mono text-[clamp(0.6rem,1.7vw,0.8rem)] tracking-[0.14em] text-white/80">{number}</p>{/if}
+			<div class="flex min-h-0 items-end gap-[4%]">
+				{#if photo}<img src={photo.src} alt={photo.alt} class="aspect-[3/4] w-[21%] shrink-0 rounded-lg bg-white/10 object-cover ring-1 ring-white/40" />{/if}
+				<div class="grid min-w-0 flex-1 gap-[0.6rem]">
+					<div class="flex flex-wrap gap-1.5">
+						{#each countries as c (c.code)}
+							<span
+								class={cn(
+									'inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-mono text-[clamp(0.55rem,1.5vw,0.7rem)] font-semibold tracking-wider ring-1 backdrop-blur-sm',
+									c.state === 'pending' ? 'bg-white/5 text-white/70 ring-white/20' : c.state === 'refused' ? 'bg-rose-500/15 text-rose-100 ring-rose-200/30 line-through' : 'bg-white/14 text-white ring-white/30'
+								)}>
+								<span class={cn('size-1.5 rounded-full', c.state === 'pending' ? 'bg-amber-300' : c.state === 'refused' ? 'bg-rose-300' : 'bg-emerald-300')}></span>{c.code}
+							</span>
+						{/each}
+					</div>
+					<div class="flex items-end justify-between gap-3">
+						<div class="min-w-0 leading-tight">
+							{#if holder}<p class="truncate text-[clamp(0.7rem,2vw,0.95rem)] font-semibold tracking-wide uppercase"><bdi>{holder}</bdi></p>{/if}
+							{#if number}<p class="font-mono text-[clamp(0.6rem,1.7vw,0.8rem)] tracking-[0.14em] text-white/80">{number}</p>{/if}
+						</div>
+						{#if validUntil}<p class="shrink-0 text-end text-[clamp(0.55rem,1.5vw,0.7rem)] text-white/70"><bdi>{validUntil}</bdi></p>{/if}
+					</div>
 				</div>
-				{#if validUntil}<p class="shrink-0 text-end text-[clamp(0.55rem,1.5vw,0.7rem)] text-white/70"><bdi>{validUntil}</bdi></p>{/if}
 			</div>
 		</div>
 	</div>

@@ -1,4 +1,6 @@
 <script lang="ts">
+	import { Lock, Mail, UserRound } from '@lucide/svelte';
+	import IconField from '#lib/ui/IconField.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import PasswordInput from '@vnti/ui/password-input.svelte';
 	import Label from '@vnti/ui/label.svelte';
@@ -10,16 +12,14 @@
 	import { passwordRule } from '#lib/password.js';
 	import type { PageProps } from './$types';
 
+	/** As the home service checks it: at least one letter, no digits. */
+	const passportNamePattern = '(?=.*\\p{L})[^\\p{Nd}\\p{Cc}]*';
 	let { data, form }: PageProps = $props();
-	const { t, country } = $derived(i18n(data.locale));
+	const { t } = $derived(i18n(data.locale));
 	// ADR-063: only countries that are not members; a member's citizen registers with their own country.
 	const nonMembers = $derived(worldCountryOptions(data.locale).filter((c) => !data.memberNationalities.includes(c.code)));
 </script>
 
-<h1 class="text-3xl font-medium tracking-tight">{t('register.title')}</h1>
-<p class="mt-1.5 mb-3 text-sm text-pretty text-muted-foreground">{t('register.lead')}</p>
-<!-- ADR-051 decision 1: this portal's country holds the profile. -->
-{#if data.homeCountry}<p class="mb-4 text-sm text-pretty">{t('register.country', { country: country(data.homeCountry) })} <a class="font-medium text-primary underline-offset-4 hover:underline" href="/start">{t('register.chooseCountry')}</a></p>{/if}
 <form method="POST" class="grid gap-4">
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if data.nationality}
@@ -28,9 +28,15 @@
 	{:else}
 		<Label>{t('field.nationality')}<CountrySelect name="nationality" required value={form?.nationality ?? ''} options={nonMembers} scopeLabel={t('register.nonMemberNationality')} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
 	{/if}
-	<Label>{t('field.name')}<Input name="displayName" autocomplete="name" value={form?.displayName ?? ''} /></Label>
-	<Label>{t('field.email')}<Input name="email" type="email" required autocomplete="email" value={form?.email ?? ''} /></Label>
-	<Label>{t('field.password')}<PasswordInput {t} name="password" required {...passwordRule(t)} autocomplete="new-password" /></Label>
-	<Label>{t('register.passwordConfirm')}<PasswordInput {t} name="passwordConfirm" required {...passwordRule(t)} autocomplete="new-password" /></Label>
-	<Button type="submit">{t('nav.register')}</Button>
+	<a class="-mt-2 w-fit text-sm font-semibold text-primary hover:underline" href="/start">{t('register.chooseCountry')}</a>
+	<!-- ADR-096: asked once, here; the profile starts with it and the traveller can change it there. -->
+	<Label>{t('field.passportName')}<IconField icon={UserRound}><Input name="displayName" required maxlength={200} pattern={passportNamePattern} title={t('register.nameLetters')} autocomplete="name" class="ps-10" value={form?.displayName ?? ''} /></IconField>
+		<span class="text-xs font-normal text-muted-foreground">{t('field.passportNameHint')}</span>
+	</Label>
+	<Label>{t('field.email')}<IconField icon={Mail}><Input name="email" type="email" required autocomplete="email" class="ps-10" value={form?.email ?? data.email} /></IconField></Label>
+	<Label>{t('field.password')}<IconField icon={Lock}><PasswordInput {t} name="password" required {...passwordRule(t)} autocomplete="new-password" class="ps-10" /></IconField></Label>
+	<Label>{t('register.passwordConfirm')}<IconField icon={Lock}><PasswordInput {t} name="passwordConfirm" required {...passwordRule(t)} autocomplete="new-password" class="ps-10" /></IconField></Label>
+	<p class="text-xs text-muted-foreground">{t('register.lead')}</p>
+	<Button type="submit" size="lg" class="w-full">{t('nav.register')}</Button>
+	<p class="text-center text-sm text-muted-foreground">{t('register.haveAccount')} <a class="font-semibold text-primary hover:underline" href="/login">{t('login.title')}</a></p>
 </form>

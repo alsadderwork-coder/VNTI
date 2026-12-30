@@ -7,14 +7,15 @@ import type { Actions, PageServerLoad } from './$types';
 /**
  * ADR-063 (walkthrough item 2): the nationality is chosen before the account exists. A citizen of this country comes
  * from the start page with it set; a citizen of a country that is not a member picks it here from the non-member list.
- * Anyone arriving without a choice goes to the start page first.
+ * ADR-096: from the sign-in page the citizen of this country is assumed, with "Change" beside it, and the typed e-mail comes along.
  */
 export const load: PageServerLoad = async ({ url }) => {
 	const { members, home } = await loadMembers();
-	const asked = url.searchParams.get('nationality')?.toUpperCase() ?? '';
 	const homeNationality = members.find((m) => m.country === home)?.nationality ?? '';
-	if (asked !== 'OTHER' && asked !== homeNationality) redirect(303, '/start');
+	const asked = url.searchParams.get('nationality')?.toUpperCase() ?? homeNationality;
+	if (!asked || (asked !== 'OTHER' && asked !== homeNationality)) redirect(303, '/start');
 	return {
+		email: url.searchParams.get('email') ?? '',
 		homeCountry: home,
 		nationality: asked === 'OTHER' ? null : asked,
 		memberNationalities: members.map((m) => m.nationality)
