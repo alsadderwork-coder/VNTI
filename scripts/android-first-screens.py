@@ -374,7 +374,9 @@ shot("8-applications")
 expect(not any("Sign out" in (n.get("text", ""), n.get("content-desc", "")) for n in nodes()), "Sign out is on a page that is not the profile.")
 tap(reach("Open application"))
 # Each country is one closed line; pressing it shows its details.
-line = below("Jamaica")
+below("Trinidad and Tobago")
+# The title bar and the top card name the country too; its line is the last one.
+line = [n for n in nodes() if n.get("text") == "Jamaica"][-1]
 expect(not any(n.get("text", "").startswith("Authorisation JMA") for n in nodes()), "A country that waits for nothing is open.")
 shot("8a-closed-lines")
 tap(line)
