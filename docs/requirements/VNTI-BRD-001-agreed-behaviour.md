@@ -2,8 +2,8 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.31 (draft, grows page by page) |
-| Date | 24 December 2026 |
+| Version | 0.32 (draft, grows page by page) |
+| Date | 30 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
 | Baseline | Code on `trunk` after PR 37; `docs/VNTI-SRS-001.md` (v3.x) stays the master requirements baseline |
@@ -52,13 +52,16 @@ Core agreed principles (tests must never contradict these):
 |---|---|---|---|
 | BR-AUTH-01 | A traveller signs in only on the portal of the country that holds their profile | BUILT | ADR-031 |
 | BR-AUTH-02 | A staff member signs in only on their own country's government portal | BUILT | ADR-052 |
-| BR-AUTH-03 | Sign-in never reveals whether an email has an account | BUILT | FR-ID-002 |
+| BR-AUTH-03 | A traveller is told why the sign-in failed: the e-mail is not registered in this country (with "Create account" and "Change country"), the password is not correct (with "Forgot password?"), or the account is locked and until when. Staff get one general answer. "Forgot password" never tells whether an account exists (amended 30 Dec 2026) | READY TO TEST | SRS v3.35 FR-APP-120, ADR-096 |
 | BR-AUTH-04 | Repeated failures lock the account temporarily | BUILT | FR-ID-002 |
 | BR-AUTH-05 | Staff sign-in obeys the staff member's access rules (allowed networks, access period) | BUILT | ADR-055 |
 | BR-AUTH-06 | A user who forgot the password can reset it without an administrator | BUILT IN PR 41 (plan item 1) | |
 | BR-AUTH-07 | MFA at sign-in | NOT PLANNED YET (open item) | FR-ID-002 |
 | BR-AUTH-08 | Every password field can show the password | READY TO TEST | SRS v3.25 FR-APP-072 |
 | BR-AUTH-09 | Signed out, only the public pages are in the menu. Before the first application: the guided application, member countries, Your data, language and sign out. The service decides this, not the browser or the phone | READY TO TEST | SRS v3.25 FR-APP-071 |
+| BR-AUTH-10 | Web and app: "Remember me", off by default. On: 30 days since the last use. Off: 12 hours, on the web until the browser is closed. Not for staff | READY TO TEST | SRS v3.35 FR-APP-121 |
+| BR-AUTH-11 | App: open with fingerprint, face or the phone's screen lock. Offered after a sign-in, switch in Settings, asked at the start and after 5 minutes in the background. A changed fingerprint or face or a removed screen lock asks for the password. Android 11 or newer | READY TO TEST | SRS v3.35 FR-APP-122 |
+| BR-AUTH-12 | Web and app: sign-in and registration show the chosen country's name and colours, and "Change country"; the app keeps the typed name and e-mail | READY TO TEST | ADR-096 |
 
 ### 2.2 Functional behaviour
 
@@ -68,7 +71,7 @@ Core agreed principles (tests must never contradict these):
 | FR-AUTH-02 | Traveller success: go to the page requested before sign-in (`next`, same-site only) else `/applications`. Government success: go to `/` | BUILT |
 | FR-AUTH-03 | Credentials checked by the country's own API: traveller portal -> home service `POST /auth/v1/login`; government portal -> node `POST /auth/v1/login` | BUILT |
 | FR-AUTH-04 | Refused when: unknown email, wrong account kind (traveller on staff portal or the reverse), inactive account, wrong password, email not verified, locked account, staff access rule refuses | BUILT |
-| FR-AUTH-05 | Unknown account and wrong password return the same generic message, and take comparable time | BUILT |
+| FR-AUTH-05 | Staff: unknown account and wrong password return the same message, and take comparable time. Travellers: codes `not-registered`, `wrong-password`, `locked` (with the time). At most 5 tries a minute with unknown addresses from one internet address | READY TO TEST |
 | FR-AUTH-06 | 5 consecutive wrong passwords lock the account for 15 minutes; the counter resets on a successful sign-in | BUILT |
 | FR-AUTH-07 | Rate limit per client IP: 20 sign-in calls per minute (setting `Security:SignInPerMinute`); above it HTTP 429 and "Too many attempts" | BUILT |
 | FR-AUTH-08 | Government portal refuses an account whose country differs from the portal's country (HTTP 403, "belongs to X") | BUILT |
@@ -83,7 +86,7 @@ Core agreed principles (tests must never contradict these):
 |---|---|---|---|
 | TS-AUTH-01 | E2E | Given traveller demo01 of JM, when they sign in on the JM traveller portal with correct credentials, then they land on `/applications` | BUILT |
 | TS-AUTH-02 | E2E | Given a signed-out user opens `/profile`, when they sign in, then they return to `/profile` | BUILT |
-| TS-AUTH-03 | E2E+INT | Wrong password and unknown email produce the identical message | BUILT |
+| TS-AUTH-03 | E2E+INT | Staff: wrong password and unknown email give the identical message. Traveller: each has its own; test PasswordResetTests | BUILT |
 | TS-AUTH-04 | INT | 5 wrong passwords, then the correct one: refused as locked; after 15 minutes (clock moved) correct password works | BUILT |
 | TS-AUTH-05 | INT | 21 sign-in calls within one minute from one IP: the 21st gets HTTP 429 | BUILT |
 | TS-AUTH-06 | E2E | JM officer signs in on the TT government portal: refused (no account in TT) | BUILT |
@@ -93,6 +96,8 @@ Core agreed principles (tests must never contradict these):
 | TS-AUTH-10 | INT | Staff account with an allowed-network rule signs in from outside that network: refused | BUILT |
 | TS-AUTH-11 | E2E | Production build without the override shows no Test users panel | BUILT |
 | TS-AUTH-12 | E2E | Forgot password end to end (request, code from simulator mailbox, new password, old password refused) | BUILT IN PR 41 (plan item 1); INT test PasswordResetTests |
+| TS-AUTH-13 | INT | A remembered sign-in lasts 30 days and stays so after a renewal; without the box 12 hours; test PasswordResetTests | BUILT |
+| TS-AUTH-14 | DEVICE | Unlock with a fingerprint; after 5 minutes in the background it is asked again; add a fingerprint in the phone's settings: the app asks for the password | READY TO TEST |
 
 ## 3. Choose your nationality (`/start` and the traveller home page)
 
@@ -148,8 +153,9 @@ Core agreed principles (tests must never contradict these):
 | BR-REG-06 | A non-member citizen may hold profiles in more than one hosting country; there is no check between countries. Accepted risk: a person refused by one country can apply again through another host; each destination still decides on its own (AGREED 18 Dec 08:05Z, option 1) | BUILT | ADR-031 |
 | BR-REG-07 | Every destination matches each incoming application against its own past applications and decisions (same document or identity, whichever home sent it) and shows prior refusals to the officer | BUILT IN PR 41 (plan item 5) | |
 | BR-REG-04 | Nationality is asked and checked here, before the account exists | BUILT IN PR 41 (plan item 2) | |
-| BR-REG-05 | Registration does not reveal whether an email already has an account | PROPOSED (awaiting product owner) | BR-AUTH-03 |
+| BR-REG-05 | Withdrawn 30 Dec 2026: registration says that the address already has an account, as the sign-in says that it has none (BR-AUTH-03) | WITHDRAWN | ADR-096 |
 | BR-REG-08 | Travellers: 8 to 128 characters with upper case, lower case, a number and a symbol. TEMPORARY: 15 again before deployment (O57). Staff: 15 to 128 | READY TO TEST | Product owner 25 Dec, FR-APP-073 |
+| BR-REG-09 | "Name as written in passport" is required at registration and fills the profile, where it can be changed. The chip has precedence | READY TO TEST | SRS v3.35 FR-APP-123 |
 
 ### 4.2 Functional behaviour
 
@@ -158,7 +164,7 @@ Core agreed principles (tests must never contradict these):
 | FR-REG-01 | Form: name (optional; email used if empty), email (required), password (required). Text "Your profile will be kept by {country}. Not your country? Choose your nationality" | BUILT |
 | FR-REG-02 | Password policy of BR-REG-08, checked on the page (each missing part named under the field) and by the API; the password is typed twice | READY TO TEST |
 | FR-REG-03 | Email must contain "@" and be at most 254 characters; stored lower-cased/normalised | BUILT |
-| FR-REG-04 | Email already registered in this country: HTTP 409 "an account with this email already exists" shown on the page | BUILT (change proposed, see BR-REG-05) |
+| FR-REG-04 | Email already registered in this country: HTTP 409 "an account with this email already exists" shown on the page | BUILT |
 | FR-REG-05 | On success: traveller record created with the page language, 6-digit code sent by email (simulator mailbox locally), user taken to `/verify-email` | BUILT |
 | FR-REG-06 | Code valid 30 minutes; stored only as a hash; compared in constant time | BUILT |
 | FR-REG-07 | 5 wrong or expired code entries cancel the code; the user must press "Send a new code" | BUILT |
@@ -176,7 +182,7 @@ Core agreed principles (tests must never contradict these):
 | TS-REG-04 | INT | Code entered after 30 minutes (clock moved): refused | BUILT |
 | TS-REG-05 | INT | 5 wrong codes, then the right one: refused; after resend, the new code works | BUILT |
 | TS-REG-06 | INT | Register an email that exists: today HTTP 409 with "already exists" | BUILT |
-| TS-REG-07 | INT | Same as TS-REG-06 if BR-REG-05 is agreed: response identical to a new registration; the existing owner gets an email instead | PROPOSED |
+| TS-REG-07 | INT | Withdrawn with BR-REG-05 | WITHDRAWN |
 | TS-REG-08 | E2E | JAM national on the TT portal register page: refused and pointed to JM | BUILT IN PR 41 (plan item 2) |
 | TS-REG-10 | INT | Same email registers in JM and in TT: both succeed | BUILT |
 | TS-REG-11 | INT+E2E | Syrian refused by JM through the TT host registers in BB and applies to JM again: JM officer sees "previously refused on <date>" | BUILT IN PR 41 (plan item 5); INT test OwnHistoryTests |
@@ -276,6 +282,16 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-71 | Web and app: the page of an application shows each country once as a closed line, the home or primary country first; it is open when that country waits for the traveller | READY TO TEST | SRS v3.33 FR-APP-117 |
 | BR-PRF-72 | Web and app: "Add to wallet" e-mails the code and opens the wallet in one step | READY TO TEST | SRS v3.33 FR-APP-118 |
 | BR-PRF-73 | Web and app: no reason for an approval; the reason of a refusal only from countries that show it | READY TO TEST | SRS v3.33 FR-APP-119 |
+| BR-PRF-74 | Web and app: Applications is the only place to start or extend an application: "New application" without an open one, "Add a country" on the open one, and a line when every member country is included. There is no Apply page in the menu | READY TO TEST | SRS v3.35 FR-APP-125 |
+| BR-PRF-75 | Web and app: after an answer to a question the country's line closes and reads "Resubmitted". Question and answer can be read back, not changed; a second answer is refused. If sending fails the line stays open with what was typed | READY TO TEST | SRS v3.35 FR-OPS-064, FR-APP-129 |
+| BR-PRF-76 | Web and app: a country that charges nothing shows no fee and no total; the technical name of the service is not shown | READY TO TEST | SRS v3.35 FR-APP-128 |
+| BR-PRF-77 | Web and app: the card shows the holder's photo (chip, else live photo of the identity check) and stands at the top of My profile; pressing it opens the card page. Not in Google Wallet, not on the printed card | READY TO TEST | SRS v3.35 FR-APP-126 |
+| BR-PRF-78 | Web and app: the trip form shows the passport of the approval, locked, with the required box "I will travel with this passport" and the link "My passport has changed". A passport that expires before the arrival day stops the form | READY TO TEST | SRS v3.35 FR-APP-127 |
+| BR-PRF-79 | Web and app: a passport replaced after a clearance: the trip reads "Passport changed, ask again" | READY TO TEST | SRS v3.35 FR-APP-127 |
+| BR-PRF-80 | Web and app: a trip with a finding reads "Being checked" until an officer decided. Without an answer by the arrival day it reads "No answer in time", which is not a refusal | READY TO TEST | SRS v3.35 FR-OPS-066 |
+| BR-PRF-81 | Web and app: the traveller is told when a country suspends an approval (with the last day), makes it valid again or revokes it, by e-mail in English and Arabic and on the applications page. A coming trip then no longer reads "Clear" | READY TO TEST | SRS v3.35 FR-OPS-070 |
+| BR-PRF-82 | App: "Show me how" on the chip step: four pictures, by itself the first time, offered again after a failed read; last place to try is the open photo page | READY TO TEST | SRS v3.35 FR-APP-124 |
+| BR-PRF-83 | Web and app: before sending, the traveller agrees that the home country tells the chosen countries its risk level and may add a note. The traveller sees neither | READY TO TEST | SRS v3.35 FR-OPS-072 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -359,6 +375,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-56 | App | Fail a chip read, discard the draft, start again: the chip is asked first and the page picture is not offered | READY TO TEST |
 | TS-PRF-57 | Web, app | Open an application with two decided countries: both lines are closed; open the one with a fee due: it is open and shows the payment | READY TO TEST |
 | TS-PRF-58 | INT | JM switches the refusal reason off and refuses: the traveller reads the note, not the reason; test RefusalReasonTests | BUILT |
+| TS-PRF-59 | INT | The traveller answers a question twice: the second answer is refused with `already-answered`, the status is Resubmitted, the answer can be read back; test ActivityCatalogueTests | BUILT |
+| TS-PRF-60 | INT | A trip without the confirmation of the passport is refused; test TripTests | BUILT |
+| TS-PRF-61 | DEVICE | Card of a passport read by chip and of one without a chip: the chip photo, the live photo | READY TO TEST |
+| TS-PRF-62 | DEVICE | Chip guide on a real phone: opens the first time, the circle is at the phone's antenna, the last position reads a chip in the photo page | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -428,3 +448,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.29 | 29 Dec 2026 | BR-PRF-57 amended, BR-PRF-59 to 61, TS-PRF-50 and 51 (SRS v3.31, ADR-084) |
 | 0.30 | 29 Dec 2026 | BR-PRF-62 to 67, TS-PRF-52 to 55, BR-PRF-01 and BR-CORE-09 amended (SRS v3.32, ADR-086 to ADR-088) |
 | 0.31 | 29 Dec 2026 | BR-PRF-68 to 73, TS-PRF-56 to 58, BR-PRF-67 and TS-PRF-55 amended (SRS v3.33, ADR-089) |
+| 0.32 | 30 Dec 2026 | BR-PRF-74 to 83, BR-AUTH-10 to 12, BR-REG-09, TS-PRF-59 to 62, TS-AUTH-13 and 14; BR-AUTH-03 amended, BR-REG-05 withdrawn (SRS v3.35, ADR-092 to ADR-096) |

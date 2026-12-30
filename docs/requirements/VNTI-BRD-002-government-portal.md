@@ -20,8 +20,12 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-APP-03 | Quick views My cases / Unclaimed / All; "Claim next" assigns the top case in queue order to the officer; the button shows only while there is a case to take (SRS v3.29) | BUILT in PR 42 (OP item 3) | |
 | BR-APP-04 | List columns: no Product column (shown on the case page); Risk column shows Low/Medium/High from likelihood x severity | BUILT in PR 42 (OP item 4) | |
 | BR-APP-05 | Received, Decision due, Risk and Status sortable on the server (allow-listed columns); default order as BR-APP-01 | BUILT in PR 42 (OP item 5) | |
-| BR-APP-06 | A case is claimed (locked to one person) before any action on it, by officers, supervisors and administrators alike; the API refuses every action without the claim. Not under the claim: reassign, release, requests to other countries, authorisation suspend and revoke | READY TO TEST (SRS v3.32 FR-OPS-055, ADR-085) | SvcCaseReview.cs |
-| BR-APP-07 | A supervisor can reassign or release any claim, with a reason, audited; a claim is released automatically after a per-country number of hours without activity | BUILT in PR 42 (OP item 7) | |
+| BR-APP-06 | Opening a case that waits for an officer claims it for that person, if nobody holds it and they may decide it. Supervisors open without claiming and have the "Claim" button. Every action needs the claim, for everyone. Not under the claim: reassign, release, requests to other countries, suspend, reinstate and revoke | READY TO TEST (SRS v3.35 FR-OPS-062, ADR-092) | SvcCaseReview.cs |
+| BR-APP-07 | A claim ends after a per-country number of minutes without activity (default 30; typing and scrolling count, the page warns before), and when another case is opened and nothing was done on this one. A supervisor can reassign or release any claim, with a reason, audited | READY TO TEST (SRS v3.35 FR-OPS-062, ADR-092) | |
+| BR-APP-08 | Two lists: "Our citizens" and "Foreign applicants", each with its own permissions to see and to decide. A case of the other kind is not found, by number or address either. A foreign applicant who waits for this country's first decision has the badge "First approver" | READY TO TEST (SRS v3.35 FR-OPS-071, ADR-095) | |
+| BR-APP-09 | "Resubmitted" is shown and can be filtered from the traveller's answer until the country decides or asks again; the officer who asked is notified | READY TO TEST (SRS v3.35 FR-OPS-064, ADR-092) | |
+| BR-APP-10 | "Waiting for supervisor approval", "Suspended" and "Revoked" can be filtered. The number field also finds an authorisation number | READY TO TEST (SRS v3.35 FR-OPS-069, ADR-094) | |
+| BR-GOV-07 | Country settings has six tabs and one save; a second administrator activates. Screening and trip workflow are chosen there, the application workflow is shown with a link. Menu: "Service setup" (was Pre-clearance), "Trips" (was Trip clearances) | READY TO TEST (SRS v3.35 FR-OPS-073, ADR-093) | |
 | BR-GOV-05 | Staff are always shown by display name (email on hover), never by account id, in every list and record | BUILT in PR 42 (OP item 8) | |
 | BR-GOV-06 | The portal wears its country's flag colours; Country settings > Branding can name others (activated by a second administrator, visible within a minute, also in the traveller portal). "Use the flag colours" goes back. Text stays readable in light and dark whatever is chosen | READY TO TEST | SRS v3.23 FR-OPS-054, ADR-077 |
 
@@ -58,7 +62,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 |---|---|---|---|
 | BR-CASE-01 | When this country decides first (home or primary country), a warning banner under the page header says so and lists the destinations waiting for this decision; they receive the application only if it is approved | BUILT in PR 42 (OP item 9) | ADR-049 |
 | BR-CASE-02 | The decision form appears only to the officer who claimed the case; grant or refuse needs a reason code; refuse also needs a written explanation | BUILT in PR 42 (OP item 6) | SvcCaseReview.cs |
-| BR-CASE-03 | Only this country's own risk (likelihood x severity, matched rules) is shown | BUILT | ADR-055 |
+| BR-CASE-03 | This country's own risk (likelihood x severity, matched rules) is the only one that counts here; the home country's level is shown beside it (BR-CASE-22) | READY TO TEST | ADR-055, ADR-095 |
 | BR-CASE-04 | Actions are shown by permission, never by role name. There is no refund action (SRS v3.31, ADR-084) | BUILT in PR 42 (OP items 10,) | |
 | BR-CASE-05 | The country's traveller screening workflow is selected in Country settings and runs automatically when the application is received | BUILT in PR 42 (OP item 11) | FR-SEC-001 |
 | BR-CASE-06 | Findings show plain-language rule names (EN/AR), code on hover | BUILT in PR 42 (OP item 12) | |
@@ -75,11 +79,15 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-17 | Travel: one line per trip with booking, airline events, entry and exit from this country's own feeds, only where the country connects them. Days of stay are not calculated | READY TO TEST | SRS v3.34 FR-OPS-059 |
 | BR-CASE-18 | The risk matrix is drawn as it was on the day of the assessment. Cases assessed before this version show the level without the matrix | READY TO TEST | SRS v3.34 FR-OPS-060 |
 | BR-CASE-19 | After a change of employer the officer sees the earlier one (only for changes after this version). History includes every status of the authorisation | READY TO TEST | SRS v3.34 FR-OPS-061 |
+| BR-CASE-20 | "Run the checks again" with a reason; the traveller is asked nothing and pays nothing, and the case always returns to the officer. It replaces "Return to a step"; "Stop the workflow" is gone | READY TO TEST | SRS v3.35 FR-OPS-063 |
+| BR-CASE-21 | Grant opens with "All requirements are met" only when nothing speaks against it; else the officer picks, for example "Approved after officer review". Refuse opens without a reason | READY TO TEST | SRS v3.35 FR-OPS-065 |
+| BR-CASE-22 | The home country's risk level and note stand in a card of their own at a destination. They do not change the destination's risk. "Not shared" and "Not assessed" are said | READY TO TEST | SRS v3.35 FR-OPS-072 |
+| BR-CASE-23 | The approval is suspended, reinstated and revoked on the application page and the trip page | READY TO TEST | SRS v3.35 FR-OPS-069 |
 ### 2.2 Sections built today (top to bottom)
 
 Header (number, service, received, badges), Submission + Risk, Applicant, Trips, Evidence (evidence list, attachments with SHA-256, financial figures, external checks, screening hits with Resolve), Findings per dimension, Workflow control (supervisors), Decision + Request information, Decision result (authorisation, border sync), Requests and payment, History, Ask another country.
 
-## 3. Trip clearances (replaces Movements)
+## 3. Trips (before 30 December 2026: Trip clearances; replaces Movements)
 
 ### 3.1 Business rules
 
@@ -88,8 +96,12 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 | BR-TRIP-01 | A trip clearance request goes only to the destination it is for; the answer returns to the traveller's profile in the hosting country | BUILT | SvcTrips.cs, ADR-041, ADR-063 |
 | BR-TRIP-02 | A destination sees only trip clearances made to itself, never those to other countries (example: a Jordanian profile asks TT and JM; TT cannot see the JM request and vice versa) | BUILT in PR 42 (OP item 16) | Agreed 19 Dec 08:37Z |
 | BR-TRIP-03 | The hosting country (profile owner) sees all its profile holders' clearance requests to every destination, with status only, never the destination's reasons; access needs its own permission, every view is audited, and the traveller is told in the consent text | BUILT in PR 42 (OP item 16) | |
-| BR-TRIP-04 | Overstay, stay limits, extensions and fines are the immigration system's business, not VNTI's; movement compliance is removed from the portal | BUILT in PR 42 (OP item 16) | SRS FR-MOV to be updated |
+| BR-TRIP-04 | Overstay, extensions and fines are the immigration system's business. A country may let VNTI ask its own system whether the person has unpaid fines there; VNTI shows the answer, collects nothing and never sees another country's fines. Unpaid fines send the trip to an officer; "Not checked" does not | READY TO TEST | SRS v3.35 FR-OPS-068, ADR-093 |
 | BR-TRIP-05 | Entry events from the immigration integration are still received: the first recorded entry clears "partially verified" | BUILT, kept | ADR-061 |
+| BR-TRIP-06 | A trip with a finding waits for an officer, who clears it or confirms the finding with a reason, with the claim. A trip without a valid approval is answered at once | READY TO TEST | SRS v3.35 FR-OPS-066 |
+| BR-TRIP-07 | A trip has its own page: photos, passport, travel, points for the officer, approval, entry right, earlier trips and crossings, fines. "Open the full case" needs the permission for the case | READY TO TEST | SRS v3.35 FR-OPS-067 |
+| BR-TRIP-08 | The Trips list searches by arrival day, opens with today to one month ahead, at most one year; trips that need an officer come first whatever the days say | READY TO TEST | SRS v3.35 FR-OPS-067 |
+| BR-TRIP-09 | A trip nobody decided before its arrival day leaves the queue and can no longer be decided | READY TO TEST | SRS v3.35 FR-OPS-066 |
 
 ### 3.2 Test scenarios
 
@@ -97,6 +109,7 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 |---|---|---|---|
 | TS-TRIP-01 | E2E | Jordanian traveller requests clearance for TT and JM: TT portal lists only the TT trip, JM only the JM trip, Jordan's "Our travellers" lists both with status | READY TO TEST (PR 42) |
 | TS-TRIP-02 | INT | A staff member without the trips permission gets 403 on "Our travellers"; each allowed view writes an audit entry | READY TO TEST (PR 42) |
+| TS-TRIP-03 | INT | A stay longer than allowed waits for an officer, its page claims it, confirming needs a reason, the traveller sees "action needed" without the text; test TripTests | BUILT |
 
 ## 4. Country requests (`/cross-border`)
 
@@ -123,26 +136,26 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 - The provider receives the passport number from the requester and can infer the person applied there.
 - A changed passport matches only if the requester sends the earlier number.
 
-## 5. Authorisations (`/authorisations`)
+## 5. Approvals after the decision (the page `/authorisations` was removed on 30 December 2026 and leads to Applications)
 
 ### 5.1 Business rules
 
 | ID | Rule | Status | Source |
 |---|---|---|---|
-| BR-AUTHZ-01 | Lists every authorisation this country issued, newest first; supervisor-level only | BUILT | SvcAuthorisations.cs |
+| BR-AUTHZ-01 | Withdrawn 30 Dec 2026: no list of its own; approvals are found in Applications (BR-APP-10) | WITHDRAWN | ADR-094 |
 | BR-AUTHZ-02 | Active -> Suspend or Revoke; Suspended -> Reinstate or Revoke; Revoked and Expired are final; every change needs a reason and is audited; the wallet offer is withdrawn or reissued and the hosting country is notified | BUILT | |
 | BR-AUTHZ-03 | A national ETA/eVisa revocation or suspension is followed automatically (reason national-system) | BUILT | ADR-033 |
 | BR-AUTHZ-04 | The traveller sees Suspended and Revoked as different statuses | BUILT in PR 42 (OP item 20) | |
-| BR-AUTHZ-05 | Revoke takes effect only after a second supervisor approves | BUILT in PR 42 (OP item 21) | |
+| BR-AUTHZ-05 | Who may suspend, reinstate and revoke is a country setting, for officers and supervisors: not allowed, needs a supervisor, at once. Default: officer suspends at once, may not reinstate, asks for a revocation; supervisor all at once. While a request waits the approval does not change. Nobody agrees to their own request, except a supervisor who may take that action alone (amended 30 Dec 2026) | READY TO TEST | SRS v3.35 FR-OPS-069, ADR-094 |
 | BR-AUTHZ-06 | Reason from a country-managed lookup (EN/AR) + optional free text | BUILT in PR 42 (OP item 22) | |
 | BR-AUTHZ-07 | Optional suspension end date with automatic reinstatement | BUILT in PR 42 (OP item 23) | |
-| BR-AUTHZ-08 | Date range, search (number, passport, name), status filter, traveller name and passport columns; no Product column | BUILT in PR 42 (OP item 24) | |
+| BR-AUTHZ-08 | Withdrawn 30 Dec 2026 with the page | WITHDRAWN | ADR-094 |
 
 ### 5.2 Test scenarios
 
 | ID | Level | Scenario | Status |
 |---|---|---|---|
-| TS-AUTHZ-01 | INT | Supervisor A requests revoke: status unchanged until supervisor B approves; A cannot approve own request | READY TO TEST (PR 42) |
+| TS-AUTHZ-01 | INT | An officer asks for a revocation: the status is unchanged until a supervisor approves; a supervisor revokes alone; test AuthorisationControlTests | BUILT |
 | TS-AUTHZ-02 | INT | Suspend with end date: after the date the job reinstates, issues a new wallet offer and notifies the traveller; traveller saw "Suspended", not "Revoked" | READY TO TEST (PR 42) |
 
 ## 6. Home attestations (removed)
@@ -292,3 +305,4 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 | 0.32 | 29 Dec 2026 | BR-APP-06 and BR-CASE-09 amended: every action needs the claim, for everyone; "Our travellers" has the state "Waiting for the entry right" (SRS v3.32, ADR-085, ADR-087) |
 | 0.33 | 29 Dec 2026 | BR-CASE-14 and 15; BR-APP-06, BR-CASE-04 and BR-CASE-11 amended (SRS v3.33, ADR-089) |
 | 0.34 | 30 Dec 2026 | BR-CASE-16 to 19; BR-CASE-08 withdrawn (SRS v3.34, ADR-090) |
+| 0.35 | 30 Dec 2026 | BR-APP-08 to 10, BR-GOV-07, BR-CASE-20 to 23, BR-TRIP-06 to 09, TS-TRIP-03; BR-APP-06 and 07, BR-CASE-03, BR-TRIP-04, BR-AUTHZ-05 and TS-AUTHZ-01 amended; BR-AUTHZ-01 and 08 withdrawn (SRS v3.35, ADR-092 to ADR-095) |

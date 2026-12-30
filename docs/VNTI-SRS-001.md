@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.34, Officer case page in one view (supersedes 3.33; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 29 December 2026\
+**Version:** 3.35, Case work, trips, approvals, sign-in and app pages (supersedes 3.34; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 30 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -71,6 +71,7 @@ security team, government stakeholders, and Claude Code\
 | 3.32 | 29 December 2026 | Ahmad (09:37 to 09:55 UTC, "now start the implemntation" 09:56 UTC) | Section 6.41, FR-OPS-055, FR-APP-106 to FR-APP-113, AT-164 to AT-168 added; FR-PAY-020 to FR-PAY-024 now follow the trip's identity check; ADR-085 to ADR-088 |
 | 3.33 | 29 December 2026 | Ahmad (11:25 to 12:14 UTC, "start" 12:15 UTC) | Section 6.42, FR-APP-114 to FR-APP-119, FR-OPS-056, AT-169 to AT-173 added; FR-OPS-051, FR-OPS-055, FR-AUD-004, FR-APP-112 amended; ADR-089 |
 | 3.34 | 30 December 2026 | Ahmad (design agreed 08:01 UTC, "start" 08:04 UTC) | Section 6.43, FR-OPS-057 to FR-OPS-061, AT-174 to AT-178 added; ADR-090 |
+| 3.35 | 30 December 2026 | Ahmad (10:57 to 14:09 UTC, "start" 14:11 UTC) | Section 6.44, FR-OPS-062 to FR-OPS-073, FR-APP-120 to FR-APP-129, AT-179 to AT-194 added; FR-ID-002, FR-OPS-009 and AT-080 amended; the risk level of the home country is sent (reverses ADR-049 decision 5); ADR-092 to ADR-096 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -800,6 +801,8 @@ a verified email address or supported national identity provider.
 officer accounts. Government accounts MUST support stronger
 authentication policies, including federated identity and/or
 hardware-backed MFA where required.
+
+(v3.35: what a failed sign-in of a traveller says is FR-APP-120.)
 
 Deviation (v1.3, ADR-020): MFA and national identity federation are
 deferred for the pilot by decision of the product owner (14 December
@@ -2124,6 +2127,8 @@ the portal: a destination sees only trips to itself; the hosting country
 sees its profile holders' trips with status only, under its own
 permission, every view audited.
 
+(v3.35: who may suspend, reinstate and revoke, and what needs a supervisor, is FR-OPS-069.)
+
 **FR-OPS-009 (P1):** Suspended MUST be a separate traveller status. Status
 changes MUST take a reason from the country's list; a suspension MAY end on
 a chosen day and MUST then be reinstated automatically.
@@ -2170,7 +2175,7 @@ Acceptance tests (v3.6):
 - **AT-077:** a supervisor release frees the claim and writes an audit entry; an idle claim is released by the job (FR-OPS-005).
 - **AT-078:** the country's screening workflow runs before the service's first step (FR-OPS-007).
 - **AT-079:** a destination lists only its own trip clearances; the hosting country's view needs `profiles.trips` (FR-OPS-008).
-- **AT-080:** a revocation changes nothing until a second supervisor approves; a suspension with an end day is reinstated by the job (FR-OPS-009, FR-OPS-010).
+- **AT-080 (amended v3.35):** a revocation an officer asks for changes nothing until a supervisor approves; a supervisor's own applies at once unless the country asks for two (FR-OPS-069); a suspension with an end day is reinstated by the job (FR-OPS-009, FR-OPS-010).
 - **AT-081:** a request matching nobody is answered "no record" at once; a match is released by an officer with a signed answer (FR-OPS-013, FR-OPS-014).
 - **AT-082:** a connection proposed by one administrator is used by an HTTP step only after another approves it (FR-OPS-015).
 - **AT-083:** a published Document activity in a service asks the traveller; the run continues after the answer (FR-OPS-016).
@@ -3371,6 +3376,109 @@ authorisation.
   and reason (FR-OPS-061).
 - **AT-178 (v3.34):** browser at 1920, 1440 and 420 pixels, light, dark and Arabic: nothing is cut
   off, nothing scrolls sideways, no empty card (FR-OPS-057).
+
+## 6.44 Case work, trips, approvals, sign-in and the app (v3.35)
+
+Decided by Ahmad on 30 December 2026; ADR-092 to ADR-096. Where this section differs from an earlier one, this one counts.
+
+**FR-OPS-062 (P1):** Opening a case that waits for an officer MUST claim it for a person who may decide it, unless
+somebody holds it or the person supervises. A claim MUST end after a period without activity that the country sets
+(default 30 minutes), and the page MUST warn before. Opening another case MUST release one on which nothing was done.
+
+**FR-OPS-063 (P1):** The officer who holds a case MUST be able to run its checks again with a reason, also after a failed
+run. The new run MUST NOT ask the traveller anything, MUST NOT charge, and MUST end at an officer. Returning a run to a
+chosen step and stopping a run are not offered.
+
+**FR-OPS-064 (P1):** From the traveller's answer until the country decides or asks again, both sides MUST see
+"Resubmitted". A question MUST take one answer only, and the traveller MUST be able to read it back.
+
+**FR-OPS-065 (P2):** "Grant" MUST open with the reason "All requirements are met" only when nothing on the case speaks
+against it. "Refuse" MUST NOT open with a reason.
+
+**FR-OPS-066 (P0):** A trip with a finding MUST wait for an officer before the traveller is told to act. Without a
+decision before the arrival day the traveller MUST see "No answer in time", which MUST NOT be shown as a refusal.
+
+**FR-OPS-067 (P1):** Each trip MUST have a page of its own with what is needed to clear it and nothing else of the case.
+The list MUST search by arrival day, with future days, and show the trips that need an officer first.
+
+**FR-OPS-068 (P1):** A country MAY have its own national system asked whether the person has unpaid fines there. VNTI
+MUST NOT collect, calculate or share fines, and a missing answer MUST be shown as "Not checked".
+
+**FR-OPS-069 (P0):** Suspending, reinstating and revoking MUST follow the rule the country set for officers and for
+supervisors: not allowed, needs a supervisor, at once. A request that waits MUST NOT change the approval. Nobody MUST
+be able to agree to their own request, except where they may take the action alone. This amends FR-OPS-009.
+
+**FR-OPS-070 (P0):** The traveller MUST be told when an approval is suspended, valid again or revoked, by e-mail and in
+the portal and the app. A coming trip under an approval that is no longer valid MUST NOT read "Clear".
+
+**FR-OPS-071 (P0):** Cases of the country's own citizens and of foreign applicants MUST have separate permissions to see
+and to decide, enforced by the service everywhere. A case of a kind the person may not see MUST answer as not found.
+
+**FR-OPS-072 (P0):** With its approval the home country MAY tell the chosen countries its risk level and a note to their
+officers. Only the level MUST be sent, the consent MUST name it, the country MUST be able to switch it off, and it MUST NOT
+change the destination's own assessment or be combined with it.
+
+**FR-OPS-073 (P1):** Country settings MUST be grouped in tabs and saved as one version. The screening and the trip
+workflow are chosen there; the application workflow is shown there. A trip workflow MUST NOT take a payment, issue a card
+or start an identity session.
+
+**FR-APP-120 (P1):** A traveller's sign-in MUST say whether the address is not registered in this country, the password is
+wrong, or the account is locked and until when. Tries with unknown addresses MUST be limited per internet address. Staff
+sign-in and "Forgot password" MUST keep one general answer. This amends FR-ID-002.
+
+**FR-APP-121 (P1):** "Remember me" MUST be off by default. With it a sign-in lasts 30 days since its last use; without it
+12 hours, and in the browser only until it is closed. It MUST NOT exist for staff.
+
+**FR-APP-122 (P1):** The app MUST offer to open with the phone's fingerprint, face or screen lock. The stored sign-in MUST
+be readable only after the phone confirmed the person, at the start and after five minutes in the background. A changed
+fingerprint or face or a removed screen lock MUST lead to the password. It MUST NOT count as an identity check.
+
+**FR-APP-123 (P1):** Registration MUST ask for the name as written in the passport and fill the profile with it. The
+traveller can change it; the chip has precedence.
+
+**FR-APP-124 (P2):** The chip step of the app MUST offer a guide with pictures, opened by itself the first time and
+offered after a failed read.
+
+**FR-APP-125 (P1):** Adding a country and starting an application MUST be on the applications page, web and app.
+
+**FR-APP-126 (P1):** The card MUST show the holder's photo from the chip, else the live photo of the identity check, and MUST
+stand at the top of the profile. The cut-out of a passport page MUST NOT be used. The photo MUST NOT leave for a phone wallet.
+
+**FR-APP-127 (P0):** The trip form MUST show the passport of the approval, locked, and MUST require the traveller's
+confirmation that they travel with it. The service MUST refuse a trip without it. A passport replaced later MUST take the
+clearance away.
+
+**FR-APP-128 (P2):** A country that charges nothing MUST show no fee and no total.
+
+**FR-APP-129 (P1):** After an answer was sent, the country's line MUST close and say that it was sent. When sending fails it
+MUST stay open with what was typed.
+
+- **AT-179 (v3.35):** two officers open the same case; one holds it, the other reads. After 30 minutes without activity it
+  is free (FR-OPS-062).
+- **AT-180 (v3.35):** checks run again on a case with a cleared hit: the case comes back to the officer, the hit stays
+  cleared, a low risk does not grant it (FR-OPS-063).
+- **AT-181 (v3.35):** the traveller answers twice, also from two devices: one is taken, the other is refused; both sides read
+  "Resubmitted" (FR-OPS-064).
+- **AT-182 (v3.35):** a case with a failed check: Grant opens without a reason (FR-OPS-065).
+- **AT-183 (v3.35):** a stay longer than allowed waits for an officer; confirmed with a reason, the traveller sees "Action
+  needed" without the officer's text (FR-OPS-066).
+- **AT-184 (v3.35):** a trip next month is found with the opening dates of the list (FR-OPS-067).
+- **AT-185 (v3.35):** simulated system with an unpaid fine, without one and switched off: officer, clear, "Not checked"
+  (FR-OPS-068).
+- **AT-186 (v3.35):** an officer asks for a revocation: the approval stays valid until a supervisor agrees (FR-OPS-069).
+- **AT-187 (v3.35):** suspend, reinstate, revoke: an e-mail in both languages and a message in web and app each time; the
+  coming trip loses "Clear" and is checked again after the reinstatement (FR-OPS-070).
+- **AT-188 (v3.35):** somebody with citizens only: a foreign case is in no list and its address answers "not found"
+  (FR-OPS-071).
+- **AT-189 (v3.35):** the destination's page shows the home country's level in its own card; with the switch off it says "Not
+  shared"; the traveller sees neither (FR-OPS-072).
+- **AT-190 (v3.35):** sign-in with an unknown address, a wrong password and five wrong passwords (FR-APP-120).
+- **AT-191 (v3.35):** real phone: unlock with a fingerprint; add a fingerprint in the phone's settings; the app asks for the
+  password (FR-APP-122).
+- **AT-192 (v3.35):** card of a passport with a chip and of one without: chip photo, live photo (FR-APP-126).
+- **AT-193 (v3.35):** trip without the box: refused; passport replaced after "Clear": "Passport changed, ask again"
+  (FR-APP-127).
+- **AT-194 (v3.35):** sending an answer without a network: the line stays open with the text (FR-APP-129).
 
 # 7. Business workflows
 
