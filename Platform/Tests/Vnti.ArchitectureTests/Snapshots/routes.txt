@@ -170,6 +170,7 @@ main node GET /api/countries/{countryCode}/applications/{id:guid} applications.r
 main node GET /api/countries/{countryCode}/applications/{id:guid}/assignees applications.supervise country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/attachments/{attachmentId:guid} applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/cross-border-requests applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid}/travel applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/trips applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/workflow/actions applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/workflow/run applications.read country

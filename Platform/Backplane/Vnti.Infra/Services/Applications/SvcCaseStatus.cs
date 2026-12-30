@@ -128,6 +128,15 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
 
     public string ProtectPackage(SubmissionPackageV1 package) => protector.Protect(JsonSerializer.Serialize(package, Outbox.JsonOptions));
 
+    /// <summary>ADR-090: the employers replaced since the application, newest last.</summary>
+    public IReadOnlyList<PreviousEmployer> PreviousEmployers(DestinationApplication application) =>
+        application.PreviousEmployersProtected is { } stored ? JsonSerializer.Deserialize<List<PreviousEmployer>>(protector.Unprotect(stored), Outbox.JsonOptions) ?? [] : [];
+
+    public void KeepPreviousEmployer(DestinationApplication application, EmployerV1 employer, DateTimeOffset replacedAt) =>
+        application.PreviousEmployersProtected = protector.Protect(JsonSerializer.Serialize(PreviousEmployers(application).Append(new PreviousEmployer(employer, replacedAt)).TakeLast(MaxPreviousEmployers), Outbox.JsonOptions));
+
+    private const int MaxPreviousEmployers = 20;
+
     public string ApplicantName(DestinationApplication application) => protector.Unprotect(application.ApplicantNameProtected);
 
     public FieldProtector Protector => protector;

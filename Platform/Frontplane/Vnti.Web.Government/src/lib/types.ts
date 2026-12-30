@@ -59,7 +59,7 @@ export interface CaseDetail {
 		disclosedFields: string[];
 		financial?: FinancialAssertions | null;
 		priority?: boolean;
-		employer?: { organisation: string; role: string; country: string; registrationNumber: string | null; status?: string | null } | null;
+		employer?: Employer | null;
 		/** ADR-051: address and phone, when the service asks for them. */
 		contact?: { addressLine1: string; addressLine2: string | null; city: string; region: string | null; postalCode: string | null; country: string; phone: string } | null;
 		/** OP item 25: the country that approved the application first, where the service uses it. */
@@ -89,7 +89,7 @@ export interface CaseDetail {
 	/** ADR-076: face photos, opened like an attachment; a trip's selfie names its check. */
 	photos?: { id: string; kind: 'passport' | 'live' | 'trip'; tripCheckId: string | null; takenAt: string }[] | null;
 	/** ADR-049: this country's risk rules; never sent to another country. */
-	risk?: { level: 'low' | 'medium' | 'high' | 'critical'; likelihood: number; severity: number; matched: { id: string; name: string; axis: string; score: number; explanation: string }[]; assessedAt: string; matrix?: string | null } | null;
+	risk?: { level: 'low' | 'medium' | 'high' | 'critical'; likelihood: number; severity: number; matched: { id: string; name: string; axis: string; score: number; explanation: string }[]; assessedAt: string; matrix?: string | null; grid?: RiskGrid | null } | null;
 	/** ADR-049: the case's part in a submission to several countries. */
 	submission?: { stage: 'firstApproval' | 'destination'; firstApprovalKind: 'home' | 'primary' | null; waitingDestinations: { country: string; productCode: string }[]; collectedForOthers: number | null; paidTo: string | null } | null;
 	/** ADR-059: the answers with the label they were asked with; form names the applicant form a field came from. */
@@ -101,6 +101,43 @@ export interface CaseDetail {
 	refusalReasonShown?: boolean;
 	/** ADR-063 (walkthrough item 5): this country's own earlier decisions on the person, by document or identity. */
 	previousDecisions?: PreviousDecision[] | null;
+	/** ADR-090: every status change of the authorisation, and the employers the traveller replaced after applying. */
+	authorisationHistory?: { status: string; actor: string; reason: string | null; occurredAt: string }[] | null;
+	previousEmployers?: { employer: Employer; replacedAt: string }[] | null;
+	workflowRunId?: string | null;
+}
+
+export interface Employer {
+	organisation: string;
+	role: string;
+	country: string;
+	registrationNumber: string | null;
+	status?: string | null;
+}
+
+/** ADR-090: the matrix as it was at the assessment; cells row by row, likelihood 1 first, severity 1 to size within a row. */
+export interface RiskGrid {
+	size: number;
+	cells: ('low' | 'medium' | 'high' | 'critical')[];
+	likelihoodLabels?: string[] | null;
+	severityLabels?: string[] | null;
+}
+
+/** ADR-090: what this country's own feeds recorded on the case, one journey for each trip; checkId null: a journey nobody declared. */
+export interface CaseTravel {
+	journeys: { checkId: string | null; arrivalDate: string; records: TravelRecord[] }[];
+	entriesUsed: number;
+	maxEntries: number | null;
+}
+
+export interface TravelRecord {
+	kind: 'booked' | 'checkedIn' | 'boarded' | 'departed' | 'arrived' | 'noShow' | 'cancelled' | 'entered' | 'left';
+	at: string;
+	day: string;
+	place: string | null;
+	flight: string | null;
+	reference: string | null;
+	until: string | null;
 }
 
 export interface AuthorisationView {

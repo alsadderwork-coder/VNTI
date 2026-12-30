@@ -200,7 +200,7 @@ export const en = {
 	'case.evidence.description': 'Outcome and confidence are separate. Raw biometrics are not disclosed.',
 	'case.financial': 'Financial assertions',
 	'case.financial.bank': 'Derived by VNTI from the traveller\'s bank connection (bank-verified). The document itself is not disclosed.',
-	'case.financial.document': 'Derived by VNTI from the traveller\'s uploaded document (OCR: authenticity not established). The document itself is not disclosed.',
+	'case.financial.document': 'Derived by VNTI from the traveller\'s uploaded document (OCR: authenticity not established).',
 	'case.financial.period': 'Period',
 	'case.financial.average': 'Average balance',
 	'case.financial.minimum': 'Minimum balance',

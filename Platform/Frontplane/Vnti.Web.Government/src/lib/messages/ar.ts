@@ -202,7 +202,7 @@ export const ar = {
 	'case.evidence.description': 'النتيجة ودرجة الثقة منفصلتان. لا يُفصح عن البيانات الحيوية الخام.',
 	'case.financial': 'الإفادات المالية',
 	'case.financial.bank': 'استخلصها VNTI من ربط حساب المسافر المصرفي (متحقق منها من البنك). لا يُفصح عن الوثيقة نفسها.',
-	'case.financial.document': 'استخلصها VNTI من الوثيقة التي رفعها المسافر (قراءة آلية، لم تثبت أصالتها). لا يُفصح عن الوثيقة نفسها.',
+	'case.financial.document': 'استخلصها VNTI من الوثيقة التي رفعها المسافر (قراءة آلية، لم تثبت أصالتها).',
 	'case.financial.period': 'الفترة',
 	'case.financial.average': 'متوسط الرصيد',
 	'case.financial.minimum': 'أدنى رصيد',

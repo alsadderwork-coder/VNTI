@@ -83,7 +83,16 @@ public sealed record CaseDetail(
     IReadOnlyDictionary<string, Identity.StaffRef>? Staff = null,
     IReadOnlyList<CasePhotoView>? Photos = null,
     IReadOnlyList<string>? OpenTaskSteps = null,
-    bool Claimable = false);
+    bool Claimable = false,
+    IReadOnlyList<AuthorisationStatusView>? AuthorisationHistory = null,
+    IReadOnlyList<PreviousEmployer>? PreviousEmployers = null,
+    Guid? WorkflowRunId = null);
+
+/// <summary>ADR-090: one status change of the case's authorisation: who, when and why.</summary>
+public sealed record AuthorisationStatusView(AuthorisationStatus Status, string Actor, string? Reason, DateTimeOffset OccurredAt);
+
+/// <summary>ADR-090: an employer the traveller declared before and replaced; self-declared, like the current one.</summary>
+public sealed record PreviousEmployer(EmployerV1 Employer, DateTimeOffset ReplacedAt);
 
 /// <summary>ADR-076: a photo of the applicant received with the application or a trip, opened like a document (audited).</summary>
 /// <param name="Kind">passport, live or trip.</param>
@@ -94,7 +103,7 @@ public sealed record CasePhotoView(Guid Id, string Kind, Guid? TripCheckId, Date
 public sealed record CaseAnswerView(string Id, string Label, string Value, string? Form);
 
 /// <summary>ADR-049 decision 5: this country's risk level of the case and the criteria that matched; never sent to another country.</summary>
-public sealed record CaseRiskView(string Level, int Likelihood, int Severity, IReadOnlyList<Vnti.Core.Services.Assessments.RiskMatch> Matched, DateTimeOffset AssessedAt, string? Matrix = null);
+public sealed record CaseRiskView(string Level, int Likelihood, int Severity, IReadOnlyList<Vnti.Core.Services.Assessments.RiskMatch> Matched, DateTimeOffset AssessedAt, string? Matrix = null, Vnti.Core.Services.Assessments.RiskGrid? Grid = null);
 
 /// <summary>
 /// ADR-049: the case's part in a submission to several countries, as this country knows it. Stage is the internal
@@ -154,6 +163,7 @@ public sealed partial class SvcCaseReview(
         var payment = await session.Query<PaymentOrder>().SingleOrDefaultAsync(p => p.ApplicationId == id && p.EntryRightId == null, cancellationToken);
         var authorisation = await session.Query<Authorisation>().SingleOrDefaultAsync(a => a.ApplicationId == id, cancellationToken);
 
+        var statusChanges = authorisation is null ? [] : await session.Query<AuthorisationStatusEvent>().Where(e => e.AuthorisationId == authorisation.Id).OrderBy(e => e.OccurredAt).ToListAsync(cancellationToken);
         var hits = await session.Query<ScreeningHit>().Where(h => h.ApplicationId == id).OrderBy(h => h.ObservedAt).ToListAsync(cancellationToken);
         var waits = await workflow.OpenWaitsAsync(id, cancellationToken);
         var countrySettings = (await settings.GetAsync(cancellationToken)).Body;
@@ -166,7 +176,7 @@ public sealed partial class SvcCaseReview(
 
         // OP item 8: every staff member on the page by display name (email on hover), never the account id.
         var rules = await RulesAsync(application, cancellationToken);
-        var names = await staff.NamesAsync(new[] { claimedBy, decision?.DecidedBy }.Concat(events.Select(e => e.Actor)).Concat(hits.Select(h => h.ResolvedBy)).Concat(requests.Select(r => r.RequestedBy)), cancellationToken);
+        var names = await staff.NamesAsync(new[] { claimedBy, decision?.DecidedBy }.Concat(events.Select(e => e.Actor)).Concat(hits.Select(h => h.ResolvedBy)).Concat(requests.Select(r => r.RequestedBy)).Concat(statusChanges.Select(e => e.Actor)), cancellationToken);
         var photos = (await session.Query<CaseAttachment>().Where(a => a.ApplicationId == id && a.RequirementCode.StartsWith("face:") && (a.ContentProtected != null || a.ContentKey != null))
                 .Select(a => new { a.Id, a.RequirementCode, a.ReceivedAt }).ToListAsync(cancellationToken))
             .OrderBy(p => p.ReceivedAt).Select(p => new CasePhotoView(p.Id, FacePhotos.KindOf(p.RequirementCode), FacePhotos.TripOf(p.RequirementCode), p.ReceivedAt)).ToList();
@@ -188,7 +198,8 @@ public sealed partial class SvcCaseReview(
             task?.DueAt,
             await AttachmentsAsync(application, cancellationToken),
             application.RiskLevel is null ? null : new CaseRiskView(application.RiskLevel, application.RiskLikelihood ?? 1, application.RiskSeverity ?? 1,
-                application.RiskJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<Vnti.Core.Services.Assessments.RiskMatch>>(application.RiskJson, RiskJson) ?? [], application.RiskAssessedAt ?? application.ReceivedAt, application.RiskMatrix),
+                application.RiskJson is null ? [] : System.Text.Json.JsonSerializer.Deserialize<List<Vnti.Core.Services.Assessments.RiskMatch>>(application.RiskJson, RiskJson) ?? [], application.RiskAssessedAt ?? application.ReceivedAt, application.RiskMatrix,
+                application.RiskGridJson is null ? null : System.Text.Json.JsonSerializer.Deserialize<Vnti.Core.Services.Assessments.RiskGrid>(application.RiskGridJson, RiskJson)),
             SubmissionOf(application, application.ContentRedactedAt is null ? caseStatus.ReadPackage(application) : null),
             application.ContentRedactedAt is null ? await AnswersAsync(application, caseStatus.ReadPackage(application), cancellationToken) : null,
             // ADR-063 (walkthrough item 13): the reasons the officer picks from and whether a note to the traveller is allowed.
@@ -202,7 +213,10 @@ public sealed partial class SvcCaseReview(
             tasks.Select(t => t.StepId).Where(s => s != CaseClaims.ControlStep).ToList(),
             // ADR-085: every action needs the claim; the page offers it only when this person can take it.
             !tasks.Any(t => t.Status == ReviewTaskStatus.Claimed)
-                && (tasks.Count > 0 ? await MayTakeAnyAsync(tasks, actor, role, cancellationToken) : instance is not null && await MayControlAsync(application, cancellationToken)));
+                && (tasks.Count > 0 ? await MayTakeAnyAsync(tasks, actor, role, cancellationToken) : instance is not null && await MayControlAsync(application, cancellationToken)),
+            statusChanges.Select(e => new AuthorisationStatusView(e.Status, e.Actor, e.Reason, e.OccurredAt)).ToList(),
+            caseStatus.PreviousEmployers(application),
+            instance?.Id);
     }
 
     /// <summary>OP item 12: the pinned version's rules by id, so findings can be named in plain language. An unreadable definition gives none.</summary>

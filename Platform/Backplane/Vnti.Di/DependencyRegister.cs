@@ -337,6 +337,7 @@ public static class DependencyRegister
         services.AddScoped<SvcScheduledJobs>();
         services.AddScoped<SvcMovement>();
         services.AddScoped<SvcTripChecks>();
+        services.AddScoped<Vnti.Infra.Services.Movement.SvcCaseTravel>();
         services.AddScoped<SvcTripClearances>();
         services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
         services.AddScoped<SvcCaseRetention>();

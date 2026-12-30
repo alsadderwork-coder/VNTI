@@ -75,6 +75,12 @@ public class DestinationApplication : ISearchable
 
     public virtual DateTimeOffset? RiskAssessedAt { get; set; }
 
+    /// <summary>ADR-090: the matrix as it was at the assessment (JSON of <c>RiskGrid</c>), so the officer sees the cell the level came from.</summary>
+    public virtual string? RiskGridJson { get; set; }
+
+    /// <summary>ADR-090: the employers the traveller replaced after applying, newest last (encrypted JSON list of <c>PreviousEmployer</c>).</summary>
+    public virtual string? PreviousEmployersProtected { get; set; }
+
     /// <summary>ADR-049 decision 4: the first approving country collected this application's fee (JSON of <c>PrepaidV1</c>).</summary>
     public virtual string? PrepaidJson { get; set; }
 

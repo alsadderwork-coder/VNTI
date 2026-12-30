@@ -93,6 +93,17 @@ public sealed record RiskMatrixSettings(
     }
 }
 
+/// <summary>ADR-090: the cells of a matrix, stored with a case as they were at its assessment. Row by row: likelihood 1 first, severity 1 to size within a row.</summary>
+public sealed record RiskGrid(int Size, IReadOnlyList<string> Cells, IReadOnlyList<string>? LikelihoodLabels = null, IReadOnlyList<string>? SeverityLabels = null)
+{
+    public static RiskGrid Of(RiskMatrixSettings matrix)
+    {
+        ArgumentNullException.ThrowIfNull(matrix);
+        var steps = Enumerable.Range(1, matrix.Size).ToList();
+        return new RiskGrid(matrix.Size, steps.SelectMany(l => steps.Select(s => matrix.LevelAt(l, s))).ToList(), matrix.LikelihoodLabels, matrix.SeverityLabels);
+    }
+}
+
 /// <summary>The matched criterion, for the officer.</summary>
 public sealed record RiskMatch(string Id, string Name, string Axis, int Score, string Explanation);
 

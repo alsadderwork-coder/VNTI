@@ -122,6 +122,11 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
             d => d.GetProperty("summary").GetProperty("openTaskStep").GetString() == "employer-change",
             "employer change review");
         Assert.Equal("Another Synthetic Co", detail.GetProperty("package").GetProperty("employer").GetProperty("organisation").GetString());
+        // ADR-090: the officer compares it with the employer declared before.
+        var previous = Assert.Single(detail.GetProperty("previousEmployers").EnumerateArray());
+        Assert.Equal("Synthetic Trading Co", previous.GetProperty("employer").GetProperty("organisation").GetString());
+        Assert.Equal("Sales director", previous.GetProperty("employer").GetProperty("role").GetString());
+        Assert.Equal(["Active"], detail.GetProperty("authorisationHistory").EnumerateArray().Select(e => e.GetProperty("status").GetString()!).ToArray());
         // ADR-085: no action on a case nobody claimed, whatever the role.
         var unclaimed = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/employer-review", new { reason = "unclaimed" }, ct);
         Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);

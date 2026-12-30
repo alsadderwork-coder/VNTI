@@ -1,7 +1,7 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.33, Chip pictures, one line per country, refusal reasons per country, cases always kept (supersedes 3.32; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Version:** 3.34, Officer case page in one view (supersedes 3.33; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
 **Date:** 29 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
@@ -70,6 +70,7 @@ security team, government stakeholders, and Claude Code\
 | 3.31 | 29 December 2026 | Ahmad (08:31 UTC "lets remove the refund from the system , we dont have refund here"; 08:33 UTC non-refundable, money taken in error handled by the payment provider later; 08:36 UTC start) | Section 6.40, FR-PAY-025 to FR-PAY-027, FR-APP-104, FR-APP-105, AT-161 to AT-163 added; FR-PAY-001, 002, 006, 009, 017 to 019, FR-APP-024 and FR-APP-102 amended; the finance refund route removed; ADR-084. What happens with a payment after a discard is an assumption (A461) |
 | 3.32 | 29 December 2026 | Ahmad (09:37 to 09:55 UTC, "now start the implemntation" 09:56 UTC) | Section 6.41, FR-OPS-055, FR-APP-106 to FR-APP-113, AT-164 to AT-168 added; FR-PAY-020 to FR-PAY-024 now follow the trip's identity check; ADR-085 to ADR-088 |
 | 3.33 | 29 December 2026 | Ahmad (11:25 to 12:14 UTC, "start" 12:15 UTC) | Section 6.42, FR-APP-114 to FR-APP-119, FR-OPS-056, AT-169 to AT-173 added; FR-OPS-051, FR-OPS-055, FR-AUD-004, FR-APP-112 amended; ADR-089 |
+| 3.34 | 30 December 2026 | Ahmad (design agreed 08:01 UTC, "start" 08:04 UTC) | Section 6.43, FR-OPS-057 to FR-OPS-061, AT-174 to AT-178 added; ADR-090 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -3335,6 +3336,41 @@ reason.
   one is open; sign out is only at the end of My profile (FR-APP-117, FR-APP-112).
 - **AT-173 (v3.33):** app, real phone: after a failed read and a discarded draft, the new
   application asks for the chip first (FR-APP-115).
+
+## 6.43 The officer's case page (v3.34)
+
+Decided by Ahmad on 30 December 2026; ADR-090.
+
+**FR-OPS-057 (P1):** The officer's case page MUST show the whole case in one view, in cards: applicant,
+travel documents, employment, country rules, identity checks, security screening, answers and
+questions, files and finances, risk level, decisions, history and travel. A card or a field
+without data MUST be left out. The page MUST be usable from a phone to a wide screen.
+
+**FR-OPS-058 (P1):** The page MUST show the steps of the case and list the points that need the
+officer; each point MUST lead to its card.
+
+**FR-OPS-059 (P1):** The page MUST show the bookings, airline events and border crossings that this
+country's own feeds recorded on the case's authorisation, each on the trip it belongs to. It
+MUST NOT calculate days of stay or judge the traveller from them, and it MUST say that an
+airline event does not prove a crossing.
+
+**FR-OPS-060 (P1):** The risk matrix MUST be shown as it was when the case was assessed. Where it was
+not stored, the level and its reasons are shown without it.
+
+**FR-OPS-061 (P1):** When the traveller changes the employer, the node MUST keep the earlier one,
+encrypted, and show it to the officer. The page MUST show the status history of the
+authorisation.
+
+- **AT-174 (v3.34):** a case with an entry, an exit, an airline event and a booking shows them on one
+  trip; entries used is one (FR-OPS-059).
+- **AT-175 (v3.34):** the matrix is changed after the assessment; the case still shows the old one
+  (FR-OPS-060).
+- **AT-176 (v3.34):** after a change of employer the case shows the new and the earlier one
+  (FR-OPS-061).
+- **AT-177 (v3.34):** an authorisation is suspended and reinstated; History shows both with officer
+  and reason (FR-OPS-061).
+- **AT-178 (v3.34):** browser at 1920, 1440 and 420 pixels, light, dark and Arabic: nothing is cut
+  off, nothing scrolls sideways, no empty card (FR-OPS-057).
 
 # 7. Business workflows
 

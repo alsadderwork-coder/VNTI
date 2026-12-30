@@ -37,6 +37,18 @@ public sealed class MovementComplianceTests(PostgresFixture postgres)
         var duplicate = await Cross(new { documentNumber = passport, issuingCountry = "JOR", direction = "Entry", at = now.AddDays(-45), eventId = $"e1-{run}", timeZone = "America/Port_of_Spain" });
         Assert.Equal(1, duplicate.GetProperty("duplicates").GetInt32());
 
+        // ADR-090: the officer of the case reads the crossing, the booking and the airline event of the journey; no stay is counted.
+        (await sim.PostAsJsonAsync("/carrier/v1/TT/bookings", new { documentNumber = passport, issuingCountry = "JOR", expectedArrival = DateOnly.FromDateTime(now.AddDays(-45).UtcDateTime), flight = "BW414", recordId = $"b1-{run}" }, ct)).EnsureSuccessStatusCode();
+        (await sim.PostAsJsonAsync("/carrier/v1/TT/events", new { documentNumber = passport, issuingCountry = "JOR", eventType = "Boarded", at = now.AddDays(-45).AddHours(-6), flight = "BW414" }, ct)).EnsureSuccessStatusCode();
+        var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
+        var ttCase = (await ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications?status=Granted", ct))[0].GetProperty("id").GetGuid();
+        var travel = await ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCase}/travel", ct);
+        Assert.Equal(1, travel.GetProperty("entriesUsed").GetInt32());
+        var records = Assert.Single(travel.GetProperty("journeys").EnumerateArray()).GetProperty("records").EnumerateArray().ToList();
+        Assert.Equal(["boarded", "booked", "entered"], records.Select(r => r.GetProperty("kind").GetString()!).Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain(passport, travel.GetRawText(), StringComparison.Ordinal);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await stack.Client("TT").GetAsync($"/api/countries/TT/applications/{ttCase}/travel", ct)).StatusCode);
+
         // Unsigned feeds are rejected.
         var unsigned = await stack.IntegrationClient("TT").PostAsJsonAsync("/movement/v1/border-events", new { items = Array.Empty<object>() }, ct);
         Assert.Equal(HttpStatusCode.Unauthorized, unsigned.StatusCode);

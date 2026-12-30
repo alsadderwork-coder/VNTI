@@ -63,7 +63,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-05 | The country's traveller screening workflow is selected in Country settings and runs automatically when the application is received | BUILT in PR 42 (OP item 11) | FR-SEC-001 |
 | BR-CASE-06 | Findings show plain-language rule names (EN/AR), code on hover | BUILT in PR 42 (OP item 12) | |
 | BR-CASE-07 | Requests to another member country are made from the Country requests page (application by number, member country drop-down, purpose, legal basis from a lookup, scope), not from the case page; the case page links to the requests about that traveller | BUILT in PR 42 (OP item 13) | |
-| BR-CASE-08 | Two case views: single page (default) and tabs; the officer's choice is remembered | BUILT in PR 42 (OP item 14) | |
+| BR-CASE-08 | Withdrawn 30 Dec 2026: there is one case page, without a choice of single page or tabs (BR-CASE-16) | WITHDRAWN | ADR-090 |
 | BR-CASE-09 | Only the person holding the claim can resolve a screening hit (API enforced); a supervisor claims too | READY TO TEST (ADR-085) | FR-SEC |
 | BR-CASE-10 | An information request (manual or from a Document / Additional information step) may name documents and a form; the case page shows the documents asked, the form's name, the traveller's text, the form answers with their labels (list answers shown by option label), and the files among the attachments under the requested document's name | BUILT in PR 43 (O37) | FR-OPS-019 |
 | BR-CASE-11 | "Take action" opens a dialog with the actions the officer may take, on home and destination cases. Claim, Take action, Release and Reassign are in one bar at the bottom, always in view; after an action the officer returns to the list, after a claim the officer stays | READY TO TEST | SRS v3.33 FR-OPS-051, v3.22 FR-OPS-053 |
@@ -71,6 +71,10 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-13 | The case shows the passport photo and the identity check photo, Trip clearances the selfie of each trip | READY TO TEST | SRS v3.22 FR-APP-057, ADR-076 |
 | BR-CASE-14 | Cases and travel records are always kept; there is no removal and no legal hold | READY TO TEST | SRS v3.33 FR-AUD-004, ADR-089 |
 | BR-CASE-15 | Country settings have "Show the reason of a refusal" (on by default). The dialog tells the officer whether the traveller will read the reason; the reason of an approval is never given | READY TO TEST | SRS v3.33 FR-APP-119, FR-OPS-056 |
+| BR-CASE-16 | The case page shows everything in one view, in twelve cards beside each other on a wide screen and below each other on a phone. A card or field without data is not shown. Steps and "needs your attention" are at the top; a point leads to its card | READY TO TEST | SRS v3.34 FR-OPS-057, FR-OPS-058 |
+| BR-CASE-17 | Travel: one line per trip with booking, airline events, entry and exit from this country's own feeds, only where the country connects them. Days of stay are not calculated | READY TO TEST | SRS v3.34 FR-OPS-059 |
+| BR-CASE-18 | The risk matrix is drawn as it was on the day of the assessment. Cases assessed before this version show the level without the matrix | READY TO TEST | SRS v3.34 FR-OPS-060 |
+| BR-CASE-19 | After a change of employer the officer sees the earlier one (only for changes after this version). History includes every status of the authorisation | READY TO TEST | SRS v3.34 FR-OPS-061 |
 ### 2.2 Sections built today (top to bottom)
 
 Header (number, service, received, badges), Submission + Risk, Applicant, Trips, Evidence (evidence list, attachments with SHA-256, financial figures, external checks, screening hits with Resolve), Findings per dimension, Workflow control (supervisors), Decision + Request information, Decision result (authorisation, border sync), Requests and payment, History, Ask another country.
@@ -287,3 +291,4 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 | 0.31 | 29 Dec 2026 | BR-CASE-04 amended, BR-PAY-06 (SRS v3.31, ADR-084) |
 | 0.32 | 29 Dec 2026 | BR-APP-06 and BR-CASE-09 amended: every action needs the claim, for everyone; "Our travellers" has the state "Waiting for the entry right" (SRS v3.32, ADR-085, ADR-087) |
 | 0.33 | 29 Dec 2026 | BR-CASE-14 and 15; BR-APP-06, BR-CASE-04 and BR-CASE-11 amended (SRS v3.33, ADR-089) |
+| 0.34 | 30 Dec 2026 | BR-CASE-16 to 19; BR-CASE-08 withdrawn (SRS v3.34, ADR-090) |
