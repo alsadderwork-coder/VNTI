@@ -29,6 +29,12 @@ public sealed class RiskMatrixBuilderTests
         Assert.Equal((RiskLevels.High, 2, 3), (result.Level, result.Likelihood, result.Severity));
         Assert.Equal(RiskLevels.High, matrix.LevelAt(2, 3));
         Assert.Equal(RiskLevels.Low, matrix.LevelAt(1, 3));
+
+        // ADR-090: the grid kept with a case holds the level of every cell, likelihood by likelihood.
+        var grid = RiskGrid.Of(matrix);
+        Assert.Equal(3, grid.Size);
+        Assert.Equal(matrix.Cells, grid.Cells);
+        Assert.Equal(25, RiskGrid.Of(RiskMatrixSettings.Empty).Cells.Count);
     }
 
     [Fact]

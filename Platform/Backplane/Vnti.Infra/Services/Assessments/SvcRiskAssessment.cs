@@ -34,6 +34,7 @@ public sealed class SvcRiskAssessment(CountrySettingsCache settings, TimeProvide
         application.RiskSeverity = result.Severity;
         application.RiskMatrix = label;
         application.RiskJson = JsonSerializer.Serialize(result.Matched, Json);
+        application.RiskGridJson = JsonSerializer.Serialize(RiskGrid.Of(matrix), Json);
         application.RiskAssessedAt = timeProvider.GetUtcNow();
         return result;
     }

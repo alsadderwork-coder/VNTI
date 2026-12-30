@@ -5,18 +5,20 @@ import { api, countryPath } from '#lib/server/api.js';
 import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
 import { queueUrl } from '#lib/server/queue.js';
-import type { CaseDetail, CrossBorderView, RequestableDocument, StaffRef, TripCheckView, WorkflowActions } from '#lib/types.js';
+import type { CaseDetail, CaseTravel, CrossBorderView, RequestableDocument, StaffRef, TripCheckView, WorkflowActions } from '#lib/types.js';
 import { P, permissionsOf } from '#lib/permissions.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const account = requireCaseworker(locals);
-	const [detail, crossBorder, trips] = await Promise.all([
+	const [detail, crossBorder, trips, travel] = await Promise.all([
 		api.call<CaseDetail>(cookies, countryPath(`/applications/${params.id}`)),
 		api.call<CrossBorderView[]>(cookies, countryPath(`/applications/${params.id}/cross-border-requests`)),
 		// ADR-041: pre-travel checks of trips the traveller declared; an older node without the endpoint shows none.
-		api.call<TripCheckView[]>(cookies, countryPath(`/applications/${params.id}/trips`)).catch(() => [] as TripCheckView[])
+		api.call<TripCheckView[]>(cookies, countryPath(`/applications/${params.id}/trips`)).catch(() => [] as TripCheckView[]),
+		// ADR-090: bookings, airline events and crossings of the case; without them the page shows the declared trips alone.
+		api.call<CaseTravel>(cookies, countryPath(`/applications/${params.id}/travel`)).catch(() => null)
 	]).catch(onSessionEnd);
 	// ADR-045: supervisors may return the run to an earlier step or terminate it into manual review.
 	const canControl = permissionsOf(account).has(P.workflowControl);
@@ -37,7 +39,7 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const rfiDocuments = canDecideTrips
 		? await api.call<RequestableDocument[]>(cookies, countryPath('/information-request-documents')).catch(() => [] as RequestableDocument[])
 		: [];
-	return { detail, crossBorder, trips, workflow, me: account.id, canDecideTrips, assignees, rfiForms, rfiDocuments, queue: queueUrl(cookies) };
+	return { detail, crossBorder, trips, travel, workflow, me: account.id, canDecideTrips, assignees, rfiForms, rfiDocuments, queue: queueUrl(cookies) };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {

@@ -479,6 +479,11 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A469 | A new application after a passport whose chip could not be read | Starts with the chip again | ADR-089 decision 2 | Remember the unreadable chip per passport |
 | A470 | One wallet button | "Add to wallet" sends the code and opens the wallet; "Send the code again" stays | ADR-089 decision 7 | Two buttons |
 | A471 | Removal code | The period and the hold stay in the service, off, without a button | ADR-089 decision 9 | Remove them |
+| A472 | Which trip a feed record belongs to | The declared arrival within three days; an exit belongs to the latest entry | ADR-090 decision 4 | Another number of days |
+| A473 | Rules point about the watchlist | Left out of the attention list when the match itself is already in it | ADR-090 decision 1 | Show both |
+| A474 | Case history | The whole list in its card, which scrolls | ADR-090 decision 1 | "View all" page |
+| A475 | Earlier employers | At most 20 kept per case | ADR-090 decision 6 | Another number |
+| A476 | Order of the cards | Country rules stand above the identity checks, so that no gap is left on a wide screen | ADR-090 decision 1 | The order of the drawing |
 
 ## Open items that need Ahmad or real environments
 

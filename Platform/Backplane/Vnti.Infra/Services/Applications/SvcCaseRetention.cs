@@ -99,6 +99,7 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
 
         var now = timeProvider.GetUtcNow();
         application.PackageProtected = caseStatus.Protector.Protect("{}");
+        application.PreviousEmployersProtected = null;
         application.ApplicantNameProtected = caseStatus.Protector.Protect("(removed under the retention policy)");
         application.DocumentNumberLookup = $"redacted:{application.Id:N}";
         application.NameLookup = null;

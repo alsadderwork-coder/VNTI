@@ -95,6 +95,12 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> List([FromRoute] Guid id, [FromServices] SvcTripChecks svc, CancellationToken ct) =>
         Results.Ok(await svc.ListAsync(id, ct));
 
+    // ADR-090: bookings, airline events and border crossings this country's feeds recorded on the case, one journey per trip.
+    [HttpGet("applications/{id:guid}/travel")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> Travel([FromRoute] Guid id, [FromServices] Infra.Services.Movement.SvcCaseTravel svc, CancellationToken ct) =>
+        Results.Ok(await svc.ForCaseAsync(id, ct));
+
     // ADR-063: an officer clears, or asks the traveller to act on, a trip the workflow held for review (auto-clear off).
     [HttpPost("applications/{id:guid}/trips/{checkId:guid}/decision")]
     [RequiredPermission(Permissions.ApplicationsDecide)]

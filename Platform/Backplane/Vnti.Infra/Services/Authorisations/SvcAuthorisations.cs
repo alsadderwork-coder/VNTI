@@ -285,6 +285,12 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
             return;
         }
 
+        if (package.Employer != notice.Employer)
+        {
+            // ADR-090: the officer who reviews the change compares it with what the traveller had declared.
+            caseStatus.KeepPreviousEmployer(application, package.Employer, timeProvider.GetUtcNow());
+        }
+
         application.PackageProtected = caseStatus.ProtectPackage(package with { Employer = notice.Employer });
         var active = await session.Query<Authorisation>().AnyAsync(a => a.ApplicationId == application.Id && a.Status == AuthorisationStatus.Active, cancellationToken);
         if (active && !await session.Query<ReviewTask>().AnyAsync(t => t.ApplicationId == application.Id && t.StepId == EmployerChangeStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed), cancellationToken))

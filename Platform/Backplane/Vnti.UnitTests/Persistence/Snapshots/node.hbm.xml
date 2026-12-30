@@ -256,6 +256,12 @@
       <column name="risk_json" unique="false" sql-type="text" />
     </property>
     <property name="RiskAssessedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="risk_assessed_at" />
+    <property name="RiskGridJson">
+      <column name="risk_grid_json" unique="false" sql-type="text" />
+    </property>
+    <property name="PreviousEmployersProtected">
+      <column name="previous_employers_protected" unique="false" sql-type="text" />
+    </property>
     <property name="PrepaidJson">
       <column name="prepaid_json" unique="false" sql-type="text" />
     </property>

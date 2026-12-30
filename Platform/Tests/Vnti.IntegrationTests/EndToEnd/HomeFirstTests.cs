@@ -81,6 +81,12 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
                 && d.GetProperty("risk").GetProperty("matrix").GetString() != "DEFAULT",
             "TT ran the Jamaican citizens workflow and its CARICOM risk step");
         Assert.Equal(JsonValueKind.Object, ttDetail.GetProperty("risk").ValueKind);
+        // ADR-090: the case keeps the matrix as it was; the level is the level of its cell.
+        var risk = ttDetail.GetProperty("risk");
+        var grid = risk.GetProperty("grid");
+        var size = grid.GetProperty("size").GetInt32();
+        Assert.Equal(size * size, grid.GetProperty("cells").GetArrayLength());
+        Assert.Equal(risk.GetProperty("level").GetString(), grid.GetProperty("cells")[((risk.GetProperty("likelihood").GetInt32() - 1) * size) + risk.GetProperty("severity").GetInt32() - 1].GetString());
         // ADR-069: the Jamaican citizens workflow names TT's CARICOM matrix, pinned at version 1 when the seed published it.
         Assert.Equal("CARICOM v1", ttDetail.GetProperty("risk").GetProperty("matrix").GetString());
         // No share collected by another country, so the case shows no submission part.
