@@ -395,6 +395,10 @@ restart()
 # ADR-096: the app is locked at its start, and Android asks by itself.
 time.sleep(8)
 adb("shell", "input", "keyevent", "BACK")
+time.sleep(3)
+# The first press may only close the keyboard of Android's question.
+if any("Tap to cancel authentication" in (n.get("content-desc") or "") for n in nodes()):
+    adb("shell", "input", "keyevent", "BACK")
 find("Hello, ", 40)
 shot("7-locked")
 tap(reach("Unlock"))
