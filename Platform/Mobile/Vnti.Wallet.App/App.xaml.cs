@@ -41,6 +41,8 @@ public partial class App : Microsoft.Maui.Controls.Application
         var opening = new OpeningPage();
         _window = new Window(opening) { Title = "VNTI", FlowDirection = L.Direction };
         _window.Created += async (_, _) => await StartAsync(opening);
+        _window.Stopped += (_, _) => _api.Vault.Left();
+        _window.Resumed += async (_, _) => await ReturnedAsync();
         return _window;
     }
 
@@ -52,6 +54,30 @@ public partial class App : Microsoft.Maui.Controls.Application
     {
         _session = await _api.SessionAsync(CancellationToken.None);
         await ShowAppAsync();
+    }
+
+    /// <summary>After the password: into the app, and once the offer to open it with the fingerprint, face or screen lock next time (ADR-096).</summary>
+    public async Task EnterSignedInAsync()
+    {
+        await EnterAsync();
+        if (_session is { } session && _window?.Page is AppShell shell && _api.Vault.OfferDue)
+        {
+            _api.Vault.OfferDue = false;
+            if (await shell.DisplayAlertAsync(L.T("app.unlock.turnOn"), L.T("app.unlock.offer"), L.T("app.unlock.yes"), L.T("app.unlock.later")) && await _api.Vault.TurnOnAsync(session))
+            {
+                Ui.Toast(L.T("app.unlock.on"));
+            }
+        }
+    }
+
+    /// <summary>Who is signed in, for the settings.</summary>
+    internal TravellerSessionView? Session => _session;
+
+    /// <summary>Back from the sign-in page to the locked app.</summary>
+    internal Task UnlockAsync()
+    {
+        ShowUnlock();
+        return Task.CompletedTask;
     }
 
     /// <summary>Draws the app again in the language just chosen, where the traveller was: signed in or not.</summary>
@@ -88,7 +114,7 @@ public partial class App : Microsoft.Maui.Controls.Application
     protected override async void OnAppLinkRequestReceived(Uri uri)
     {
         base.OnAppLinkRequestReceived(uri);
-        if (_window?.Page is not AppShell)
+        if (_window?.Page is not AppShell || _api.Vault.IsLocked)
         {
             _pendingLink = uri;
             return;
@@ -97,11 +123,32 @@ public partial class App : Microsoft.Maui.Controls.Application
         await _services.GetRequiredService<DeepLinkRouter>().OpenAsync(uri.OriginalString);
     }
 
-    /// <summary>Plays the opening while the saved session is restored, then shows the app, the first screen or the error page.</summary>
+    /// <summary>Plays the opening while the saved session is restored, then shows the app, the first screen or the error page; the unlock first when it is on.</summary>
     private async Task StartAsync(OpeningPage opening)
     {
+        if (await _api.Vault.LockAtStartAsync())
+        {
+            _api.Lock();
+            CountryLook.Use(AppSettings.HomeCountry);
+            await opening.PlayAsync(Task.CompletedTask);
+            _opened = true;
+            ShowUnlock();
+            return;
+        }
+
         var restoring = _api.RestoreAsync();
         await opening.PlayAsync(restoring);
+        await RestoredAsync(restoring, () =>
+        {
+            var again = new OpeningPage();
+            _window!.Page = again;
+            return StartAsync(again);
+        });
+    }
+
+    /// <summary>The saved session is back, has ended, or could not be asked for.</summary>
+    private async Task RestoredAsync(Task<TravellerSessionView?> restoring, Func<Task> again)
+    {
         try
         {
             _session = await restoring;
@@ -125,12 +172,64 @@ public partial class App : Microsoft.Maui.Controls.Application
                 Content = new ErrorView(problem.Title, problem.Reason, L.T("app.tryAgain"), () =>
                 {
                     _opened = false;
-                    var again = new OpeningPage();
-                    _window.Page = again;
-                    return StartAsync(again);
+                    return again();
                 }, (L.T("app.error.toLogin"), ShowSignIn)),
             };
         }
+    }
+
+    /// <summary>The app was in the background: after five minutes it is locked, over what was open (ADR-096).</summary>
+    private async Task ReturnedAsync()
+    {
+        var was = _api.Vault.IsLocked;
+        if (!_api.Vault.Returned() || was || _window?.Page is not AppShell shell)
+        {
+            return;
+        }
+
+        _api.Lock();
+        UnlockPage? page = null;
+        page = new UnlockPage(_api.Vault, async () =>
+        {
+            await Ui.CloseOverAsync(page!);
+            await OpenPendingAsync();
+        }, ShowPassword, ForgetSignIn);
+        await Ui.OpenOverAsync(shell.Navigation, page);
+    }
+
+    private void ShowUnlock()
+    {
+        if (_window is not null)
+        {
+            Ui.Uncovered();
+            CountryLook.Use(AppSettings.HomeCountry);
+            _window.Page = new UnlockPage(_api.Vault, ContinueAsync, ShowPassword, ForgetSignIn);
+        }
+    }
+
+    private Task ContinueAsync()
+    {
+        _opened = false;
+        return RestoredAsync(_api.RestoreAsync(quiet: false), ContinueAsync);
+    }
+
+    /// <summary>The password instead of the unlock, at the country of the last sign-in.</summary>
+    private void ShowPassword(string? why)
+    {
+        _session = null;
+        ShowSignIn();
+        if (_window?.Page is NavigationPage pages && AppSettings.LastNationality is { } nationality)
+        {
+            var choice = NationalityChoice.Of(nationality);
+            _ = pages.PushAsync(new LoginPage(_api, choice.AsksWhereToApply ? choice with { ApplyingTo = AppSettings.HomeCountry } : choice, news: why, warning: true), animated: false);
+        }
+    }
+
+    private void ForgetSignIn()
+    {
+        _session = null;
+        _api.Forget();
+        ShowSignIn();
     }
 
     private void ShowSignIn()
@@ -152,6 +251,11 @@ public partial class App : Microsoft.Maui.Controls.Application
         Ui.Uncovered();
         CountryLook.Use(AppSettings.HomeCountry);
         _window.Page = new AppShell(_services, _session.Applied);
+        await OpenPendingAsync();
+    }
+
+    private async Task OpenPendingAsync()
+    {
         if (Interlocked.Exchange(ref _pendingLink, null) is { } link)
         {
             await _services.GetRequiredService<DeepLinkRouter>().OpenAsync(link.OriginalString);

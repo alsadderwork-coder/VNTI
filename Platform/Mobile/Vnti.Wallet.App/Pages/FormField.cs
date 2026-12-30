@@ -21,7 +21,7 @@ internal sealed class FormField : VerticalStackLayout
             // the chip question speak for themselves.
             if (input is not ChipChoice)
             {
-                var hintFor = input is PasswordBox password ? password.Entry : input;
+                var hintFor = input switch { PasswordBox password => password.Entry, IconBox box => box.Entry, _ => input };
                 SemanticProperties.SetHint(hintFor, required ? L.T("app.a11y.required", ("label", label)) : label);
             }
 
@@ -61,6 +61,9 @@ internal sealed class FormField : VerticalStackLayout
     /// <summary>A text field with the usual rule: a required one is filled in.</summary>
     public static FormField Text(string label, Entry entry, bool required, string? hint = null) =>
         new(label, entry, required, () => required ? L.Rules.Filled(entry.Text) : null, hint);
+
+    /// <summary>A required input in a box with its picture, on the signed-out pages.</summary>
+    public static FormField Boxed(string label, IconBox input, Func<string?> check, string? hint = null) => new(label, input, required: true, check, hint);
 
     public static FormField Choice(string label, ChoiceBox choice, bool required = true, string? hint = null, string? empty = null) =>
         new(label, choice, required, () => required && choice.Value is null ? empty ?? L.T("app.rule.choose") : null, hint);

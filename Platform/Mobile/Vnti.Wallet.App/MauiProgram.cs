@@ -52,11 +52,13 @@ public static class MauiProgram
         builder.Services.AddSingleton<IMrzScanner, Droid.MlKitMrzScanner>();
         // The live face check with the home country's real identity provider (ADR-075).
         builder.Services.AddSingleton<IIdentityCapture, Droid.RegulaIdentityCapture>();
+        builder.Services.AddSingleton<IDeviceLock, Droid.AndroidDeviceLock>();
 #else
         builder.Services.AddSingleton<IHolderKeyStore, SecureStorageHolderKeyStore>();
         builder.Services.AddSingleton<IPassportChipReader, UnsupportedChipReader>();
         builder.Services.AddSingleton<IMrzScanner, UnsupportedMrzScanner>();
         builder.Services.AddSingleton<IIdentityCapture, UnsupportedIdentityCapture>();
+        builder.Services.AddSingleton<IDeviceLock, UnsupportedDeviceLock>();
 #endif
         builder.Services.AddSingleton<ICredentialStore, SecureStorageCredentialStore>();
 #if DEBUG
@@ -76,6 +78,7 @@ public static class MauiProgram
             sp.GetRequiredService<TimeProvider>(),
             sp.GetRequiredService<WalletOptions>(),
             sp.GetRequiredService<IWalletProvider>()));
+        builder.Services.AddSingleton<SessionVault>();
         builder.Services.AddSingleton<HomeApi>();
         builder.Services.AddSingleton<DeepLinkRouter>();
         builder.Services.AddTransient<CredentialsPage>();

@@ -25,8 +25,47 @@ public sealed class SettingsPage : ContentPage
             children.Insert(3, Ui.Card(Ui.SectionTitle(L.T("applications.walletReset.title")), LostPhone(this, api)));
         }
 
+        if (api.Vault.IsOn || api.Vault.CanUse)
+        {
+            children.Insert(2, Unlock(this, api.Vault));
+        }
+
         children.Add(Ui.Note(L.T("app.version", ("version", $"{AppInfo.Current.VersionString} ({AppInfo.Current.BuildString})"))));
         Content = Ui.Page([.. children]);
+    }
+
+    /// <summary>ADR-096: open the app with the fingerprint, face or screen lock of this phone.</summary>
+    private static Border Unlock(Page page, SessionVault vault)
+    {
+        var toggle = new Switch { IsToggled = vault.IsOn, HorizontalOptions = LayoutOptions.End, VerticalOptions = LayoutOptions.Center };
+        SemanticProperties.SetDescription(toggle, L.T("app.unlock.turnOn"));
+        var busy = false;
+        toggle.Toggled += async (_, e) =>
+        {
+            if (busy || e.Value == vault.IsOn)
+            {
+                return;
+            }
+
+            busy = true;
+            await Ui.RunAsync(page, toggle, async () =>
+            {
+                if (!e.Value)
+                {
+                    await vault.TurnOffAsync();
+                }
+                else if (App.Root.Session is { } session)
+                {
+                    await vault.TurnOnAsync(session);
+                }
+            });
+            toggle.IsToggled = vault.IsOn;
+            busy = false;
+        };
+        var row = new Grid { ColumnSpacing = 12, ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)] };
+        row.Add(Ui.SectionTitle(L.T("app.unlock.turnOn")), 0, 0);
+        row.Add(toggle, 1, 0);
+        return Ui.Card(row, Ui.Note(L.T("app.unlock.setting")));
     }
 
     internal static Button SignOut(Page page, HomeApi api) =>

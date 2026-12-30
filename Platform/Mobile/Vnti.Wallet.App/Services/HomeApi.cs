@@ -8,8 +8,11 @@ namespace Vnti.Wallet.App.Services;
 
 /// <summary>A refusal or failure from the home service, with the message it gave.</summary>
 /// <param name="code">The service's own name for the problem, such as "application-open"; null when it gave none.</param>
-public sealed class HomeException(string message, HttpStatusCode status, string? code = null) : Exception(message)
+public sealed class HomeException(string message, HttpStatusCode status, string? code = null, DateTimeOffset? retryAt = null) : Exception(message)
 {
+    /// <summary>When a locked account may be tried again.</summary>
+    public DateTimeOffset? RetryAt { get; } = retryAt;
+
     public HttpStatusCode Status { get; } = status;
 
     public string? Code { get; } = code;
@@ -20,16 +23,23 @@ public sealed class HomeException(string message, HttpStatusCode status, string?
 
 /// <summary>
 /// The traveller's session with the home service; the calls it carries are in HomeApi.Traveller.cs. The refresh token is kept in
-/// SecureStorage; the access token only in memory. A 401 triggers one refresh, then the session ends.
+/// the <see cref="SessionVault"/>; the access token only in memory. A 401 triggers one refresh, then the session ends.
 /// </summary>
-public sealed partial class HomeApi(HttpClient http)
+public sealed partial class HomeApi(HttpClient http, SessionVault vault)
 {
-    private const string RefreshKey = "vnti.refresh-token";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private readonly SemaphoreSlim _refresh = new(1, 1);
     private string? _accessToken;
 
     public event EventHandler? SessionEnded;
+
+    public SessionVault Vault { get; } = vault;
+
+    /// <summary>The app is locked: what was open in memory goes as well.</summary>
+    public void Lock() => _accessToken = null;
+
+    /// <summary>Another person signs in on this phone: the kept sign-in and what belongs to it go.</summary>
+    public void Forget() => Clear();
 
     public static Uri BaseUrl => AppSettings.HomeBaseUrl;
 
@@ -37,16 +47,16 @@ public sealed partial class HomeApi(HttpClient http)
     /// Restores the saved session at start, under the opening's own screen. Null means there is none, or the service ended
     /// it; a service that cannot be reached throws, and the session is kept for the next try.
     /// </summary>
-    public async Task<TravellerSessionView?> RestoreAsync()
+    public async Task<TravellerSessionView?> RestoreAsync(bool quiet = true)
     {
-        if (await SecureStorage.Default.GetAsync(RefreshKey) is null || !await RefreshAsync(quiet: true))
+        if (await Vault.ReadAsync() is null || !await RefreshAsync(quiet))
         {
             return null;
         }
 
         try
         {
-            return await GetAsync<TravellerSessionView>("/api/traveller/session", CancellationToken.None, quiet: true);
+            return await GetAsync<TravellerSessionView>("/api/traveller/session", CancellationToken.None, quiet);
         }
         catch (HomeException e) when (e.Status == HttpStatusCode.Unauthorized)
         {
@@ -55,10 +65,11 @@ public sealed partial class HomeApi(HttpClient http)
         }
     }
 
-    public async Task SignInAsync(string email, string password, CancellationToken ct)
+    /// <param name="remember">Signed in for 30 days since the last use instead of 12 hours (ADR-096).</param>
+    public async Task SignInAsync(string email, string password, bool remember, CancellationToken ct)
     {
-        using var response = await http.PostAsJsonAsync(Url("/auth/v1/login"), new { email, password }, ct);
-        await StoreTokensAsync(response, ct);
+        using var response = await http.PostAsJsonAsync(Url("/auth/v1/login"), new { email, password, remember }, ct);
+        await StoreTokensAsync(response, token => Vault.SignedInAsync(email, token), ct);
     }
 
     /// <summary>The nationality is checked before the account exists (ADR-063); the language is that of the e-mails.</summary>
@@ -76,7 +87,7 @@ public sealed partial class HomeApi(HttpClient http)
 
     public async Task SignOutAsync()
     {
-        if (await SecureStorage.Default.GetAsync(RefreshKey) is { } refresh)
+        if (await Vault.ReadAsync() is { } refresh)
         {
             try
             {
@@ -162,7 +173,7 @@ public sealed partial class HomeApi(HttpClient http)
         await _refresh.WaitAsync();
         try
         {
-            if (await SecureStorage.Default.GetAsync(RefreshKey) is not { } refresh)
+            if (await Vault.ReadAsync() is not { } refresh)
             {
                 return false;
             }
@@ -182,7 +193,7 @@ public sealed partial class HomeApi(HttpClient http)
                 return false;
             }
 
-            await StoreTokensAsync(response, CancellationToken.None);
+            await StoreTokensAsync(response, Vault.KeepAsync, CancellationToken.None);
             return true;
         }
         finally
@@ -191,23 +202,28 @@ public sealed partial class HomeApi(HttpClient http)
         }
     }
 
-    private async Task StoreTokensAsync(HttpResponseMessage response, CancellationToken ct)
+    private async Task StoreTokensAsync(HttpResponseMessage response, Func<string, Task> keep, CancellationToken ct)
     {
         await EnsureAsync(response, ct);
         var body = await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct);
         _accessToken = body?["accessToken"]?.GetValue<string>() ?? throw new HomeException(L.T("app.error.failedBody"), response.StatusCode);
-        await SecureStorage.Default.SetAsync(RefreshKey, body["refreshToken"]?.GetValue<string>() ?? string.Empty);
+        await keep(body["refreshToken"]?.GetValue<string>() ?? string.Empty);
     }
 
     private void End()
     {
+        Clear();
+        SessionEnded?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void Clear()
+    {
         _accessToken = null;
-        SecureStorage.Default.Remove(RefreshKey);
+        Vault.Forget();
         ChipPortrait.Forget();
         PrintedMrz.Forget();
         File.Delete(ExportFile);
         FlowDraft.Forget();
-        SessionEnded?.Invoke(this, EventArgs.Empty);
     }
 
     private static async Task EnsureAsync(HttpResponseMessage response, CancellationToken ct)
@@ -219,11 +235,13 @@ public sealed partial class HomeApi(HttpClient http)
 
         string? message = null;
         string? code = null;
+        DateTimeOffset? retryAt = null;
         try
         {
             var problem = await response.Content.ReadFromJsonAsync<JsonObject>(Json, ct);
             message = problem?["detail"]?.GetValue<string>() ?? problem?["error"]?.GetValue<string>() ?? problem?["title"]?.GetValue<string>();
             code = problem?["code"]?.GetValue<string>();
+            retryAt = problem?["retryAt"]?.GetValue<DateTimeOffset?>();
         }
         catch (JsonException)
         {
@@ -232,6 +250,6 @@ public sealed partial class HomeApi(HttpClient http)
         {
         }
 
-        throw new HomeException(message ?? $"{L.T("app.error.failedBody")} ({(int)response.StatusCode})", response.StatusCode, code);
+        throw new HomeException(message ?? $"{L.T("app.error.failedBody")} ({(int)response.StatusCode})", response.StatusCode, code, retryAt);
     }
 }

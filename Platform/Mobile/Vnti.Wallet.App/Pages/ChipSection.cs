@@ -7,17 +7,18 @@ namespace Vnti.Wallet.App.Pages;
 /// Reading the passport chip, as the holder sees it (Ahmad, 25 and 29 December 2026): a moving picture of where to hold the
 /// passport, with the place of this phone's antenna, what the phone is doing, a bar, and what went wrong with a button to
 /// try again. Android says only that a chip is there or gone, not how near it is, so a search without a result names the
-/// next place to try, and a lost contact asks to move back. Leaving the page ends the read without a word.
+/// next place to try, and a lost contact asks to move back. "Show me how" explains it in four pictures (ADR-096). Leaving the page ends the read without a word.
 /// </summary>
 internal sealed class ChipSection : VerticalStackLayout
 {
-    private static readonly TimeSpan FindWithin = TimeSpan.FromSeconds(40);
+    private static readonly TimeSpan FindWithin = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan ReadWithin = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan HintEvery = TimeSpan.FromSeconds(10);
     private static readonly TimeSpan Buzz = TimeSpan.FromMilliseconds(120);
 
     private readonly LivePage _page;
     private readonly IPassportChipReader _reader;
+    private readonly string? _country;
     private readonly Label _status;
     private readonly HoldPicture _picture;
     private readonly ProgressBar _bar = new() { IsVisible = false, HeightRequest = 8 };
@@ -29,6 +30,8 @@ internal sealed class ChipSection : VerticalStackLayout
     private ChipReadOutcome? _unsent;
     private bool _idle = true;
 
+    private const string GuideSeen = "chip_guide_seen";
+
     /// <param name="country">The passport's country as far as known, for a word on where that country puts the chip.</param>
     /// <param name="ready">False when something must be typed or saved first.</param>
     /// <param name="read">Reads once with the given progress and limit.</param>
@@ -37,6 +40,7 @@ internal sealed class ChipSection : VerticalStackLayout
     {
         _page = page;
         _reader = reader;
+        _country = country;
         Spacing = 10;
         var antenna = reader.Antenna;
         _picture = new HoldPicture(antenna) { IsVisible = false };
@@ -44,27 +48,51 @@ internal sealed class ChipSection : VerticalStackLayout
         _turnOn = new Button { Text = L.T("app.chip.turnOn"), Style = Ui.Style("SecondaryButton") };
         _turnOn.Clicked += (_, _) => _reader.TurnOn?.Invoke();
         var button = new Button { Text = L.T("app.chip.read") };
-        button.Clicked += async (_, _) => await Ui.RunAsync(page, button, async () =>
+        Task PressedAsync(bool guided) => Ui.RunAsync(page, button, async () =>
         {
+            // The first time the pictures come first; their last one has the same button.
+            if (!guided && !Preferences.Default.Get(GuideSeen, false) && reader.Unavailable is null && !await GuideAsync())
+            {
+                return;
+            }
+
             if (await ready())
             {
                 await ReadAsync(read, accept);
             }
         });
+        button.Clicked += async (_, _) => await PressedAsync(guided: false);
+        var how = Ui.Pressed(new Button { Text = L.T("app.chip.guide"), Style = Ui.Style("SecondaryButton") }, async () =>
+        {
+            if (await GuideAsync())
+            {
+                await PressedAsync(guided: true);
+            }
+        });
+        how.IsVisible = reader.Unavailable is null || reader.TurnOn is not null;
         Children.Add(Ui.SectionTitle(L.T("profile.passport.chip")));
         Children.Add(_status);
-        // Where a country puts the chip, when a holder told us.
-        Children.Add(Ui.Note(country is not null && L.Texts.Has($"app.chip.where.{country}") ? L.T($"app.chip.where.{country}") : string.Empty));
-        Children.Add(Ui.Note(reader.Unavailable is not null && reader.TurnOn is null ? string.Empty : L.T(antenna.Known ? "app.chip.antenna.known" : "app.chip.antenna.unknown",
-            ("model", DeviceInfo.Current.Model), ("place", L.T($"app.chip.antenna.{antenna.Part}")))));
         Children.Add(_picture);
         Children.Add(_bar);
         Children.Add(_steps);
         Children.Add(_turnOn);
+        Children.Add(how);
         Children.Add(button);
         ShowIdle();
+        Task<bool> GuideAsync() => ChipGuidePage.ShowAsync(page, antenna, country);
         Loaded += (_, _) =>
         {
+            if (!Preferences.Default.Get(GuideSeen, false) && reader.Unavailable is null && IsShown())
+            {
+                Dispatcher.Dispatch(async () =>
+                {
+                    if (!Ui.IsCovered && await GuideAsync())
+                    {
+                        await PressedAsync(guided: true);
+                    }
+                });
+            }
+
             // NFC may have been switched on in the phone's settings meanwhile.
             _window = _page.Window;
             _window?.Resumed += Resumed;
@@ -81,6 +109,20 @@ internal sealed class ChipSection : VerticalStackLayout
 
     /// <summary>The chip could not be read this time.</summary>
     public event EventHandler? Failed;
+
+    /// <summary>Not inside a part of the page that is folded away.</summary>
+    private bool IsShown()
+    {
+        for (Element? part = this; part is VisualElement view; part = part.Parent)
+        {
+            if (!view.IsVisible)
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     private void Resumed(object? sender, EventArgs e) => ShowIdle();
 
@@ -121,7 +163,8 @@ internal sealed class ChipSection : VerticalStackLayout
                 Failed?.Invoke(this, EventArgs.Empty);
             }
 
-            if (!await _page.DisplayAlertAsync(L.T("app.chip.failed"), problem, L.T("app.chip.again"), L.T("ui.close")))
+            if (!await _page.DisplayAlertAsync(L.T("app.chip.failed"), problem, L.T("app.chip.again"), L.T("app.chip.guide"))
+                && !await ChipGuidePage.ShowAsync(_page, _reader.Antenna, _country))
             {
                 return;
             }
@@ -231,10 +274,10 @@ internal sealed class ChipSection : VerticalStackLayout
         using var hints = _hints = new CancellationTokenSource();
         try
         {
-            foreach (var hint in new[] { "up", "down", "back" })
+            foreach (var hint in new[] { "up", "down", "back", "photo" })
             {
                 await Task.Delay(HintEvery, hints.Token);
-                _picture.Move(hint switch { "up" => -28, "down" => 28, _ => 0 }, back: hint == "back");
+                _picture.Move(hint switch { "up" => -28, "down" => 28, _ => 0 }, hint switch { "back" => HoldPlace.Back, "photo" => HoldPlace.PhotoPage, _ => HoldPlace.Front });
                 Say(L.T($"app.chip.hint.{hint}"));
             }
         }
@@ -344,101 +387,6 @@ internal sealed class ChipSection : VerticalStackLayout
             {
                 SemanticScreenReader.Announce(L.T($"app.chip.step.{names[i]}"));
             }
-        }
-    }
-
-    /// <summary>
-    /// A closed passport, and a phone that comes to lie on it over and over, so that its antenna, the gold circle, is over
-    /// the middle of the cover.
-    /// </summary>
-    private sealed class HoldPicture : Grid
-    {
-        private const double Away = 130;
-        private const double PhoneWidth = 84;
-        private const double PhoneHeight = 172;
-        private readonly Border _phone;
-        private readonly Border _passport;
-        private readonly View _cover;
-        private readonly Ellipse _wave;
-        private readonly double _x;
-        private readonly double _y;
-        private double _shift;
-        private CancellationTokenSource? _moving;
-
-        public HoldPicture(AntennaSpot antenna)
-        {
-            HeightRequest = 300;
-            FlowDirection = FlowDirection.LeftToRight;
-            AutomationProperties.SetIsInAccessibleTree(this, false);
-            // From the middle of the phone to its antenna.
-            _x = (antenna.X - 0.5) * PhoneWidth;
-            _y = (antenna.Y - 0.5) * PhoneHeight;
-            var gold = Ui.Color("BrandGold", Colors.Gold);
-            _cover = PassportArt.Print(symbol: true);
-            _passport = PassportArt.Cover(_cover);
-            _wave = new Ellipse { WidthRequest = 60, HeightRequest = 60, StrokeThickness = 4, Stroke = gold, Opacity = 0, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
-            _phone = new Border
-            {
-                WidthRequest = PhoneWidth,
-                HeightRequest = PhoneHeight,
-                StrokeThickness = 4,
-                Stroke = Color.FromArgb("#1F2937"),
-                BackgroundColor = Color.FromArgb("#E64B5563"),
-                StrokeShape = new RoundRectangle { CornerRadius = 16 },
-                HorizontalOptions = LayoutOptions.Center,
-                VerticalOptions = LayoutOptions.Center,
-                Content = new Ellipse { WidthRequest = 22, HeightRequest = 22, Fill = gold, TranslationX = _x, TranslationY = _y, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center },
-            };
-            Children.Add(_passport);
-            Children.Add(_phone);
-            Children.Add(_wave);
-        }
-
-        /// <summary>The next place to try: higher or lower on the cover, or on the back cover.</summary>
-        public void Move(double shift, bool back)
-        {
-            _shift = shift;
-            _cover.IsVisible = !back;
-        }
-
-        public async void Start()
-        {
-            if (_moving is not null)
-            {
-                return;
-            }
-
-            Move(0, back: false);
-            using var moving = _moving = new CancellationTokenSource();
-            try
-            {
-                while (!moving.IsCancellationRequested)
-                {
-                    var shift = _shift;
-                    _wave.Opacity = 0;
-                    _wave.TranslationY = shift;
-                    _phone.TranslationX = Away;
-                    _phone.TranslationY = shift - _y;
-                    _phone.Opacity = 1;
-                    await _phone.TranslateToAsync(-_x, shift - _y, 900, Easing.CubicInOut);
-                    _wave.Scale = 0.6;
-                    _wave.Opacity = 1;
-                    await Task.WhenAll(_wave.ScaleToAsync(2, 900, Easing.CubicOut), _wave.FadeToAsync(0, 900));
-                    // Also with the phone's animations switched off, where each move ends at once.
-                    await Task.Delay(1400, moving.Token);
-                }
-            }
-            catch (OperationCanceledException)
-            {
-                // The chip was found, or the page was left.
-            }
-        }
-
-        public void Stop()
-        {
-            var moving = _moving;
-            _moving = null;
-            moving?.Cancel();
         }
     }
 }

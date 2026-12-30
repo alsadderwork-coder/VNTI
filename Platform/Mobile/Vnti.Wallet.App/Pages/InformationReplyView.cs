@@ -13,7 +13,8 @@ internal sealed class InformationReplyView : ContentView
     private readonly Page _page;
     private readonly Dictionary<string, PickedFile> _files = [];
 
-    public InformationReplyView(Page page, HomeApi home, DraftView draft, InformationRequestView request, Func<Task> sent)
+    /// <param name="sent">After the answer went out; told whether the country had one already. When sending fails, everything typed stays.</param>
+    public InformationReplyView(Page page, HomeApi home, DraftView draft, InformationRequestView request, Func<bool, Task> sent)
     {
         _page = page;
         var documents = request.Documents ?? [];
@@ -32,8 +33,17 @@ internal sealed class InformationReplyView : ContentView
 
             var text = answer.Text?.Trim();
             var files = _files.Select(f => new ReplyFile(f.Key, f.Value.Name, f.Value.MediaType, Convert.ToBase64String(f.Value.Content))).ToList();
-            await home.RespondAsync(draft.Id, request.Id, string.IsNullOrEmpty(text) ? null : text, form?.Answers, files.Count > 0 ? files : null, CancellationToken.None);
-            await sent();
+            var already = false;
+            try
+            {
+                await home.RespondAsync(draft.Id, request.Id, string.IsNullOrEmpty(text) ? null : text, form?.Answers, files.Count > 0 ? files : null, CancellationToken.None);
+            }
+            catch (HomeException e) when (e.Code == "already-answered")
+            {
+                already = true;
+            }
+
+            await sent(already);
         });
         List<IView> children =
         [
@@ -53,6 +63,30 @@ internal sealed class InformationReplyView : ContentView
         }
 
         Content = Ui.Card([.. children, answerField, send]);
+    }
+
+    /// <summary>ADR-092: the question and the answer that was sent, to read back.</summary>
+    public static VerticalStackLayout Sent(InformationAnswerView answer)
+    {
+        List<IView> rows =
+        [
+            Ui.SectionTitle(L.T("applications.asks")),
+            new Label { Text = answer.Question },
+            Ui.SectionTitle(L.T("applications.answered.title")),
+        ];
+        if (answer.Response is { Length: > 0 } text)
+        {
+            rows.Add(new Label { Text = text });
+        }
+
+        rows.AddRange(answer.Answers.Select(a => Ui.Fact(a.Label, a.Value)));
+        if (answer.Files.Count > 0)
+        {
+            rows.Add(Ui.Fact(L.T("applications.answered.files"), L.Join(answer.Files)));
+        }
+
+        rows.Add(Ui.Note(L.T("applications.answered.sent", ("when", L.DateTime(answer.SentAt)))));
+        return Ui.Lines(rows);
     }
 
     private FormField DocumentField(string code, RequestedDocumentView document)

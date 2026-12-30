@@ -12,6 +12,7 @@ public sealed class ApplicationsPage : LivePage
     private readonly IServiceProvider _services;
     private readonly VerticalStackLayout _body = new() { Spacing = 14 };
     private bool _canAdd;
+    private bool _hasAll;
     private string? _shown;
 
     public ApplicationsPage(HomeApi api, IServiceProvider services)
@@ -34,7 +35,10 @@ public sealed class ApplicationsPage : LivePage
         var first = _api.FirstApprovalAsync(ct);
         await Task.WhenAll(submissions, catalogue, countries, first);
         var open = (await submissions).FirstOrDefault(s => s.Open);
-        _canAdd = open is { IsDraft: false } && ApplicationRules.Offered(await catalogue, await countries, await first, ApplicationRules.Included(open)).Count > 0;
+        // ADR-096: countries are added on the card of the open application; there is no tab for it.
+        var addable = open is { IsDraft: false };
+        _canAdd = addable && ApplicationRules.Offered(await catalogue, await countries, await first, ApplicationRules.Included(open)).Count > 0;
+        _hasAll = addable && !_canAdd;
         _shown = null;
         Show(await submissions);
         if (OpenCurrent && open is not null)
@@ -59,9 +63,9 @@ public sealed class ApplicationsPage : LivePage
 
         _shown = state;
         List<IView> views = [Ui.Hero(L.T("applications.title"), null, L.T("applications.lead"))];
-        if (submissions.All(s => !s.Open) || _canAdd)
+        if (submissions.All(s => !s.Open))
         {
-            views.Add(Ui.Pressed(new Button { Text = L.T(_canAdd ? "applications.addCountries" : "applications.new") }, () => Shell.Current.GoToAsync(AppShell.Apply)));
+            views.Add(Ui.Pressed(new Button { Text = L.T("applications.new") }, () => Navigation.PushAsync(_services.GetRequiredService<ApplicationFlowPage>())));
         }
 
         if (submissions.Count == 0)
@@ -103,7 +107,18 @@ public sealed class ApplicationsPage : LivePage
             rows.Add(Ui.Notice(null, string.Join("\n", waiting), "Warning"));
         }
 
+        rows.AddRange(ApplicationPage.Changes(sub));
+        if (sub.Open && _hasAll)
+        {
+            rows.Add(Ui.Note(L.T("applications.allCountries")));
+        }
+
         rows.Add(open);
+        if (sub.Open && _canAdd)
+        {
+            rows.Add(Ui.Pressed(new Button { Text = L.T("applications.addCountry") }, () => Navigation.PushAsync(_services.GetRequiredService<ApplyPage>())));
+        }
+
         var card = Ui.Card([.. rows]);
         card.Tapped(() => OpenAsync(sub));
         return card;

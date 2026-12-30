@@ -4,21 +4,23 @@ namespace Vnti.Wallet.App;
 
 /// <summary>
 /// The signed-in app, with the portal's menu (ADR-079). Until the first application is sent there is only the guided
-/// application, the member countries, Your data and the settings; after it five tabs, the most Android's bottom
-/// navigation shows without a "More" overflow.
+/// application, the member countries, Your data and the settings; after it four tabs. Countries are added inside Applications
+/// (ADR-096).
 /// </summary>
 public sealed class AppShell : Shell
 {
     /// <summary>The guided application, before the first one is sent.</summary>
     public const string Flow = "//application-tab/application";
     public const string Applications = "//applications-tab/applications";
-    public const string Apply = "//services/apply";
     public const string Profile = "//account/profile";
     public const string Trips = "//trips-tab/trips";
     public const string Card = "//wallet/card";
 
+    private readonly IServiceProvider _services;
+
     public AppShell(IServiceProvider services, bool applied)
     {
+        _services = services;
         Applied = applied;
         FlowDirection = L.Direction;
         FlyoutBehavior = FlyoutBehavior.Disabled;
@@ -26,7 +28,6 @@ public sealed class AppShell : Shell
         if (applied)
         {
             tabs.Items.Add(Section(L.T("nav.applications"), "applications-tab", "tab_applications.png", Content<ApplicationsPage>(services, L.T("nav.applications"), "applications")));
-            tabs.Items.Add(Section(L.T("nav.apply"), "services", "tab_services.png", Content<ApplyPage>(services, L.T("nav.apply"), "apply")));
             tabs.Items.Add(Section(L.T("nav.trips"), "trips-tab", "tab_trips.png", Content<TripsPage>(services, L.T("nav.trips"), "trips")));
             tabs.Items.Add(Section(L.T("app.nav.wallet"), "wallet", "tab_wallet.png",
                 Content<CardPage>(services, L.T("nav.card"), "card"),
@@ -50,6 +51,13 @@ public sealed class AppShell : Shell
 
     /// <summary>Whether an application was sent, so all the pages are open.</summary>
     public bool Applied { get; }
+
+    /// <summary>To the page that adds a country, on top of Applications, so Back leads there.</summary>
+    internal async Task AddCountryAsync()
+    {
+        await GoToAsync(Applications);
+        await Navigation.PushAsync(_services.GetRequiredService<ApplyPage>());
+    }
 
     /// <summary>Sign out is on the profile page, and in the settings while there is no profile page yet (ADR-089). Asks first: signing in again needs the password.</summary>
     internal static async Task SignOutAsync(Page page, HomeApi api)

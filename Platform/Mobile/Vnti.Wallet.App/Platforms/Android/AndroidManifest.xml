@@ -10,6 +10,8 @@
 	<uses-feature android:name="android.hardware.nfc" android:required="false" />
 	<!-- A short vibration when the passport chip is found or lost, while the phone lies on the passport. -->
 	<uses-permission android:name="android.permission.VIBRATE" />
+	<!-- Opening the app with the fingerprint, face or screen lock this phone already knows; the app sees none of them. -->
+	<uses-permission android:name="android.permission.USE_BIOMETRIC" />
 	<!-- QR codes and the passport data page, processed on the device; the live face check, sent to the home country's identity provider. -->
 	<uses-permission android:name="android.permission.CAMERA" />
 	<uses-feature android:name="android.hardware.camera" android:required="false" />

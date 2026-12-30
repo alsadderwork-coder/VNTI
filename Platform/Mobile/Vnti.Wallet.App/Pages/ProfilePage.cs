@@ -37,7 +37,8 @@ public sealed class ProfilePage : LivePage
         var countries = _api.CountryProfilesAsync(ct);
         var submissions = _api.SubmissionsAsync(ct);
         var first = _api.FirstApprovalAsync(ct);
-        await Task.WhenAll(profiles, financial, types, employers, uploads, catalogue, countries, submissions, first);
+        var cards = _api.CardAsync(ct);
+        await Task.WhenAll(profiles, financial, types, employers, uploads, catalogue, countries, submissions, first, cards);
         MemberDirectory.Take(await countries);
 
         var profile = await profiles;
@@ -75,6 +76,14 @@ public sealed class ProfilePage : LivePage
         });
 
         _body.Children.Clear();
+        if (await cards is { Card: { } issued } card)
+        {
+            // ADR-096: the card first, as soon as there is one; a tap opens its page.
+            var face = CardFace.Of(_api, card, issued).Tapped(() => Shell.Current.GoToAsync(AppShell.Card));
+            SemanticProperties.SetHint(face, L.T("card.open"));
+            _body.Children.Add(face);
+        }
+
         IView[] sections =
         [
             Ui.TitleWithChip(L.T("profile.title"), L.Status(profile.Status), Ui.ToneOf(profile.Status)),

@@ -17,6 +17,11 @@ internal static class Accounts
         }
     }
 
+    /// <summary>What was typed on the signed-out pages, so that changing the country or going to registration does not lose it.</summary>
+    public static string? TypedEmail { get; set; }
+
+    public static string? TypedName { get; set; }
+
     public static string Sentence(string message) => message.Length == 0 ? message : $"{char.ToUpperInvariant(message[0])}{message[1..].TrimEnd('.')}.";
 
     public static Entry Email(string? value = null) => new() { Text = value, Keyboard = Keyboard.Email, ReturnType = ReturnType.Next, FlowDirection = FlowDirection.LeftToRight };
@@ -36,21 +41,40 @@ internal static class Accounts
     }
 }
 
-/// <summary>Sign in at the traveller service of the country that keeps the profile.</summary>
+/// <summary>Sign in at the traveller service of the country that keeps the profile (ADR-096: what is wrong is said).</summary>
 public sealed class LoginPage : ContentPage
 {
-    /// <param name="news">What just happened: the e-mail was confirmed, or the password changed.</param>
-    public LoginPage(HomeApi api, NationalityChoice choice, string? address = null, string? news = null)
+    /// <param name="news">What just happened: the e-mail was confirmed, the password changed, or the unlock of the phone ended.</param>
+    public LoginPage(HomeApi api, NationalityChoice choice, string? address = null, string? news = null, bool warning = false)
     {
-        Title = L.T("app.first.login");
-        var email = Accounts.Email(address);
+        var country = Countries.Name(choice.HomeCountry);
+        var email = Accounts.Email(address ?? Accounts.TypedEmail);
         var password = new PasswordBox(ReturnType.Done);
-        var emailField = FormField.Text(L.T("field.email"), email, L.Rules.Email);
-        var passwordField = new FormField(L.T("field.password"), password, required: true, () => L.Rules.Filled(password.Value));
+        var remember = new CheckBox();
+        var emailField = FormField.Boxed(L.T("field.email"), new IconBox(SignInFrame.Mail, email), () => L.Rules.Email(email.Text));
+        var passwordField = FormField.Boxed(L.T("field.password"), new IconBox(SignInFrame.Lock, password), () => L.Rules.Filled(password.Value));
         var problem = Accounts.Problem();
-        email.TextChanged += (_, _) => problem.Show(null);
-        password.Entry.TextChanged += (_, _) => problem.Show(null);
         var signIn = new Button { Text = L.T("login.title") };
+        var createHere = Ui.Pressed(new Button { Text = L.T("nav.register") }, () => Accounts.ReplaceAsync(Navigation, new CreateAccountPage(api, choice)));
+        var unknown = Ui.Notice(L.T("login.notRegistered", ("country", country)), L.T("login.notRegisteredBody"), "Warning");
+        ((VerticalStackLayout)unknown.Content!).Children.Add(createHere);
+        unknown.IsVisible = false;
+        var or = Ui.Note(L.T("login.or"));
+        or.HorizontalTextAlignment = TextAlignment.Center;
+        var create = Ui.Pressed(new Button { Text = L.T("login.createAccount"), Style = Ui.Style("SecondaryButton") }, () => Accounts.ReplaceAsync(Navigation, new CreateAccountPage(api, choice)));
+        void Unknown(bool now)
+        {
+            unknown.IsVisible = now;
+            or.IsVisible = create.IsVisible = !now;
+        }
+
+        email.TextChanged += (_, _) =>
+        {
+            Accounts.TypedEmail = email.Text?.Trim();
+            problem.Show(null);
+            Unknown(false);
+        };
+        password.Entry.TextChanged += (_, _) => problem.Show(null);
         signIn.Clicked += async (_, _) => await Ui.RunAsync(this, signIn, async () =>
         {
             if (!await FormField.CheckAsync(emailField, passwordField))
@@ -61,7 +85,7 @@ public sealed class LoginPage : ContentPage
             Accounts.Use(choice);
             try
             {
-                await api.SignInAsync(email.Text.Trim(), password.Value, CancellationToken.None);
+                await api.SignInAsync(email.Text.Trim(), password.Value, remember.IsChecked, CancellationToken.None);
             }
             catch (HomeException e) when (e.Code == "email-not-verified")
             {
@@ -69,26 +93,49 @@ public sealed class LoginPage : ContentPage
                 await Navigation.PushAsync(new ConfirmEmailPage(api, choice, email.Text.Trim()));
                 return;
             }
+            catch (HomeException e) when (e.Code == "not-registered")
+            {
+                Unknown(true);
+                SemanticScreenReader.Announce(L.T("login.notRegistered", ("country", country)));
+                await emailField.RevealAsync();
+                return;
+            }
             catch (HomeException e) when (e.IsRefusal)
             {
-                // One answer for every reason: it never tells whether the address has an account (BR-AUTH-03).
-                problem.Show(L.T(e.Status == HttpStatusCode.TooManyRequests ? "login.tooMany" : "login.failed"));
+                problem.Show(e switch
+                {
+                    { Status: HttpStatusCode.TooManyRequests } => L.T("login.tooMany"),
+                    { Code: "wrong-password" } => L.T("login.wrongPassword"),
+                    { Code: "locked" } => L.T("login.locked", ("minutes", Math.Max(1, (int)Math.Ceiling(((e.RetryAt ?? DateTimeOffset.UtcNow) - DateTimeOffset.UtcNow).TotalMinutes)))),
+                    _ => L.T("login.failed"),
+                });
                 return;
             }
 
             AppSettings.LastNationality = choice.Nationality;
-            await App.Root.EnterAsync();
+            Accounts.TypedEmail = Accounts.TypedName = null;
+            await App.Root.EnterSignedInAsync();
         });
-        List<IView> children = [Ui.Heading(L.T("login.title")), Ui.Note(L.T("login.lead")), Ui.Note(L.T("register.country", ("country", Countries.Name(choice.HomeCountry))))];
+        List<IView> sheet = [];
         if (news is not null)
         {
-            children.Add(Ui.Notice(null, news, "Success"));
+            sheet.Add(Ui.Notice(null, news, warning ? "Warning" : "Success"));
         }
 
-        children.Add(Ui.Card(emailField, passwordField, problem, signIn));
-        children.Add(Ui.Link(L.T("reset.forgotLink"), () => Navigation.PushAsync(new ForgotPasswordPage(api, choice, email.Text?.Trim()))));
-        children.Add(Ui.Link(L.T("login.noAccount"), () => Accounts.ReplaceAsync(Navigation, new CreateAccountPage(api, choice))));
-        Content = Ui.Page([.. children]);
+        var forgot = Ui.Link(L.T("reset.forgotLink"), () => Navigation.PushAsync(new ForgotPasswordPage(api, choice, email.Text?.Trim())));
+        forgot.HorizontalOptions = LayoutOptions.End;
+        var keep = new Grid { ColumnSpacing = 8, ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)] };
+        keep.Add(Ui.Tick(remember, L.T("login.remember")), 0, 0);
+        keep.Add(forgot, 1, 0);
+        sheet.AddRange([emailField, unknown, passwordField, problem, new VerticalStackLayout { Spacing = 0, Children = { keep, Ui.Note(L.T("login.rememberHint")) } }, signIn]);
+        if (api.Vault.IsLocked)
+        {
+            // Came here from the locked app, whose sign-in is still kept.
+            sheet.Add(Ui.Pressed(new Button { Text = L.T("app.unlock.use"), Style = Ui.Style("SecondaryButton") }, () => App.Root.UnlockAsync()));
+        }
+
+        sheet.AddRange([or, create]);
+        SignInFrame.Apply(this, L.T("login.welcome"), L.T("login.keptBy", ("country", country)), () => Navigation.PopToRootAsync(), [.. sheet]);
     }
 }
 
@@ -97,21 +144,23 @@ public sealed class CreateAccountPage : ContentPage
 {
     public CreateAccountPage(HomeApi api, NationalityChoice choice)
     {
-        Title = L.T("nav.register");
         // ADR-063: the nationality is part of the account. A member's citizen has their own country's; anyone else picks
         // it here, among the countries that are not members.
         var members = MemberDirectory.Current.Select(m => m.Nationality).ToHashSet();
         var own = choice.AsksWhereToApply ? null : MemberDirectory.Current.FirstOrDefault(m => m.Country == choice.Nationality)?.Nationality ?? Countries.Find(choice.Nationality)?.Alpha3;
         var nationality = own is null ? new ChoiceBox(Countries.World(members)) : new ChoiceBox([new Choice(own, Countries.Name(own))], own) { Locked = true };
-        var name = new Entry { ReturnType = ReturnType.Next };
-        var email = Accounts.Email();
+        var name = new Entry { Text = Accounts.TypedName, ReturnType = ReturnType.Next, IsTextPredictionEnabled = false, IsSpellCheckEnabled = false };
+        var email = Accounts.Email(Accounts.TypedEmail);
         var password = new PasswordBox(ReturnType.Next);
         var confirm = new PasswordBox(ReturnType.Done);
         var nationalityField = FormField.Choice(L.T("app.nationality"), nationality, hint: L.T(own is null ? "register.nonMemberNationality" : "register.nationalityFixed"));
-        var nameField = FormField.Text(L.T("field.name"), name, required: false);
-        var emailField = FormField.Text(L.T("field.email"), email, L.Rules.Email);
-        var passwordField = new FormField(L.T("field.password"), password, required: true, () => L.Rules.NewPassword(password.Value));
-        var confirmField = new FormField(L.T("register.passwordConfirm"), confirm, required: true, () => L.Rules.Confirmation(confirm.Value, password.Value));
+        // ADR-096: asked once; the profile starts with it, and the passport's chip has the last word.
+        var nameField = FormField.Boxed(L.T("field.passportName"), new IconBox(SignInFrame.Person, name), () => L.Rules.PassportName(name.Text), L.T("field.passportNameHint"));
+        var emailField = FormField.Boxed(L.T("field.email"), new IconBox(SignInFrame.Mail, email), () => L.Rules.Email(email.Text));
+        var passwordField = FormField.Boxed(L.T("field.password"), new IconBox(SignInFrame.Lock, password), () => L.Rules.NewPassword(password.Value));
+        var confirmField = FormField.Boxed(L.T("register.passwordConfirm"), new IconBox(SignInFrame.Lock, confirm), () => L.Rules.Confirmation(confirm.Value, password.Value));
+        name.TextChanged += (_, _) => Accounts.TypedName = name.Text;
+        email.TextChanged += (_, _) => Accounts.TypedEmail = email.Text?.Trim();
         password.Entry.TextChanged += (_, _) => confirmField.Changed();
         var problem = Accounts.Problem();
         var send = new Button { Text = L.T("nav.register") };
@@ -127,7 +176,7 @@ public sealed class CreateAccountPage : ContentPage
             Accounts.Use(choice);
             try
             {
-                await api.RegisterAsync(address, password.Value, name.Text?.Trim() ?? string.Empty, nationality.Value!, L.Language, CancellationToken.None);
+                await api.RegisterAsync(address, password.Value, name.Text!.Trim(), nationality.Value!, L.Language, CancellationToken.None);
             }
             catch (HomeException e) when (e.Status == HttpStatusCode.Conflict)
             {
@@ -143,12 +192,9 @@ public sealed class CreateAccountPage : ContentPage
 
             await Navigation.PushAsync(new ConfirmEmailPage(api, choice, address));
         });
-        Content = Ui.Page(
-            Ui.Heading(L.T("register.title")),
-            Ui.Note(L.T("register.lead")),
-            Ui.Note(L.T("register.country", ("country", Countries.Name(choice.HomeCountry)))),
-            Ui.Card(nationalityField, nameField, emailField, passwordField, confirmField, problem, send),
-            Ui.Link(L.T("register.chooseCountry"), () => Navigation.PopToRootAsync()));
+        SignInFrame.Apply(this, L.T("register.title"), L.T("login.keptBy", ("country", Countries.Name(choice.HomeCountry))), () => Navigation.PopToRootAsync(),
+            nationalityField, nameField, emailField, passwordField, confirmField, Ui.Note(L.T("register.lead")), problem, send,
+            Ui.Link($"{L.T("register.haveAccount")} {L.T("login.title")}", () => Accounts.ReplaceAsync(Navigation, new LoginPage(api, choice))));
     }
 }
 

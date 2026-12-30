@@ -65,7 +65,8 @@ public sealed record ProfileView(
     PassportCheckView? PassportCheck = null,
     ResidenceView? Residence = null,
     bool IdentityCheckDue = false,
-    bool? CheckPassed = null);
+    bool? CheckPassed = null,
+    string? RegisteredName = null);
 
 /// <summary>ADR-079: who is signed in, and whether an application was sent; the app's menu follows it.</summary>
 public sealed record TravellerSessionView(Guid Id, string Email, string? DisplayName, bool Applied);
@@ -237,7 +238,15 @@ public sealed record DraftView(
     Dictionary<string, string>? DecisionReasonLabel = null,
     string? DecisionNote = null,
     string? CredentialJws = null,
-    Dictionary<string, string>? Answers = null);
+    Dictionary<string, string>? Answers = null,
+    InformationAnswerView? InformationAnswer = null,
+    DateTimeOffset? SuspendedUntil = null,
+    DateTimeOffset? ReinstatedAt = null);
+
+/// <summary>ADR-092: the traveller's answer to an information request, to read back. It cannot be changed.</summary>
+public sealed record InformationAnswerView(Guid RequestId, string Question, string? Response, IReadOnlyList<AnsweredField> Answers, IReadOnlyList<string> Files, DateTimeOffset SentAt);
+
+public sealed record AnsweredField(string Label, string Value);
 
 /// <summary>ADR-028: one destination on the combined card; its authorisation stays signed by that destination.</summary>
 public sealed record CardDestination(string Destination, string ProductCode, string? AuthorisationReference, DateTimeOffset? ValidUntil, bool FastTrack, string? FastTrackLanes);
@@ -266,7 +275,7 @@ public sealed record PhoneWalletLink(string Url);
 
 /// <param name="OrderBlocked">ADR-082: why no printed card can be ordered now: <c>undecided</c> or <c>open-order</c>.</param>
 /// <summary>ADR-035: the traveller's pre-clearance card issued by the home service.</summary>
-public sealed record IssuedCard(string CardNumber, int CardVersion, string HomeCountry, string Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanOrder, IReadOnlyList<CardPrintOrder> PrintOrders, string? OrderBlocked = null, bool PhoneWallet = false);
+public sealed record IssuedCard(string CardNumber, int CardVersion, string HomeCountry, string Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanOrder, IReadOnlyList<CardPrintOrder> PrintOrders, string? OrderBlocked = null, bool PhoneWallet = false, string? Photo = null);
 
 /// <param name="SealedAnswers">ADR-037: the answers sealed in the app to the destination node's key, in place of <paramref name="Answers"/>.</param>
 public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? SealedAnswers = null, bool Primary = false, string? TravelDocument = null);
@@ -314,7 +323,11 @@ public sealed record TripView(
 
 /// <summary>ADR-063: a granted authorisation trip clearance can be asked under, with the destination's window, longest stay and purposes.</summary>
 public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes,
-    IReadOnlyList<EntryTypeOffer>? EntryTypes = null, IReadOnlyList<TravellerEntryRight>? EntryRights = null, bool EntryRightReady = true);
+    IReadOnlyList<EntryTypeOffer>? EntryTypes = null, IReadOnlyList<TravellerEntryRight>? EntryRights = null, bool EntryRightReady = true, TripPassportView? Passport = null);
+
+/// <summary>ADR-093: the passport of the approval, with which the trip is asked for.</summary>
+/// <param name="Replaced">The profile holds another passport now, so the approval must be linked to it first.</param>
+public sealed record TripPassportView(string Number, string FullName, string IssuingCountry, DateOnly ExpiresOn, bool Replaced);
 
 /// <summary>ADR-074: an entry type the destination offers this nationality at trip time.</summary>
 public sealed record EntryTypeOffer(string Code, Dictionary<string, string> Label, decimal Fee, string Currency, int StayDays, Dictionary<string, string>? Description = null, int? Entries = null, int? ValidDays = null);
