@@ -66,6 +66,7 @@ Access between countries: government portal, *Integration clients*, signed in as
 | http://localhost:3010, 3017 | Jordan (ADR-050): traveller portal (JOR nationals, and visitors), government portal. Home API 5109, node 5209, integration hosts 5119 and 5219 |
 | http://localhost:5300/checks | Watchlists and stolen documents (synthetic): each country's national watchlist, the shared UN list and SLTD, per-country service switches and the queries each country made. Kept in `vnti_simulation`. See docs/development/country-adapter-sample.md |
 | http://localhost:5300/registry/jor | Jordan's simulated civil register and PKD page (ADR-050), described below |
+| http://localhost:5300/test-data | ADR-091, local tests only: delete a traveller with everything in every country, to register the same person again. The register, CSCA, CRL and audit logs stay |
 | http://localhost:5300/residence/jo | Residence permit register of a member country (ADR-061, synthetic, in memory); change `jo` to any member code |
 | http://localhost:5300/pkd/v1/masterlist.ml, /pkd/v1/download.ldif, /pkd/v1/download.pem | ADR-057: synthetic PKD of the demo countries, for the government portal's PKD page (`/profiles/pkd`, add a source with address `http://simulators/pkd/v1/masterlist.ml`) |
 | http://localhost:3004, 3011 | Barbados: traveller portal, government portal. A full member since ADR-053, with its own BB-PRECLEARANCE service |
@@ -275,6 +276,8 @@ For a passport of another country:
 Known limits: Chip Authentication and Active Authentication are not implemented, so a cloned chip is not detected (Passive Authentication proves the data, not the chip); BAC-only and PACE (generic mapping on the standard elliptic curves) chips are supported, PACE integrated or chip authentication mapping are not.
 
 ## Reset
+
+To register the same person again you need no reset: sign out in the app, then delete the traveller on http://localhost:5300/test-data (ADR-091).
 
 ```bash
 docker compose -f Platform/Cloud/docker-compose.yml --profile "*" down -v --remove-orphans   # stops and deletes the databases
