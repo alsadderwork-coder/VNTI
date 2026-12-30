@@ -33,9 +33,8 @@ public sealed partial class PilotTrustStoreSeeder(IServiceScopeFactory scopes, I
 {
     private sealed record Material(string IssuingCountry, string Certificate, string? Crl);
 
-    private readonly CancellationTokenSource _stopping = new();
+    private CancellationTokenSource? _stopping = new();
     private Task? _refresh;
-    private bool _disposed;
 
     public async Task StartAsync(CancellationToken cancellationToken)
     {
@@ -72,19 +71,21 @@ public sealed partial class PilotTrustStoreSeeder(IServiceScopeFactory scopes, I
         var seconds = configuration.GetValue("Seed:TrustMaterialRefreshSeconds", 60);
         if (seconds > 0)
         {
-            _refresh = RefreshAsync(http, TimeSpan.FromSeconds(seconds), _stopping.Token);
+            _refresh = RefreshAsync(http, TimeSpan.FromSeconds(seconds), _stopping?.Token ?? new CancellationToken(canceled: true));
         }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        // The host may dispose its services before or instead of stopping them (test hosts do).
-        if (_disposed)
+        // The host may dispose its services before or instead of stopping them (test hosts do), or meanwhile: whoever
+        // takes the source is the only one to use it.
+        using var stopping = Interlocked.Exchange(ref _stopping, null);
+        if (stopping is null)
         {
             return;
         }
 
-        await _stopping.CancelAsync();
+        await stopping.CancelAsync();
         if (_refresh is not null)
         {
             await _refresh.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
@@ -93,14 +94,8 @@ public sealed partial class PilotTrustStoreSeeder(IServiceScopeFactory scopes, I
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
-        _disposed = true;
-        _stopping.Cancel();
-        _stopping.Dispose();
+        using var stopping = Interlocked.Exchange(ref _stopping, null);
+        stopping?.Cancel();
     }
 
     private async Task RefreshAsync(HttpClient http, TimeSpan every, CancellationToken stopping)

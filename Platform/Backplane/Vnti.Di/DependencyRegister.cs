@@ -798,8 +798,7 @@ public sealed class SourceAttestations(AttestationService service) : ISourceAtte
 /// </summary>
 public sealed partial class TrustBundleLoader(TrustRegistry registry, string path, string pinnedRootsPath, TimeSpan reloadInterval, IWebHostEnvironment environment, ILogger<TrustBundleLoader> logger) : IHostedService, IDisposable
 {
-    private readonly CancellationTokenSource _stopping = new();
-    private bool _disposed;
+    private CancellationTokenSource? _stopping = new();
     private string? _loadedHash;
     private Task? _loop;
 
@@ -823,7 +822,7 @@ public sealed partial class TrustBundleLoader(TrustRegistry registry, string pat
         await LoadAsync(cancellationToken);
         if (reloadInterval > TimeSpan.Zero)
         {
-            _loop = ReloadLoopAsync(_stopping.Token);
+            _loop = ReloadLoopAsync(_stopping?.Token ?? new CancellationToken(canceled: true));
         }
     }
 
@@ -871,23 +870,21 @@ public sealed partial class TrustBundleLoader(TrustRegistry registry, string pat
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        if (_disposed)
+        // The host may dispose the service while it stops it: whoever takes the source is the only one to use it.
+        using var stopping = Interlocked.Exchange(ref _stopping, null);
+        if (stopping is null)
         {
             return;
         }
 
-        await _stopping.CancelAsync();
+        await stopping.CancelAsync();
         if (_loop is not null)
         {
             await _loop.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
-    public void Dispose()
-    {
-        _disposed = true;
-        _stopping.Dispose();
-    }
+    public void Dispose() => Interlocked.Exchange(ref _stopping, null)?.Dispose();
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Trust bundle loaded: {Entries} entries, {Revocations} revocations")]
     private static partial void LogLoaded(ILogger logger, int entries, int revocations);

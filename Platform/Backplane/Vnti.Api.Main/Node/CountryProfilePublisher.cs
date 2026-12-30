@@ -27,39 +27,35 @@ public sealed partial class CountryProfilePublisher(IServiceScopeFactory scopes,
 {
     private static readonly TimeSpan FirstDelay = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(2);
-    private readonly CancellationTokenSource _stopping = new();
+    private CancellationTokenSource? _stopping = new();
     private Task? _retries;
-    private bool _disposed;
 
     /// <summary>The first attempt runs before the node serves, as before; only a failure moves on to background retries.</summary>
     public async Task StartAsync(CancellationToken cancellationToken)
     {
         if (!await TryPublishAsync(1, FirstDelay, cancellationToken))
         {
-            _retries = RetryAsync(_stopping.Token);
+            _retries = RetryAsync(_stopping?.Token ?? new CancellationToken(canceled: true));
         }
     }
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        // A test host may dispose the services before it stops them; then there is nothing left to cancel.
-        if (Volatile.Read(ref _disposed))
+        // A test host may dispose the services while it stops them. Whoever takes the source is the only one to use it.
+        using var stopping = Interlocked.Exchange(ref _stopping, null);
+        if (stopping is null)
         {
             return;
         }
 
-        await _stopping.CancelAsync();
+        await stopping.CancelAsync();
         if (_retries is not null)
         {
             await _retries.WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
         }
     }
 
-    public void Dispose()
-    {
-        Volatile.Write(ref _disposed, true);
-        _stopping.Dispose();
-    }
+    public void Dispose() => Interlocked.Exchange(ref _stopping, null)?.Dispose();
 
     private async Task RetryAsync(CancellationToken stoppingToken)
     {
