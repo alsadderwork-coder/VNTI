@@ -22,14 +22,15 @@
 7. **No Apply tab.** "Add a country" and "New application" are on Applications.
 8. **The card shows the holder's photo**: the chip's when a chip was read, else the live photo of the identity check, never the picture of a
    page. It also stands at the top of My profile. Not in Google Wallet, not printed.
-9. **A country that charges nothing shows no amount**, and the technical name of the service is not shown.
+9. **A country that charges nothing shows no amount**, and the application page no longer shows the technical name of the service.
+   The list of authorisations on the card page still does.
 
 ## Consequences and limits
 
 - Anyone can find out whether an address has an account in a country. Ahmad accepted this.
 - Android offers face unlock to apps only where the phone classes it as strong. Where it does not, the fingerprint or the PIN is used.
 - Without "Remember me" the password comes back after 12 hours, also with the unlock on.
-- The unlock was checked on an emulator with a PIN, not yet with a fingerprint or a face on a real phone (O72).
+- The unlock was checked on an emulator with a PIN (turned on, asked at the start, screen lock removed), not yet with a fingerprint or a face on a real phone (O72).
 - On the web there is no unlock; a browser would need passkeys.
 
 ## Alternatives considered

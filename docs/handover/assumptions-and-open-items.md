@@ -511,7 +511,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A501 | Last position | The open photo page, after the cover positions | ADR-096 decision 6 | Cover only |
 | A502 | Photo on the card | Hidden when none is kept; a new identity check replaces it | ADR-096 decision 8 | A placeholder |
 | A503 | Name at registration | The profile's own rule: letters, no digits | ADR-096 decision 5 | Free text |
-| A504 | Technical name of the service | Not shown to the traveller | ADR-096 decision 9 | Show it |
+| A504 | Technical name of the service | Not shown on the application page; still in the list of authorisations on the card page | ADR-096 decision 9 | Show it |
 
 ## Open items that need Ahmad or real environments
 
