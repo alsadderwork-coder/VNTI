@@ -68,6 +68,9 @@ public sealed class SvcIntake(
             }
         }
 
+        // ADR-095: the home country's level and note, opened here only. Unreadable is no reason to refuse the traveller.
+        package = answerKey.OpenHomeAssessment(package);
+
         // ADR-033 R3: no application from a home country without a data exchange instrument.
         if (Deployments.CountryOf(home) is { } homeCountry && !string.Equals(homeCountry, node.CountryValue, StringComparison.OrdinalIgnoreCase) && !node.LegalBasis.HasExchangeWith(homeCountry))
         {
@@ -208,6 +211,7 @@ public sealed class SvcIntake(
             now);
         application.Priority = package.Priority;
         application.HomeDeployment = home;
+        application.FirstApprover = package.FirstApproval?.Kind == "primary";
         application.IdentityLookup = SvcOwnHistory.IdentityLookupOf(protector, package.Applicant);
         application.NameLookup = SvcOwnHistory.NameLookupOf(protector, $"{package.Applicant.GivenNames} {package.Applicant.Surname}");
         application.SurnameLookup = SvcOwnHistory.NameLookupOf(protector, package.Applicant.Surname);

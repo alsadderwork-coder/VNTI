@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
+using Microsoft.Extensions.DependencyInjection;
 using Vnti.Core.Services.Security;
+using Vnti.Infra.Services.Applications;
 
 namespace Vnti.Api.Common;
 
@@ -15,6 +17,9 @@ public sealed class RequiredPermissionAttribute(string permission) : Attribute, 
 {
     public string Permission { get; } = permission;
 
+    /// <summary>ADR-094: another permission that opens the action too; what it allows is then decided by the service.</summary>
+    public string? Or { get; init; }
+
     public async Task OnAuthorizationAsync(AuthorizationFilterContext context)
     {
         var http = context.HttpContext;
@@ -24,10 +29,14 @@ public sealed class RequiredPermissionAttribute(string permission) : Attribute, 
             return;
         }
 
-        if (!http.User.FindAll(VntiClaims.Permission).Any(c => c.Value == Permission))
+        if (!Permissions.Opens(Permission, http.User.Holds) && !(Or is { } other && Permissions.Opens(other, http.User.Holds)))
         {
             await AccessDenial.AuditAsync(http, "permission.denied", $"missing permission '{Permission}'");
             context.Result = new StatusCodeResult(StatusCodes.Status403Forbidden);
+            return;
         }
+
+        // ADR-095: the services of this request see only the kinds of cases the person may see.
+        http.RequestServices.GetService<CaseAccess>()?.LimitTo(http.User.Holds);
     }
 }

@@ -24,7 +24,7 @@ public sealed record AuthorisationQuery(
     string? Number = null,
     string? Passport = null,
     string? Name = null,
-    bool PendingRevocationOnly = false,
+    bool PendingOnly = false,
     int Page = 1,
     int Size = 50);
 
@@ -34,7 +34,12 @@ public sealed record AuthorisationQuery(
 /// </summary>
 public sealed record AuthorisationStatusInput(AuthorisationStatus Status, string ReasonCode, string? Note = null, DateOnly? SuspendedUntil = null);
 
-/// <summary>What a status request did: applied at once, or (revocation) waiting for a second supervisor.</summary>
+/// <summary>ADR-094: an action this person can take on the approval, and whether it applies at once or waits for a supervisor.</summary>
+public sealed record ApprovalActionView(string Action, string Rule);
+
+public sealed record ApprovalActionsView(IReadOnlyList<ApprovalActionView> Actions, PendingRequestView? Pending = null, bool CanApprove = false, bool CanDecline = false, bool CanWithdraw = false);
+
+/// <summary>What a status request did: applied at once, or waiting for a supervisor.</summary>
 public sealed record AuthorisationStatusOutcome(AuthorisationStatus Status, bool PendingApproval);
 
 public sealed partial class SvcAuthorisations
@@ -58,6 +63,13 @@ public sealed partial class SvcAuthorisations
         var range = DateRange.Parse(q.From, q.To, handling.Zone, timeProvider.GetUtcNow());
         var session = unitOfWork.Session;
         var query = session.Query<Authorisation>();
+        if (!access.SeesAll)
+        {
+            // ADR-095: only the approvals of cases the person may see.
+            var visible = access.Visible(session.Query<DestinationApplication>());
+            query = query.Where(a => visible.Any(x => x.Id == a.ApplicationId));
+        }
+
         if (range is not null)
         {
             query = query.Where(a => a.IssuedAt >= range.From && a.IssuedAt < range.To);
@@ -68,9 +80,9 @@ public sealed partial class SvcAuthorisations
             query = query.Where(a => a.Status == q.Status);
         }
 
-        if (q.PendingRevocationOnly)
+        if (q.PendingOnly)
         {
-            query = query.Where(a => a.RevocationRequestedBy != null);
+            query = query.Where(a => a.PendingBy != null);
         }
 
         var searched = new List<string>();
@@ -106,7 +118,7 @@ public sealed partial class SvcAuthorisations
 
         var applicationIds = rows.Select(r => r.ApplicationId).ToList();
         var byId = (await session.Query<DestinationApplication>().Where(a => applicationIds.Contains(a.Id)).ToListAsync(cancellationToken)).ToDictionary(a => a.Id);
-        var names = await staff.NamesAsync(rows.Select(r => r.RevocationRequestedBy), cancellationToken);
+        var names = await staff.NamesAsync(rows.Select(r => r.PendingBy), cancellationToken);
         return (rows.Select(a =>
         {
             var application = byId.GetValueOrDefault(a.ApplicationId);
@@ -114,8 +126,8 @@ public sealed partial class SvcAuthorisations
             {
                 TravellerName = application is null || string.IsNullOrEmpty(application.ApplicantNameProtected) ? null : caseStatus.ApplicantName(application),
                 PassportNumber = a.DocumentNumberProtected is { } number ? protector.Unprotect(number) : null,
-                PendingRevocation = a.RevocationRequestedBy is { } by
-                    ? new PendingRevocationView(names[by], a.RevocationRequestedAt ?? a.IssuedAt, a.RevocationReasonCode ?? string.Empty, a.RevocationNote)
+                Pending = a.PendingBy is { } by
+                    ? new PendingRequestView(a.PendingAction ?? StatusReason.Revoke, names[by], a.PendingAt ?? a.IssuedAt, a.PendingReasonCode ?? string.Empty, a.PendingNote, a.PendingUntil)
                     : null,
             };
         }).ToList(), total);
@@ -126,18 +138,13 @@ public sealed partial class SvcAuthorisations
         ((await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new CaseHandlingSettings()).StatusReasonList;
 
     /// <summary>
-    /// Suspends or reinstates at once; a revocation is only requested and waits for a second supervisor (OP item 21).
+    /// ADR-094: suspends, reinstates or revokes, at once or as a request a supervisor has to agree to, as Country settings
+    /// say for an officer (may decide the application) and a supervisor (manages authorisations).
     /// </summary>
     public async Task<AuthorisationStatusOutcome> ChangeStatusAsync(Guid authorisationId, AuthorisationStatusInput input, string actor, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(input);
-        var action = input.Status switch
-        {
-            AuthorisationStatus.Suspended => StatusReason.Suspend,
-            AuthorisationStatus.Revoked => StatusReason.Revoke,
-            AuthorisationStatus.Active => StatusReason.Reinstate,
-            _ => throw ServiceProblemException.Invalid("bad-status", "officers may revoke, suspend or reinstate"),
-        };
+        var action = ActionOf(input.Status);
         var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
         if (note is { Length: > MaxNote })
         {
@@ -171,8 +178,14 @@ public sealed partial class SvcAuthorisations
             suspendedUntil = new DateTimeOffset(nextDay, zone.GetUtcOffset(nextDay)).ToUniversalTime();
         }
 
-        var session = unitOfWork.Session;
-        var authorisation = await session.GetAsync<Authorisation>(authorisationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("authorisation");
+        var (authorisation, application) = await LockedAsync(authorisationId, cancellationToken);
+        var rule = RuleFor(handling, action, application.Nationality);
+        if (rule == AfterApprovalSettings.NotAllowed)
+        {
+            await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "authorisation.status-changed", AuditOutcomes.Denied, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"{action}: not allowed for this person by Country settings"), cancellationToken);
+            throw ServiceProblemException.Forbidden("action-not-allowed", $"this country does not let you {action} an authorisation");
+        }
+
         if (authorisation.Status is AuthorisationStatus.Revoked or AuthorisationStatus.Expired)
         {
             throw ServiceProblemException.Conflict("final", "a revoked or expired authorisation cannot change");
@@ -183,71 +196,153 @@ public sealed partial class SvcAuthorisations
             throw ServiceProblemException.Conflict("not-suspended", "only a suspended authorisation can be reinstated");
         }
 
-        if (input.Status == AuthorisationStatus.Revoked)
+        if (authorisation.PendingBy is not null)
         {
-            if (authorisation.RevocationRequestedBy is not null)
-            {
-                throw ServiceProblemException.Conflict("revocation-pending", "a revocation is already waiting for approval");
-            }
-
-            authorisation.RevocationRequestedBy = actor;
-            authorisation.RevocationRequestedAt = timeProvider.GetUtcNow();
-            authorisation.RevocationReasonCode = reason.Code;
-            authorisation.RevocationNote = note;
-            await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.revocation-requested", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: Describe(reason.Code, note), Purpose: Core.Services.Messaging.MessagePurposes.AuthorisationMaintenance), cancellationToken);
-            return new AuthorisationStatusOutcome(authorisation.Status, PendingApproval: true);
+            throw ServiceProblemException.Conflict("request-pending", "a request on this authorisation already waits for a supervisor");
         }
 
-        await ApplyAsync(authorisation, input.Status, reason.Code, reason.Label, note, suspendedUntil, actor, cancellationToken);
-        return new AuthorisationStatusOutcome(input.Status, PendingApproval: false);
+        if (rule == AfterApprovalSettings.AtOnce)
+        {
+            await ApplyAsync(authorisation, input.Status, reason.Code, reason.Label, note, suspendedUntil, actor, cancellationToken);
+            return new AuthorisationStatusOutcome(input.Status, PendingApproval: false);
+        }
+
+        authorisation.PendingAction = action;
+        authorisation.PendingBy = actor;
+        authorisation.PendingAt = timeProvider.GetUtcNow();
+        authorisation.PendingReasonCode = reason.Code;
+        authorisation.PendingNote = note;
+        authorisation.PendingUntil = suspendedUntil;
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "authorisation.change-requested", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"{action}: {Describe(reason.Code, note)}", Purpose: Core.Services.Messaging.MessagePurposes.AuthorisationMaintenance), cancellationToken);
+        // The people who can agree are told; nothing reaches the traveller, the border or an airline before they do.
+        await staffNotifications.NotifyHoldersAsync(application, Core.Services.Security.Permissions.AuthorisationsManage, access.ReadPermissionOf(application.Nationality), $"approval-{action}-waiting",
+            $"A request to {action} the approval of {application.ApplicationNumber} waits for a supervisor", actor, cancellationToken);
+        return new AuthorisationStatusOutcome(authorisation.Status, PendingApproval: true);
     }
 
-    /// <summary>OP item 21: a second supervisor, never the one who asked, approves the pending revocation.</summary>
-    public async Task ApproveRevocationAsync(Guid authorisationId, string actor, CancellationToken cancellationToken)
+    /// <summary>
+    /// ADR-094: a supervisor agrees to the waiting request, never to their own, unless they may do the same at once today:
+    /// requests from before that rule can then still be confirmed by the supervisor who asked.
+    /// </summary>
+    public async Task ApproveRequestAsync(Guid authorisationId, string actor, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
-        var authorisation = await session.GetAsync<Authorisation>(authorisationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("authorisation");
-        if (authorisation.RevocationRequestedBy is not { } requester)
+        var (authorisation, application) = await LockedAsync(authorisationId, cancellationToken);
+        if (authorisation.PendingBy is not { } requester || authorisation.PendingAction is not { } action)
         {
-            throw ServiceProblemException.Conflict("no-revocation", "no revocation is waiting for approval");
+            throw ServiceProblemException.Conflict("no-request", "nothing is waiting for a supervisor");
         }
 
-        if (string.Equals(requester, actor, StringComparison.Ordinal))
-        {
-            await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.revocation-approved", AuditOutcomes.Denied, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "the requester cannot approve their own revocation"), cancellationToken);
-            throw ServiceProblemException.Forbidden("second-supervisor", "another supervisor must approve this revocation");
-        }
-
-        if (authorisation.Status is AuthorisationStatus.Revoked or AuthorisationStatus.Expired)
-        {
-            ClearRevocation(authorisation);
-            throw ServiceProblemException.Conflict("final", "the authorisation already ended");
-        }
-
-        var reasonCode = authorisation.RevocationReasonCode ?? string.Empty;
-        var note = authorisation.RevocationNote;
         var handling = (await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new CaseHandlingSettings();
+        if (string.Equals(requester, actor, StringComparison.Ordinal) && handling.AfterApprovalRules.For(action, supervisor: true) != AfterApprovalSettings.AtOnce)
+        {
+            await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.change-approved", AuditOutcomes.Denied, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: "the requester cannot approve their own request"), cancellationToken);
+            throw ServiceProblemException.Forbidden("second-supervisor", "another supervisor must approve this request");
+        }
+
+        var status = action switch
+        {
+            StatusReason.Suspend => AuthorisationStatus.Suspended,
+            StatusReason.Reinstate => AuthorisationStatus.Active,
+            _ => AuthorisationStatus.Revoked,
+        };
+        if (authorisation.Status is AuthorisationStatus.Revoked or AuthorisationStatus.Expired || (status == AuthorisationStatus.Active && authorisation.Status != AuthorisationStatus.Suspended))
+        {
+            throw ServiceProblemException.Conflict("final", "the authorisation changed since; decline the request");
+        }
+
+        if (authorisation.PendingUntil is { } until && until <= timeProvider.GetUtcNow())
+        {
+            throw ServiceProblemException.Conflict("suspended-until-past", "the end date of this suspension has passed; decline the request");
+        }
+
+        var reasonCode = authorisation.PendingReasonCode ?? string.Empty;
+        var note = authorisation.PendingNote;
+        var pendingUntil = authorisation.PendingUntil;
         var label = handling.StatusReasonList.FirstOrDefault(r => r.Code == reasonCode)?.Label;
-        await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.revocation-approved", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"requested by {requester}; {Describe(reasonCode, note)}", Purpose: Core.Services.Messaging.MessagePurposes.AuthorisationMaintenance), cancellationToken);
-        ClearRevocation(authorisation);
-        await ApplyAsync(authorisation, AuthorisationStatus.Revoked, reasonCode, label, note, null, actor, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.change-approved", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: $"{action} requested by {requester}; {Describe(reasonCode, note)}", Purpose: Core.Services.Messaging.MessagePurposes.AuthorisationMaintenance), cancellationToken);
+        ClearPending(authorisation);
+        await ApplyAsync(authorisation, status, reasonCode, label, note, pendingUntil, actor, cancellationToken);
+        await TellRequesterAsync(application, requester, actor, "approved", $"Your request to {action} the approval of {application.ApplicationNumber} was approved", cancellationToken);
     }
 
-    /// <summary>The requester withdraws, or another supervisor declines, the pending revocation; nothing else changes.</summary>
-    public async Task CancelRevocationAsync(Guid authorisationId, string actor, string? note, CancellationToken cancellationToken)
+    /// <summary>The requester withdraws, or a supervisor declines, the waiting request; nothing else changes.</summary>
+    public async Task CancelRequestAsync(Guid authorisationId, string actor, string? note, CancellationToken cancellationToken)
+    {
+        var (authorisation, application) = await LockedAsync(authorisationId, cancellationToken);
+        if (authorisation.PendingBy is not { } requester)
+        {
+            throw ServiceProblemException.Conflict("no-request", "nothing is waiting for a supervisor");
+        }
+
+        var own = string.Equals(requester, actor, StringComparison.Ordinal);
+        if (!own && !access.Holds(Core.Services.Security.Permissions.AuthorisationsManage))
+        {
+            throw ServiceProblemException.Forbidden("not-your-request", "only the person who asked, or a supervisor, can end this request");
+        }
+
+        var action = authorisation.PendingAction;
+        var text = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, MaxNote)];
+        var what = $"{action} {(own ? "withdrawn by the requester" : "declined by a supervisor")}";
+        ClearPending(authorisation);
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "authorisation.change-cancelled", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: text is null ? what : $"{what}: {text}", Purpose: Core.Services.Messaging.MessagePurposes.AuthorisationMaintenance), cancellationToken);
+        await TellRequesterAsync(application, requester, actor, "declined", $"Your request to {action} the approval of {application.ApplicationNumber} was declined{(text is null ? string.Empty : $": {text}")}", cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-094: what this person can do with the approval now: each action its status allows with the country's rule, and what
+    /// waits. The pages show their buttons from this; every action is checked again when it is done.
+    /// </summary>
+    public async Task<ApprovalActionsView> ActionsAsync(Authorisation authorisation, string nationality, string actor, CancellationToken cancellationToken)
+    {
+        var handling = (await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new CaseHandlingSettings();
+        var supervisor = access.Holds(Core.Services.Security.Permissions.AuthorisationsManage);
+        if (authorisation.PendingBy is { } requester)
+        {
+            var own = string.Equals(requester, actor, StringComparison.Ordinal);
+            var names = await staff.NamesAsync([requester], cancellationToken);
+            return new ApprovalActionsView([], new PendingRequestView(authorisation.PendingAction ?? StatusReason.Revoke, names[requester], authorisation.PendingAt ?? authorisation.IssuedAt, authorisation.PendingReasonCode ?? string.Empty, authorisation.PendingNote, authorisation.PendingUntil),
+                CanApprove: supervisor && (!own || handling.AfterApprovalRules.For(authorisation.PendingAction ?? StatusReason.Revoke, supervisor: true) == AfterApprovalSettings.AtOnce),
+                CanDecline: supervisor && !own,
+                CanWithdraw: own);
+        }
+
+        string[] possible = authorisation.Status switch
+        {
+            AuthorisationStatus.Active or AuthorisationStatus.RequiresRelink => [StatusReason.Suspend, StatusReason.Revoke],
+            AuthorisationStatus.Suspended => [StatusReason.Reinstate, StatusReason.Suspend, StatusReason.Revoke],
+            _ => [],
+        };
+        return new ApprovalActionsView([.. possible.Select(a => new ApprovalActionView(a, RuleFor(handling, a, nationality))).Where(a => a.Rule != AfterApprovalSettings.NotAllowed)]);
+    }
+
+    /// <summary>The rule for this person: the supervisor's when they manage authorisations, else the officer's when they may decide this kind of case.</summary>
+    private string RuleFor(CaseHandlingSettings handling, string action, string nationality) =>
+        access.Holds(Core.Services.Security.Permissions.AuthorisationsManage) ? handling.AfterApprovalRules.For(action, supervisor: true)
+        : access.MayDecide(nationality) ? handling.AfterApprovalRules.For(action, supervisor: false)
+        : AfterApprovalSettings.NotAllowed;
+
+    private static string ActionOf(AuthorisationStatus status) => status switch
+    {
+        AuthorisationStatus.Suspended => StatusReason.Suspend,
+        AuthorisationStatus.Revoked => StatusReason.Revoke,
+        AuthorisationStatus.Active => StatusReason.Reinstate,
+        _ => throw ServiceProblemException.Invalid("bad-status", "officers may revoke, suspend or reinstate"),
+    };
+
+    /// <summary>The authorisation, locked, with its application; not found for somebody who may not see this kind of case (ADR-095).</summary>
+    private async Task<(Authorisation Authorisation, DestinationApplication Application)> LockedAsync(Guid authorisationId, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
         var authorisation = await session.GetAsync<Authorisation>(authorisationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("authorisation");
-        if (authorisation.RevocationRequestedBy is not { } requester)
-        {
-            throw ServiceProblemException.Conflict("no-revocation", "no revocation is waiting for approval");
-        }
-
-        var text = string.IsNullOrWhiteSpace(note) ? null : note.Trim()[..Math.Min(note.Trim().Length, MaxNote)];
-        var what = string.Equals(requester, actor, StringComparison.Ordinal) ? "withdrawn by the requester" : "declined by a second supervisor";
-        ClearRevocation(authorisation);
-        await audit.AppendAsync(session, new AuditEntry(actor, "authorisation.revocation-cancelled", AuditOutcomes.Succeeded, TargetType: nameof(Authorisation), TargetId: authorisation.Id.ToString(), Reason: text is null ? what : $"{what}: {text}", Purpose: Core.Services.Messaging.MessagePurposes.AuthorisationMaintenance), cancellationToken);
+        var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
+        access.Require(application.Nationality);
+        return (authorisation, application);
     }
+
+    private Task TellRequesterAsync(DestinationApplication application, string requester, string actor, string outcome, string message, CancellationToken cancellationToken) =>
+        string.Equals(requester, actor, StringComparison.Ordinal) ? Task.CompletedTask
+            : staffNotifications.TellAsync(application, requester, $"approval-request-{outcome}", message, cancellationToken);
 
     /// <summary>OP item 23: suspensions whose end date passed, for the scheduler.</summary>
     public async Task<IReadOnlyList<Guid>> DueReinstatementsAsync(int batch, CancellationToken cancellationToken)
@@ -309,11 +404,6 @@ public sealed partial class SvcAuthorisations
         }
 
         var note = string.IsNullOrWhiteSpace(input.Reason) ? null : input.Reason.Trim()[..Math.Min(input.Reason.Trim().Length, 500)];
-        if (status == AuthorisationStatus.Revoked)
-        {
-            ClearRevocation(authorisation);
-        }
-
         await ApplyAsync(authorisation, status, NationalSystem, NationalSystemLabel, note, null, SvcNationalAuthorisation.Actor, cancellationToken);
         return true;
     }
@@ -323,6 +413,12 @@ public sealed partial class SvcAuthorisations
         authorisation.StatusReasonCode = reasonCode;
         authorisation.StatusNote = note;
         authorisation.SuspendedUntil = status == AuthorisationStatus.Suspended ? suspendedUntil : null;
+        if (status == AuthorisationStatus.Revoked || (authorisation.PendingAction is { } waiting && waiting == ActionOf(status)))
+        {
+            // The scheduler or the national system did what somebody asked for, or ended it: nothing is left to agree to.
+            ClearPending(authorisation);
+        }
+
         await SetStatusAsync(authorisation, status, actor, Describe(reasonCode, note), cancellationToken);
         var offer = status == AuthorisationStatus.Active ? await wallet.CreateOfferAsync(authorisation, cancellationToken) : null;
         if (offer is null)
@@ -335,7 +431,7 @@ public sealed partial class SvcAuthorisations
         {
             AuthorisationStatus.Revoked => (DraftStatus.Revoked, "The destination revoked your authorisation"),
             AuthorisationStatus.Suspended => (DraftStatus.Suspended, suspendedUntil is { } until
-                ? $"The destination suspended your authorisation until {until.AddDays(-1):yyyy-MM-dd}"
+                ? $"The destination suspended your authorisation until {await LastDayAsync(until, cancellationToken):yyyy-MM-dd}"
                 : "The destination suspended your authorisation"),
             _ => (DraftStatus.Granted, "Your authorisation is valid again"),
         };
@@ -347,7 +443,24 @@ public sealed partial class SvcAuthorisations
             ValidUntil: authorisation.ValidUntil,
             TravellerStatus: travellerStatus,
             WalletOffer: offer?.Uri,
-            WalletTxCode: offer?.TxCode), cancellationToken);
+            WalletTxCode: offer?.TxCode,
+            SuspendedUntil: status == AuthorisationStatus.Suspended && suspendedUntil is { } last ? await LastDayAsync(last, cancellationToken) : null,
+            Reinstated: status == AuthorisationStatus.Active), cancellationToken);
+        if (status == AuthorisationStatus.Active)
+        {
+            await trips.CheckAgainAfterSuspensionAsync(application, cancellationToken);
+        }
+        else
+        {
+            await trips.WithdrawClearanceAsync(application, status == AuthorisationStatus.Revoked ? TripChecks.ApprovalRevoked : TripChecks.ApprovalSuspended, cancellationToken);
+        }
+    }
+
+    /// <summary>The last local day of a suspension that ends at <paramref name="end"/> (the start of the day after).</summary>
+    private async Task<DateOnly> LastDayAsync(DateTimeOffset end, CancellationToken cancellationToken)
+    {
+        var zone = ((await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new CaseHandlingSettings()).Zone;
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(end.AddMinutes(-1), zone).DateTime);
     }
 
     private async Task SetStatusAsync(Authorisation authorisation, AuthorisationStatus status, string actor, string reason, CancellationToken cancellationToken)
@@ -359,12 +472,14 @@ public sealed partial class SvcAuthorisations
         await border.MarkChangedAsync(authorisation, authorisation.ApplicationId.ToString(), cancellationToken);
     }
 
-    private static void ClearRevocation(Authorisation authorisation)
+    private static void ClearPending(Authorisation authorisation)
     {
-        authorisation.RevocationRequestedBy = null;
-        authorisation.RevocationRequestedAt = null;
-        authorisation.RevocationReasonCode = null;
-        authorisation.RevocationNote = null;
+        authorisation.PendingAction = null;
+        authorisation.PendingBy = null;
+        authorisation.PendingAt = null;
+        authorisation.PendingReasonCode = null;
+        authorisation.PendingNote = null;
+        authorisation.PendingUntil = null;
     }
 
     private static string Describe(string reasonCode, string? note) => note is null ? reasonCode : $"{reasonCode}: {note}";

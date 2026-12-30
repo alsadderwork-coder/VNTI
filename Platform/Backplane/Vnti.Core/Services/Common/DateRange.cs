@@ -55,6 +55,29 @@ public sealed record DateRange(DateTimeOffset From, DateTimeOffset To)
         return new DateRange(start, end);
     }
 
+    /// <summary>
+    /// ADR-093: the arrival days of the Trips page: days before and after today, at most one year in one search, today to one
+    /// month ahead when neither end is given.
+    /// </summary>
+    public static (DateOnly From, DateOnly To) Arrivals(string? from, string? to, DateOnly today)
+    {
+        if (string.IsNullOrWhiteSpace(from) && string.IsNullOrWhiteSpace(to))
+        {
+            return (today, today.AddMonths(1));
+        }
+
+        if (string.IsNullOrWhiteSpace(from) || string.IsNullOrWhiteSpace(to))
+        {
+            throw ServiceProblemException.Invalid("date-range-incomplete", "give both From and To, or neither");
+        }
+
+        var (_, start) = Read(from, TimeZoneInfo.Utc, "from", end: false);
+        var (_, last) = Read(to, TimeZoneInfo.Utc, "to", end: true);
+        return start > last ? throw ServiceProblemException.Invalid("date-range-reversed", "From cannot be after To")
+            : last.DayNumber - start.DayNumber + 1 > MaxDays ? throw ServiceProblemException.Invalid("date-range-too-long", "the range is at most one year")
+            : (start, last);
+    }
+
     /// <summary>The page default: the last 30 local days, today included.</summary>
     public static (DateOnly From, DateOnly To) DefaultDaysFor(TimeZoneInfo zone, DateTimeOffset now)
     {

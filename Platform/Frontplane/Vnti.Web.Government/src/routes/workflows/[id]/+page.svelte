@@ -20,7 +20,7 @@
 	import DefaultFlowBar from '#lib/designer/DefaultFlowBar.svelte';
 	import type { DryRunResult, Validation } from '#lib/designer/types.js';
 	import SimulationCard from '#lib/products/SimulationCard.svelte';
-	import type { Step } from '#lib/workflow.js';
+	import { stepsOf, type Step } from '#lib/workflow.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
@@ -76,7 +76,8 @@
 		dirty = true;
 	}
 	let name = $state(untrack(() => data.version.name));
-	let tab = $state('design');
+	// ADR-093: an application and a trip clearance each on a tab of their own; ?tab=trip opens the second.
+	let tab = $state(untrack(() => (page.url.searchParams.get('tab') === 'trip' ? 'trip' : 'application')));
 	let validation = $state<Validation>({ issues: [], productProblems: [] });
 	let saving = $state(false);
 	let dirty = $state(false);
@@ -209,12 +210,13 @@
 	<Tabs
 		bind:value={tab}
 		items={[
-			{ value: 'design', label: t('des.tab.design'), icon: Workflow },
+			{ value: 'application', label: t('des.tab.application'), icon: Workflow },
+			{ value: 'trip', label: t('des.tab.trip'), icon: Luggage },
 			{ value: 'test', label: t('des.tab.test'), icon: FlaskConical },
 			{ value: 'json', label: t('des.tab.json'), icon: Braces }
 		]} />
 
-	{#if tab === 'design'}
+	{#if tab === 'application' || tab === 'trip'}
 		<div class="grid gap-2 rounded-xl border bg-card px-4 py-2.5 text-sm animate-enter">
 			<div class="flex flex-wrap items-center gap-2">
 				<span class="flex items-center gap-2 font-medium"><Flag class="size-4" />{t('des.variant.label')}</span>
@@ -233,22 +235,23 @@
 				<p class="text-xs text-muted-foreground">{t('des.variant.help')}</p>
 			{/if}
 		</div>
-		<div class="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-2.5 text-sm animate-enter">
-			<label class="flex items-center gap-2 font-medium" for="trip-entry"><Luggage class="size-4" />{t('des.trip.entry')}</label>
-			<select id="trip-entry" class={cn(selectClass, 'sm:w-64')} bind:value={tripEntry} disabled={!editable}>
-				<option value={null}>{t('des.trip.none')}</option>
-				{#each steps.slice(1).filter((s) => s.type !== 'end') as s (s.id)}<option value={s.id}>{s.name ?? s.id}</option>{/each}
-			</select>
-			<span class="text-xs text-muted-foreground">{t('des.trip.help')}</span>
-			<label class="flex items-center gap-2" title={t('des.trip.autoClearHelp')}>
-				<input type="checkbox" class="size-4 accent-primary" bind:checked={tripAutoClear} disabled={!editable} />
-				{t('des.trip.autoClear')}
-			</label>
-			{#if !tripAutoClear}<span class="text-xs text-muted-foreground">{t('des.trip.autoClearHelp')}</span>{/if}
-		</div>
-		<DefaultFlowBar {steps} catalogue={data.catalogue} {locale} {t} />
+		{#if tab === 'trip'}
+			<div class="flex flex-wrap items-center gap-3 rounded-xl border bg-card px-4 py-2.5 text-sm animate-enter">
+				<label class="flex items-center gap-2 font-medium" for="trip-entry"><Luggage class="size-4" />{t('des.trip.entry')}</label>
+				<select id="trip-entry" class={cn(selectClass, 'sm:w-64')} bind:value={tripEntry} disabled={!editable}>
+					<option value={null}>{t('des.trip.none')}</option>
+					{#each steps.slice(1).filter((s) => s.type !== 'end') as s (s.id)}<option value={s.id}>{s.name ?? s.id}</option>{/each}
+				</select>
+				<span class="text-xs text-muted-foreground">{t('des.trip.help')}</span>
+			</div>
+			<p class="px-1 text-xs text-muted-foreground">{t('des.trip.settings')} <a class="text-primary hover:underline" href="/settings?tab=checks">{t('nav.settings')}</a></p>
+		{:else}
+			<DefaultFlowBar steps={stepsOf(steps, tripEntry, 'application')} catalogue={data.catalogue} {locale} {t} />
+		{/if}
 		<div class="lg:h-[calc(100dvh-17rem)] lg:min-h-[34rem]">
-			<FlowDesigner {tripEntry} bind:steps catalogue={data.catalogue} connections={data.connections} blocks={data.blocks} issues={validation.issues} {run} readonly={!editable} {locale} {t} />
+			{#key tab}
+				<FlowDesigner bind:tripEntry part={tab === 'trip' ? 'trip' : 'application'} bind:steps catalogue={data.catalogue} connections={data.connections} blocks={data.blocks} issues={validation.issues} {run} readonly={!editable} {locale} {t} />
+			{/key}
 		</div>
 		{#if validation.productProblems.length}
 			<Alert variant="destructive" title={t('des.productProblems')}>
@@ -311,7 +314,7 @@
 					<div class="flex flex-wrap items-center gap-3 animate-enter">
 						<Badge variant={result.status === 'completed' ? 'success' : result.status === 'refused' ? 'secondary' : 'destructive'}>{t(`des.result.${result.status}`)}</Badge>
 						<label class="flex items-center gap-2 text-sm"><input type="checkbox" bind:checked={showRun} />{t('des.showOnCanvas')}</label>
-						<Button size="sm" variant="ghost" onclick={() => (tab = 'design')}>{t('des.tab.design')}</Button>
+						<Button size="sm" variant="ghost" onclick={() => (tab = 'application')}>{t('des.tab.application')}</Button>
 					</div>
 					<ol class="relative grid gap-2 border-s ps-5 stagger">
 						{#each result.steps as s (s.order)}

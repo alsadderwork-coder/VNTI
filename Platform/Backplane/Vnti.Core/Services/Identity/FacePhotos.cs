@@ -41,6 +41,9 @@ public static class FacePhotos
     /// <summary>The passport a page picture shows; null for the other photos.</summary>
     public static Guid? PageOf(string code) => code.StartsWith(PagePrefix, StringComparison.Ordinal) && Guid.TryParseExact(code[PagePrefix.Length..], "N", out var id) ? id : null;
 
+    /// <summary>Whether the passport photo of an identity check came from the chip; otherwise it was cut out of the page.</summary>
+    public static bool ChipWasRead(Domain.Enums.ChipStatus status) => status is Domain.Enums.ChipStatus.Verified or Domain.Enums.ChipStatus.Failed or Domain.Enums.ChipStatus.Unverifiable;
+
     public static bool IsPhoto(string code) => code.StartsWith(Prefix, StringComparison.Ordinal);
 
     /// <summary>What an officer's page calls the photo: passport, live or trip.</summary>

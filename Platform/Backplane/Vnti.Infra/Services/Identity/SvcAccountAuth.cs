@@ -16,11 +16,20 @@ using Vnti.Infra.Services.Audit;
 
 namespace Vnti.Infra.Services.Identity;
 
-/// <param name="Code">Names a failure the sign-in page acts on: <see cref="EmailNotVerified"/> leads to the page for the code.</param>
-public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account, string? Code = null)
+/// <param name="Code">Names a failure the sign-in page acts on: one of the constants below.</param>
+/// <param name="RetryAt">When a locked account may try again.</param>
+public sealed record SignInResult(bool Succeeded, string? Failure, string? AccessToken, string? RefreshToken, int ExpiresInSeconds, AccountView? Account, string? Code = null, DateTimeOffset? RetryAt = null)
 {
-    /// <summary>Given only after the right password, so it tells nobody else that the account exists (BR-AUTH-03).</summary>
+    /// <summary>Given only after the right password.</summary>
     public const string EmailNotVerified = "email-not-verified";
+
+    // ADR-096: a traveller is told what is wrong, so they know whether to register, correct the password or wait. Staff
+    // accounts keep the one general answer (BR-AUTH-03).
+    public const string NotRegistered = "not-registered";
+    public const string WrongPassword = "wrong-password";
+
+    /// <summary>With <see cref="RetryAt"/>.</summary>
+    public const string Locked = "locked";
 }
 
 public sealed record AccountView(Guid Id, string Email, string DisplayName, string Role, string? CountryCode, AccountKind Kind, IReadOnlyList<string>? Permissions = null);
@@ -35,6 +44,9 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
     public const int MaxFailedSignIns = 5;
     public static readonly TimeSpan LockoutPeriod = TimeSpan.FromMinutes(15);
     public static readonly TimeSpan RefreshLifetime = TimeSpan.FromHours(12);
+
+    /// <summary>ADR-096: "Remember me": how long a remembered sign-in lasts since its last use.</summary>
+    public static readonly TimeSpan RememberedLifetime = TimeSpan.FromDays(30);
     private const string GenericFailure = "invalid email or password";
 
     public async Task<UserAccount> CreateAsync(AccountKind kind, string email, string password, string role, string displayName, string? countryCode, bool emailVerified, CancellationToken cancellationToken)
@@ -68,8 +80,9 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         return account;
     }
 
-    public async Task<SignInResult> SignInAsync(string email, string password, AccountKind expectedKind, CancellationToken cancellationToken, System.Net.IPAddress? from = null)
+    public async Task<SignInResult> SignInAsync(string email, string password, AccountKind expectedKind, CancellationToken cancellationToken, System.Net.IPAddress? from = null, bool remember = false)
     {
+        var traveller = expectedKind == AccountKind.Traveller;
         var session = unitOfWork.Session;
         var now = timeProvider.GetUtcNow();
         var normalised = NormaliseEmail(email);
@@ -80,14 +93,14 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
             // Spend comparable time so response timing does not reveal whether the account exists.
             PasswordHasher.Verify(password ?? string.Empty, hasher.Hash("timing-equaliser-value"));
             await AuditSignInAsync(null, normalised, "unknown account", cancellationToken);
-            return Failed(GenericFailure);
+            return traveller && account is null ? Failed("this e-mail address has no account here") with { Code = SignInResult.NotRegistered } : Failed(GenericFailure);
         }
 
         if (account.LockedUntil is { } lockedUntil && lockedUntil > now)
         {
             await AuditSignInAsync(account, normalised, "account locked", cancellationToken);
-            // BR-AUTH-03: a traveller gets the one general answer, or the message would tell that the address has an account.
-            return Failed(expectedKind == AccountKind.Traveller ? GenericFailure : "account temporarily locked after repeated failures");
+            var locked = Failed("account temporarily locked after repeated failures");
+            return traveller ? locked with { Code = SignInResult.Locked, RetryAt = lockedUntil } : locked;
         }
 
         if (!PasswordHasher.Verify(password ?? string.Empty, account.PasswordHash))
@@ -100,7 +113,9 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
             }
 
             await AuditSignInAsync(account, normalised, "wrong password", cancellationToken);
-            return Failed(GenericFailure);
+            return !traveller ? Failed(GenericFailure)
+                : account.LockedUntil is { } until && until > now ? Failed("account temporarily locked after repeated failures") with { Code = SignInResult.Locked, RetryAt = until }
+                : Failed("the password is not correct") with { Code = SignInResult.WrongPassword };
         }
 
         if (account.EmailVerifiedAt is null)
@@ -119,7 +134,7 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         account.FailedSignIns = 0;
         account.LockedUntil = null;
         await audit.AppendAsync(session, new AuditEntry(account.Id.ToString(), "auth.sign-in", AuditOutcomes.Succeeded, account.CountryCode, account.Role), cancellationToken);
-        return await IssueAsync(account, Guid.CreateVersion7(), cancellationToken);
+        return await IssueAsync(account, Guid.CreateVersion7(), traveller && remember ? RememberedLifetime : RefreshLifetime, cancellationToken);
     }
 
     public async Task<SignInResult> RefreshAsync(string refreshToken, CancellationToken cancellationToken)
@@ -156,7 +171,8 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
         }
 
         stored.UsedAt = now;
-        return await IssueAsync(account, stored.FamilyId, cancellationToken);
+        // A remembered sign-in stays one for as long as it is used.
+        return await IssueAsync(account, stored.FamilyId, stored.ExpiresAt - stored.IssuedAt > RefreshLifetime ? RememberedLifetime : RefreshLifetime, cancellationToken);
     }
 
     public async Task SignOutAsync(string refreshToken, CancellationToken cancellationToken)
@@ -258,11 +274,11 @@ public sealed class SvcAccountAuth(UnitOfWork unitOfWork, SvcAudit audit, SvcAcc
 
     public static AccountView ToView(UserAccount account) => new(account.Id, account.Email, account.DisplayName, account.Role, account.CountryCode, account.Kind);
 
-    private async Task<SignInResult> IssueAsync(UserAccount account, Guid familyId, CancellationToken cancellationToken)
+    private async Task<SignInResult> IssueAsync(UserAccount account, Guid familyId, TimeSpan lifetime, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
         var refresh = Base64UrlToken(32);
-        await unitOfWork.Session.SaveAsync(RefreshToken.Create(Guid.CreateVersion7(), account.Id, familyId, Hash(refresh), now, now + RefreshLifetime), cancellationToken);
+        await unitOfWork.Session.SaveAsync(RefreshToken.Create(Guid.CreateVersion7(), account.Id, familyId, Hash(refresh), now, now + lifetime), cancellationToken);
         // ADR-039: the role's current permissions plus the person's active exceptions.
         var permissions = await AccessResolver.EffectiveAsync(unitOfWork.Session, account, now, cancellationToken);
         var access = tokens.Issue(account.Id.ToString(), account.CountryCode, account.Role, permissions);

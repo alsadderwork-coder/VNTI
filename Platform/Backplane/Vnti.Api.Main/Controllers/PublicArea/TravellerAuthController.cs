@@ -9,6 +9,7 @@ using Vnti.Api.Main.Models.Home;
 using Vnti.Core.Domain.Enums;
 using Vnti.Di;
 using Vnti.Infra.Services.Identity;
+using SignInResult = Vnti.Infra.Services.Identity.SignInResult;
 
 namespace Vnti.Api.Main.Controllers.PublicArea;
 
@@ -59,8 +60,23 @@ public sealed class TravellerAuthController : ControllerBase
             : Results.Json(new { error = "the code is wrong or expired" }, statusCode: StatusCodes.Status400BadRequest);
 
     [HttpPost("login")]
-    public async Task<IResult> Login([FromBody] SignInRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>
-        ApiPipeline.ToSignInResponse(await svc.SignInAsync(request.Email, request.Password, AccountKind.Traveller, ct));
+    public async Task<IResult> Login([FromBody] SignInRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, [FromServices] UnknownAddressLimit unknown, CancellationToken ct)
+    {
+        // ADR-096: a sign-in tells whether an address has an account, so one internet address may ask about few unknown ones.
+        var from = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        if (unknown.Reached(from))
+        {
+            return Results.StatusCode(StatusCodes.Status429TooManyRequests);
+        }
+
+        var result = await svc.SignInAsync(request.Email, request.Password, AccountKind.Traveller, ct, remember: request.Remember);
+        if (result.Code == SignInResult.NotRegistered)
+        {
+            unknown.Count(from);
+        }
+
+        return ApiPipeline.ToSignInResponse(result);
+    }
 
     [HttpPost("refresh")]
     public async Task<IResult> Refresh([FromBody] RefreshRequest request, [FromKeyedServices(DependencyRegister.VaultStoreKey)] SvcAccountAuth svc, CancellationToken ct) =>

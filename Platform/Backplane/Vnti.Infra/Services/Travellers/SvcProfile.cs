@@ -81,7 +81,8 @@ public sealed record NameView(Guid Id, string Script, string Purpose, string Giv
 /// <param name="IdentityCheckDue">ADR-086: a new application or a renewal needs a new identity check first (passport and live face).</param>
 /// <param name="CheckPassed">ADR-086: only in the answer to an identity check: whether it passed. The status does not say so once an earlier check did.</param>
 /// <param name="Residence">ADR-061: the confirmed residence permit of a resident.</param>
-public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null, IReadOnlyList<FacePhotoView>? Photos = null, PassportCheckView? PassportCheck = null, bool IdentityCheckDue = false, bool? CheckPassed = null);
+/// <param name="RegisteredName">ADR-096: the name given at registration, while the profile has none: the form starts with it.</param>
+public sealed record ProfileView(Guid TravellerId, ProfileStatus Status, PersonalDetails? Personal, IReadOnlyList<DocumentView> Documents, IReadOnlyList<EvidenceView> Evidence, IReadOnlyList<NameView> Names, string? VettingBasis = null, ContactDetailsV1? Contact = null, ResidenceView? Residence = null, string? RegisteredNationality = null, IReadOnlyList<FacePhotoView>? Photos = null, PassportCheckView? PassportCheck = null, bool IdentityCheckDue = false, bool? CheckPassed = null, string? RegisteredName = null);
 
 /// <summary>
 /// The traveller's reusable profile (SRS 7.1, FR-ID) at the traveller's home service (ADR-031): personal details
@@ -144,7 +145,8 @@ public sealed partial class SvcProfile(
             traveller.RegisteredNationality,
             (await photos.ListAsync([traveller.Id], cancellationToken))[traveller.Id].ToList(),
             check is null ? null : new PassportCheckView(check.Status, check.CreatedAt, check.ResolvedAt, check.Note),
-            due);
+            due,
+            RegisteredName: traveller.SurnameProtected is null && await session.GetAsync<UserAccount>(accountId, cancellationToken) is { } account && !account.DisplayName.Contains('@', StringComparison.Ordinal) ? account.DisplayName : null);
     }
 
     /// <summary>Which typed details differ from the passport, for a data match that found a difference.</summary>

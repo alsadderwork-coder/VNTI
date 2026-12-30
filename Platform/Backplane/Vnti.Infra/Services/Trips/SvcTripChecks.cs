@@ -7,6 +7,7 @@ using Vnti.Core.Domain.Constants;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Applications;
 using Vnti.Core.Services.Assessments;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
@@ -31,7 +32,14 @@ using Vnti.Infra.Settings;
 namespace Vnti.Infra.Services.Trips;
 
 public sealed record TripCheckView(Guid Id, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string Status, IReadOnlyList<string> Reasons, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, string? DecidedBy = null);
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, string? DecidedBy = null,
+    string? DecisionNote = null, DateTimeOffset? PassportConfirmedAt = null, TripFinesView? Fines = null);
+
+/// <summary>ADR-093: what this country's own system answered about unpaid fines (none, unpaid, not-checked). VNTI keeps this answer only and collects nothing.</summary>
+public sealed record TripFinesView(string Result, decimal? Amount, string? Currency, string? Reference, DateTimeOffset? CheckedAt);
+
+/// <param name="Note">Why; required to confirm a problem. It stays with this country's staff.</param>
+public sealed record TripDecisionInput(bool Clear, string? Note = null);
 
 /// <summary>
 /// The destination's pre-travel check of a declared trip (ADR-041). First the node's own record: the authorisation is
@@ -39,10 +47,12 @@ public sealed record TripCheckView(Guid Id, string Mode, string? Carrier, string
 /// application's run is reopened there and follows the trip path; the answer is given when the run reaches its end.
 /// One check runs at a time per application; later ones queue. A check is never charged. ADR-063 (walkthrough item 14):
 /// the trip carries the purpose, stay, departure and identity re-check the traveller gave when asking for clearance; a stay
-/// longer than the product allows is a record problem; a workflow with auto-clear off holds a clean trip for an officer.
+/// longer than the product allows is a record problem; auto-clear off holds a clean trip for an officer. ADR-093: a trip with
+/// a finding waits for an officer too, except when there is no valid approval on the arrival day, which is answered at once.
 /// A trip nobody answers in time is not refused: the traveller is processed at the border as usual.
 /// </summary>
-public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider, SvcCaseStatus caseStatus, DocumentContent documents)
+public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider, SvcCaseStatus caseStatus, DocumentContent documents,
+    Settings.CountrySettingsCache settings, Workflow.SvcWorkflowHttp http)
 {
     public const string Actor = "trip-check";
 
@@ -72,6 +82,7 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         check.Purpose = Trim(trip.Purpose, 40);
         check.StayDays = trip.StayDays is >= 1 and <= 365 ? trip.StayDays : null;
         check.IdentityRechecked = trip.IdentityRechecked;
+        check.PassportConfirmedAt = trip.PassportConfirmedAt;
         await session.SaveAsync(check, cancellationToken);
         // ADR-076: the selfie of the traveller's identity re-check, kept with the case like its other documents.
         if (application.ContentRedactedAt is null && FacePhotos.Accept(trip.Photo, FacePhotos.Trip(trip.TripId)) is not null)
@@ -83,17 +94,48 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
 
         await audit.AppendAsync(session, new AuditEntry(Actor, "trip.received", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: trip.DraftId.ToString()), cancellationToken);
 
-        var reasons = await RecordProblemsAsync(application, check.ArrivalDate, cancellationToken, check.StayDays);
-        if (reasons.Count > 0)
+        await BeginAsync(application, check, cancellationToken);
+    }
+
+    private async Task BeginAsync(DestinationApplication application, TripCheck check, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        if ((await RecordProblemsAsync(application, check.ArrivalDate, cancellationToken, check.StayDays)).Where(TripChecks.WithoutApproval).ToList() is { Count: > 0 } reasons)
         {
             await FinishAsync(application, check, reasons, cancellationToken);
             return;
         }
 
+        await AskFinesAsync(application, check, cancellationToken);
         if (!await session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == application.Id && c.Status == TripCheckStatus.Running, cancellationToken))
         {
             await StartAsync(application, check, cancellationToken);
         }
+    }
+
+    /// <summary>
+    /// ADR-093: asks this country's own national system whether the person has unpaid fines here, when Country settings say so.
+    /// Read only, once per trip. No answer is "not checked" and holds nothing up; other countries' fines are never asked.
+    /// </summary>
+    private async Task AskFinesAsync(DestinationApplication application, TripCheck check, CancellationToken cancellationToken)
+    {
+        var trips = (await settings.GetAsync(cancellationToken)).Body.Trips ?? new Settings.TripSettings();
+        if (!trips.AskFines || string.IsNullOrWhiteSpace(trips.FinesConnection) || check.FinesResult is Fines.None or Fines.Unpaid || application.ContentRedactedAt is not null)
+        {
+            return;
+        }
+
+        var package = caseStatus.ReadPackage(application);
+        var answer = await http.CallAsync(Fines.Question(trips.FinesConnection), new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            [HttpFacts.DocumentNumber] = package.Document.Number,
+            [HttpFacts.DocumentIssuingCountry] = package.Document.IssuingCountry,
+            [HttpFacts.DateOfBirth] = package.Applicant.DateOfBirth.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture),
+        }, cancellationToken);
+        var fines = Fines.Read(answer.Result == ActivityResults.Passed ? answer.Outputs : new Dictionary<string, string>());
+        (check.FinesResult, check.FinesAmount, check.FinesCurrency, check.FinesReference) = (fines.Result, fines.Amount, fines.Currency, fines.Reference);
+        check.FinesCheckedAt = timeProvider.GetUtcNow();
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "trip.fines-asked", fines.Result == Fines.NotChecked ? AuditOutcomes.Failed : AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Reason: $"{fines.Result}; {answer.Detail}", Purpose: MessagePurposes.PreTravelCheck, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
     }
 
     /// <summary>
@@ -152,21 +194,18 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
             await session.LockAsync(instance, LockMode.Upgrade, cancellationToken);
         }
 
+        // ADR-093: the workflow chosen in Country settings for every trip, else the trip path of the workflow this case ran
+        // (the nationality's own, when it has one).
+        var chosen = await ChosenWorkflowAsync(cancellationToken);
         var product = instance is null ? null : await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var entry = product is null ? null : ProductDefinition.Parse(product.DefinitionJson).Workflow.TripEntry;
+        var entry = chosen?.First.Id ?? (product is null ? null : ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance!.Variant, instance.WorkflowJson).TripEntry);
         if (instance is null || entry is null)
         {
             await FinishAsync(application, check, [], cancellationToken);
             return;
         }
 
-        if (instance.Status == WorkflowStatus.Failed)
-        {
-            await FinishAsync(application, check, [TripChecks.CheckUnavailable], cancellationToken);
-            return;
-        }
-
-        if (instance.Status != WorkflowStatus.Completed)
+        if (instance.Status is not (WorkflowStatus.Completed or WorkflowStatus.Failed or WorkflowStatus.Terminated))
         {
             // The application's own run (card issuance, for instance) has not ended; the check waits for it.
             return;
@@ -175,6 +214,7 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         check.Status = TripCheckStatus.Running;
         check.StartedAt = now;
         instance.TripCheckId = check.Id;
+        instance.TripWorkflowJson = chosen is null ? null : System.Text.Json.JsonSerializer.Serialize(chosen, ProductDefinition.JsonOptions);
         instance.CurrentStepId = entry;
         instance.Status = WorkflowStatus.Running;
         instance.UpdatedAt = now;
@@ -199,6 +239,29 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
     }
 
     /// <summary>
+    /// ADR-093: the trip workflow of Country settings as a workflow of its own, its steps named trip:&lt;step&gt;; null when
+    /// none is chosen, or when it has no published version (the case's own trip path then runs, and the audit log says so).
+    /// </summary>
+    private async Task<WorkflowDefinition?> ChosenWorkflowAsync(CancellationToken cancellationToken)
+    {
+        if ((await settings.GetAsync(cancellationToken)).Body.Trips?.Workflow is not { Length: > 0 } code)
+        {
+            return null;
+        }
+
+        var block = await unitOfWork.Session.Query<WorkflowBlock>().Where(b => b.Code == code && b.Status == WorkflowBlockStatus.Published)
+            .OrderByDescending(b => b.VersionNumber).FirstOrDefaultAsync(cancellationToken);
+        var steps = block is null ? null : Workflow.SvcWorkflowBlocks.Steps(block);
+        if (steps is null || TripWorkflows.Problems(steps).Count > 0)
+        {
+            await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "trip.workflow-missing", AuditOutcomes.Failed, node.CountryValue, Reason: $"trip workflow '{code}' has no published version a trip can run; the service's own trip path runs"), cancellationToken);
+            return null;
+        }
+
+        return TripWorkflows.Of(code, block!.VersionNumber, block.Name, steps);
+    }
+
+    /// <summary>
     /// The trip path reached its end (or failed): clear when every activity that ran on the path passed and the
     /// assessment round it made is all Satisfied. The run is closed again and the next queued trip starts.
     /// </summary>
@@ -214,6 +277,14 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         instance.TripCheckId = null;
         Workflow.SvcWorkflowFacts.Remove(instance, "trip.");
         instance.Status = WorkflowStatus.Completed;
+        if (instance.TripWorkflowJson is not null)
+        {
+            // The case's own workflow stands at its end again; the trip workflow's step names mean nothing in it.
+            instance.TripWorkflowJson = null;
+            var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+            instance.CurrentStepId = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance).Steps.First(s => s.Type == StepTypes.End).Id;
+        }
+
         var since = check.StartedAt ?? check.RequestedAt;
         var reasons = new List<string>();
         if (failed)
@@ -331,11 +402,19 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
             .Select(View).ToList();
 
     /// <summary>
-    /// ADR-063: an officer decides a trip the workflow held (auto-clear off). Only a trip awaiting an officer can be decided;
-    /// "action needed" tells the traveller to contact the destination, and never revokes the pre-clearance.
+    /// ADR-063, ADR-093: an officer decides a trip that waits for one: a clean one when the country does not clear trips by
+    /// itself, or one with a finding. Confirming the problem needs a reason and tells the traveller to act; it never revokes
+    /// the approval. Without a valid approval no trip can be cleared.
     /// </summary>
-    public async Task<TripCheckView> DecideAsync(Guid applicationId, Guid checkId, bool clear, string actor, CancellationToken cancellationToken)
+    public async Task<TripCheckView> DecideAsync(Guid applicationId, Guid checkId, TripDecisionInput input, string actor, CancellationToken cancellationToken)
     {
+        ArgumentNullException.ThrowIfNull(input);
+        var note = string.IsNullOrWhiteSpace(input.Note) ? null : input.Note.Trim();
+        if (note is { Length: > 1000 } || (!input.Clear && note is null))
+        {
+            throw ServiceProblemException.Invalid("reason-required", "say why the trip needs the traveller's action, in at most 1000 characters");
+        }
+
         var session = unitOfWork.Session;
         var check = await session.GetAsync<TripCheck>(checkId, LockMode.Upgrade, cancellationToken);
         if (check is null || check.ApplicationId != applicationId)
@@ -348,31 +427,117 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
             throw ServiceProblemException.Conflict("trip-not-awaiting", "only a trip waiting for an officer can be decided");
         }
 
+        if (check.ArrivalDate < await TodayAsync(cancellationToken))
+        {
+            throw ServiceProblemException.Conflict("trip-past", "the arrival day has passed; the border processed the traveller as usual");
+        }
+
         var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken);
         // ADR-085: the officer claims the case before deciding a trip of it.
         await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken);
+        if (input.Clear && (await RecordProblemsAsync(application, check.ArrivalDate, cancellationToken)).FirstOrDefault(TripChecks.WithoutApproval) is { } problem)
+        {
+            throw ServiceProblemException.Conflict(problem, "there is no valid approval for the arrival day, so the trip cannot be cleared");
+        }
+
         check.DecidedBy = actor;
-        await SendAsync(application, check, clear ? [] : [TripChecks.OfficerRefused], cancellationToken);
-        if (!await session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == applicationId && c.Id != checkId && c.Status == TripCheckStatus.AwaitingOfficer, cancellationToken))
+        check.DecisionNote = note;
+        await SendAsync(application, check, input.Clear ? [] : [.. ReasonsOf(check), TripChecks.OfficerRefused], cancellationToken);
+        await EndReviewAsync(applicationId, checkId, cancellationToken);
+        return View(check);
+    }
+
+    /// <summary>
+    /// ADR-093, ADR-094: the approval was suspended or revoked, or the passport behind it was replaced: a coming trip that was
+    /// cleared is not clear any more, here and at the traveller's home service. A trip that waits for an officer waits on
+    /// through a suspension, which can end before the trip.
+    /// </summary>
+    public async Task WithdrawClearanceAsync(DestinationApplication application, string reason, CancellationToken cancellationToken)
+    {
+        var today = await TodayAsync(cancellationToken);
+        var trips = await unitOfWork.Session.Query<TripCheck>()
+            .Where(c => c.ApplicationId == application.Id && c.ArrivalDate >= today && (c.Status == TripCheckStatus.Clear || c.Status == TripCheckStatus.AwaitingOfficer)).ToListAsync(cancellationToken);
+        foreach (var check in trips.Where(c => c.Status == TripCheckStatus.Clear || reason != TripChecks.ApprovalSuspended))
+        {
+            var waited = check.Status == TripCheckStatus.AwaitingOfficer;
+            await SendAsync(application, check, [reason], cancellationToken, Actor);
+            if (waited)
+            {
+                await EndReviewAsync(application.Id, check.Id, cancellationToken);
+            }
+        }
+    }
+
+    /// <summary>ADR-094: the approval is valid again: the coming trips that lost their clearance to the suspension are checked again.</summary>
+    public async Task CheckAgainAfterSuspensionAsync(DestinationApplication application, CancellationToken cancellationToken)
+    {
+        var today = await TodayAsync(cancellationToken);
+        foreach (var check in await unitOfWork.Session.Query<TripCheck>()
+            .Where(c => c.ApplicationId == application.Id && c.ArrivalDate >= today && c.Status == TripCheckStatus.ActionNeeded && c.Reasons == TripChecks.ApprovalSuspended).OrderBy(c => c.ArrivalDate).ToListAsync(cancellationToken))
+        {
+            check.Status = TripCheckStatus.Queued;
+            check.Reasons = null;
+            check.CompletedAt = null;
+            await BeginAsync(application, check, cancellationToken);
+        }
+    }
+
+    /// <summary>ADR-093: a trip nobody decided before its arrival day leaves the officers' queue; it reads "no answer in time". Returns the number of tasks ended.</summary>
+    public async Task<int> CloseLateReviewsAsync(CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var today = await TodayAsync(cancellationToken);
+        var late = await session.Query<ReviewTask>()
+            .Where(t => t.StepId == CaseClaims.TripReviewStep && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)
+                && !session.Query<TripCheck>().Any(c => c.ApplicationId == t.ApplicationId && c.Status == TripCheckStatus.AwaitingOfficer && c.ArrivalDate >= today))
+            .Select(t => t.ApplicationId).Take(200).ToListAsync(cancellationToken);
+        foreach (var applicationId in late.Distinct())
         {
             await CaseClaims.CompleteStepAsync(session, applicationId, CaseClaims.TripReviewStep, timeProvider.GetUtcNow(), cancellationToken);
         }
 
-        return View(check);
+        return late.Count;
+    }
+
+    private async Task EndReviewAsync(Guid applicationId, Guid checkId, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        if (!await session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == applicationId && c.Id != checkId && c.Status == TripCheckStatus.AwaitingOfficer, cancellationToken))
+        {
+            await CaseClaims.CompleteStepAsync(session, applicationId, CaseClaims.TripReviewStep, timeProvider.GetUtcNow(), cancellationToken);
+        }
+    }
+
+    private async Task<DateOnly> TodayAsync(CancellationToken cancellationToken)
+    {
+        var zone = ((await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings()).Zone;
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).DateTime);
     }
 
     private async Task FinishAsync(DestinationApplication application, TripCheck check, IReadOnlyList<string> reasons, CancellationToken cancellationToken)
     {
-        if (reasons.Count == 0 && !await AutoClearAsync(application, cancellationToken))
+        if (reasons.Any(TripChecks.WithoutApproval))
         {
-            check.Status = TripCheckStatus.AwaitingOfficer;
-            check.CompletedAt = null;
-            await OpenReviewAsync(application, cancellationToken);
-            await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "trip.awaiting-officer", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
+            await SendAsync(application, check, reasons, cancellationToken);
             return;
         }
 
-        await SendAsync(application, check, reasons, cancellationToken);
+        if (check.FinesResult == Fines.Unpaid)
+        {
+            reasons = [.. reasons, TripChecks.FinesUnpaid];
+        }
+
+        if (reasons.Count == 0 && await AutoClearAsync(application, cancellationToken))
+        {
+            await SendAsync(application, check, reasons, cancellationToken);
+            return;
+        }
+
+        check.Status = TripCheckStatus.AwaitingOfficer;
+        check.Reasons = reasons.Count == 0 ? null : string.Join(',', reasons);
+        check.CompletedAt = null;
+        await OpenReviewAsync(application, cancellationToken);
+        await audit.AppendAsync(unitOfWork.Session, new AuditEntry(Actor, "trip.awaiting-officer", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Reason: check.Reasons, Purpose: MessagePurposes.PreTravelCheck, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
     }
 
     /// <summary>ADR-085: a held trip opens one officer task on the case, so it is in the queue and can be claimed.</summary>
@@ -389,16 +554,21 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         await CaseClaims.OpenAsync(session, ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, CaseClaims.TripReviewStep, Core.Services.Security.Roles.Officer, now), now, cancellationToken);
     }
 
-    /// <summary>The workflow's auto-clear switch (ADR-063), of the variant the application runs; true when there is no run.</summary>
+    /// <summary>ADR-093: the switch in Country settings; when it was never set, the one of the workflow the application ran (ADR-063), true without a run.</summary>
     private async Task<bool> AutoClearAsync(DestinationApplication application, CancellationToken cancellationToken)
     {
+        if ((await settings.GetAsync(cancellationToken)).Body.Trips?.AutoClear is { } set)
+        {
+            return set;
+        }
+
         var session = unitOfWork.Session;
         var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == application.Id, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance?.ProductVersionId ?? application.ProductVersionId, cancellationToken);
         return product is null || ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance?.Variant, instance?.WorkflowJson).TripAutoClear;
     }
 
-    private async Task SendAsync(DestinationApplication application, TripCheck check, IReadOnlyList<string> reasons, CancellationToken cancellationToken)
+    private async Task SendAsync(DestinationApplication application, TripCheck check, IReadOnlyList<string> reasons, CancellationToken cancellationToken, string? actor = null)
     {
         var session = unitOfWork.Session;
         var now = timeProvider.GetUtcNow();
@@ -407,11 +577,14 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         check.CompletedAt = now;
         var result = new TripCheckResultV1(application.HomeDraftId, check.HomeTripId, reasons.Count == 0 ? TripChecks.Clear : TripChecks.ActionNeeded, reasons, now);
         await session.EnqueueAsync(application.HomeDeployment, MessageTypes.TripCheckResult, MessagePurposes.PreTravelCheck, application.HomeDraftId.ToString(), result, now, cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry(check.DecidedBy ?? Actor, "trip.answered", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Reason: result.Result + (reasons.Count == 0 ? string.Empty : $": {check.Reasons}"), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor ?? check.DecidedBy ?? Actor, "trip.answered", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Reason: result.Result + (reasons.Count == 0 ? string.Empty : $": {check.Reasons}"), Purpose: MessagePurposes.PreTravelCheck, CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
     }
 
-    private static TripCheckView View(TripCheck c) => new(c.Id, c.Mode, c.Carrier, c.ServiceNumber, c.ArrivalDate, c.Status.ToString(), string.IsNullOrEmpty(c.Reasons) ? [] : c.Reasons.Split(','), c.RequestedAt, c.CompletedAt,
-        c.DepartureAt, c.Purpose, c.StayDays, c.IdentityRechecked, c.DecidedBy);
+    internal static IReadOnlyList<string> ReasonsOf(TripCheck c) => string.IsNullOrEmpty(c.Reasons) ? [] : c.Reasons.Split(',');
+
+    internal static TripCheckView View(TripCheck c) => new(c.Id, c.Mode, c.Carrier, c.ServiceNumber, c.ArrivalDate, c.Status.ToString(), ReasonsOf(c), c.RequestedAt, c.CompletedAt,
+        c.DepartureAt, c.Purpose, c.StayDays, c.IdentityRechecked, c.DecidedBy, c.DecisionNote, c.PassportConfirmedAt,
+        c.FinesResult is null ? null : new TripFinesView(c.FinesResult, c.FinesAmount, c.FinesCurrency, c.FinesReference, c.FinesCheckedAt));
 
     private static string? Trim(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
 }

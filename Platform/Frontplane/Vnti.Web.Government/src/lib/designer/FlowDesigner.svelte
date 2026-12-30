@@ -10,7 +10,7 @@
 	import LinkEdge, { type LinkFlowEdge } from './LinkEdge.svelte';
 	import StepPanel from './StepPanel.svelte';
 	import { icons, type BlockView, type Catalogue, type Connection, type Issue } from './types.js';
-	import { addStep, addableTypes, insertOnLink, layout, removeStep, renameStep, summary, targets, type EdgeKind, type Step, type StepType } from '#lib/workflow.js';
+	import { addStep, addableTypes, insertOnLink, layout, removeStep, stepsOf, renameStep, summary, targets, type EdgeKind, type Step, type StepType } from '#lib/workflow.js';
 
 	/**
 	 * The canvas workflow designer (ADR-038 C1-C3, following AMAN's flow editor): a palette of step types, the
@@ -26,7 +26,8 @@
 		run = null,
 		readonly = false,
 		mode = 'product',
-		tripEntry = null,
+		tripEntry = $bindable(null),
+		part = 'all',
 		locale,
 		t
 	}: {
@@ -41,6 +42,8 @@
 		mode?: 'product' | 'block';
 		/** ADR-041: the first step of the trip path, marked on the canvas. */
 		tripEntry?: string | null;
+		/** ADR-093: only the steps of an application or of a trip clearance; both are in one definition. */
+		part?: 'all' | 'application' | 'trip';
 		locale: 'en' | 'ar';
 		t: (key: string, params?: Record<string, string | number>) => string;
 	} = $props();
@@ -53,6 +56,10 @@
 	let filter = $state('');
 	// Where the author dragged a step; otherwise the automatic top-down layout.
 	let moved = $state<Record<string, { x: number; y: number }>>({});
+
+	const shown = $derived(part === 'all' ? steps : stepsOf(steps, tripEntry, part));
+	/** ADR-092: where "Run the checks again" starts. */
+	const canStartChecks = $derived(part === 'application' && !!selected && ['policy', 'http', 'parallel', 'externalCheck', 'activity'].includes(steps.find((s) => s.id === selected)?.type ?? ''));
 
 	const typeOf = (code: string) => catalogue.stepTypes.find((s) => s.code === code);
 	const available = $derived(
@@ -83,7 +90,7 @@
 	let edges = $state.raw<LinkFlowEdge[]>([]);
 
 	$effect(() => {
-		const auto = layout(steps);
+		const auto = layout(shown);
 		const travelled = run;
 		nodes = auto.nodes.map(({ step, x, y, first }) => {
 			const d = typeOf(step.type);
@@ -101,7 +108,9 @@
 					icon: d?.icon ?? 'activity',
 					tone: d?.tone ?? 'muted',
 					first,
-					trip: step.id === tripEntry,
+					trip: part !== 'application' && step.id === tripEntry,
+					firstCheck: part !== 'trip' && step.firstCheck === true,
+					firstCheckLabel: t('des.firstCheck.badge'),
 					tripLabel: t('des.trip.badge'),
 					issues: issuesFor(step.id).length,
 					run: travelled?.get(step.id) ?? null,
@@ -109,8 +118,8 @@
 				}
 			};
 		});
-		const ids = new Set(steps.map((s) => s.id));
-		edges = steps.flatMap((s) => {
+		const ids = new Set(shown.map((s) => s.id));
+		edges = shown.flatMap((s) => {
 			const counters: Partial<Record<EdgeKind, number>> = {};
 			return targets(s)
 				.filter((l) => l.kind !== 'join' && l.to && ids.has(l.to))
@@ -135,11 +144,22 @@
 		});
 	});
 
+	/** A new step without a place goes to the end of the part that is shown; the first one of a trip becomes its entry. */
+	function add(type: StepType, after: string | null) {
+		const last = part === 'trip' ? shown.findLast((s) => !['end', 'branch', 'parallel'].includes(s.type))?.id : null;
+		const result = addStep(steps, type, after ?? last ?? null);
+		steps = result.steps;
+		if (part === 'trip' && !tripEntry) tripEntry = result.id;
+		selected = result.id;
+	}
+
 	function choose(type: StepType) {
 		if (!picker) return;
-		const result = 'from' in picker ? insertOnLink(steps, picker.from, picker.kind, picker.index, type) : addStep(steps, type, picker.after);
-		steps = result.steps;
-		selected = result.id;
+		if ('from' in picker) {
+			const result = insertOnLink(steps, picker.from, picker.kind, picker.index, type);
+			steps = result.steps;
+			selected = result.id;
+		} else add(type, picker.after);
 		picker = null;
 		filter = '';
 	}
@@ -177,11 +197,7 @@
 								type="button"
 								class="flex items-center gap-2 rounded-lg px-2 py-1.5 text-start text-sm transition hover:bg-background hover:shadow-soft"
 								title={d.description[locale]}
-								onclick={() => {
-									const r = addStep(steps, code, selected);
-									steps = r.steps;
-									selected = r.id;
-								}}>
+								onclick={() => add(code, selected)}>
 								<Icon class="size-4 text-muted-foreground" />{d.name[locale]}
 							</button>
 						{/each}
@@ -194,12 +210,12 @@
 
 	<!-- Canvas -->
 	<div class="relative h-[60dvh] min-h-[22rem] lg:h-auto lg:min-h-0">
-		{#if !readonly && steps.length}
+		{#if !readonly && shown.length}
 			<button type="button" class="{buttonClass('outline', 'sm')} absolute start-3 top-3 z-10 shadow-soft lg:hidden" onclick={() => (picker = { after: selected })}><Plus />{t('wf.add')}</button>
 		{/if}
-		{#if steps.length === 0}
+		{#if shown.length === 0}
 			<div class="absolute inset-0 z-10 flex items-center justify-center p-4">
-				<EmptyState title={t('wf.empty')}>
+				<EmptyState title={t(part === 'trip' ? 'des.trip.empty' : 'wf.empty')}>
 					{#if !readonly}<button type="button" class="text-sm font-medium text-primary hover:underline" onclick={() => (picker = { after: null })}>{t('wf.add')}</button>{/if}
 				</EmptyState>
 			</div>
@@ -247,14 +263,19 @@
 					{readonly}
 					onrename={(from, to) => {
 						steps = renameStep(steps, from, to);
+						if (tripEntry === from) tripEntry = to;
 						if (moved[from]) moved = { ...moved, [to]: moved[from] };
 						selected = to;
 					}}
 					onremove={() => {
+						if (selected === tripEntry) tripEntry = steps.find((s) => s.id === selected)?.next ?? null;
 						steps = removeStep(steps, selected!);
 						selected = null;
 					}} />
 			{/key}
+			{#if canStartChecks}
+				<label class="mt-4 flex items-start gap-2 border-t pt-4 text-sm"><input type="checkbox" class="mt-1" disabled={readonly} checked={steps[selectedIndex].firstCheck === true} onchange={(e) => { const on = e.currentTarget.checked; steps = steps.map((s) => ({ ...s, firstCheck: on && s.id === selected ? true : undefined })); }} /><span><span class="font-medium">{t('des.firstCheck')}</span><span class="block text-xs text-muted-foreground">{t('des.firstCheckHelp')}</span></span></label>
+			{/if}
 		{:else}
 			<div class="grid gap-2 text-sm text-muted-foreground">
 				<p>{t('wf.select')}</p>

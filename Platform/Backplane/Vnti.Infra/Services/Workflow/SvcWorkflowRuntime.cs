@@ -65,7 +65,7 @@ public sealed partial class SvcWorkflowRuntime(
     private sealed record Run(DestinationApplication Application, ProductVersion Product, ProductDefinition Definition, SubmissionPackageV1 Package, WorkflowInstance Instance)
     {
         /// <summary>ADR-049 decision 6: the workflow this case runs (the nationality workflow it started with, or the product's own).</summary>
-        public WorkflowDefinition Workflow => Definition.WorkflowFor(Instance.Variant, Instance.WorkflowJson);
+        public WorkflowDefinition Workflow { get; } = Definition.WorkflowFor(Instance);
     }
 
     public async Task StartAsync(DestinationApplication application, ProductVersion product, CancellationToken cancellationToken)
@@ -139,7 +139,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         for (var i = 0; i < MaxStepsPerRun; i++)
         {
-            var step = definition.WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
+            var step = run.Workflow.Get(instance.CurrentStepId);
             switch (step.Type)
             {
                 case StepTypes.ExternalCheck or StepTypes.Activity:
@@ -150,6 +150,10 @@ public sealed partial class SvcWorkflowRuntime(
                     }
 
                     instance.CurrentStepId = step.Next!;
+                    break;
+
+                case StepTypes.Timer or StepTypes.WaitForEvent when run.Instance.ChecksAgain:
+                    instance.CurrentStepId = await PassWaitAsync(run, step, cancellationToken);
                     break;
 
                 case StepTypes.Timer or StepTypes.WaitForEvent:
@@ -195,12 +199,23 @@ public sealed partial class SvcWorkflowRuntime(
                     await OpenReviewTaskAsync(application, instance, step, cancellationToken);
                     return;
 
+                case StepTypes.AutoGrant when instance.ChecksAgain:
+                    // ADR-092: an officer asked for this run, so an officer decides, whatever it found.
+                    instance.CurrentStepId = step.Else ?? WorkflowRerun.OfficerStep(run.Workflow).Id;
+                    await LogAsync(instance, step, "blocked", $"the checks were run again by an officer; routed to {instance.CurrentStepId}", cancellationToken);
+                    break;
+
+                case StepTypes.End when instance.ChecksAgain && !ApplicationLifecycle.IsFinal(application.Status):
+                    await LogAsync(instance, step, "blocked", "the checks were run again by an officer, who decides", cancellationToken);
+                    await OpenReviewTaskAsync(application, instance, WorkflowRerun.OfficerStep(run.Workflow), cancellationToken);
+                    return;
+
                 case StepTypes.AutoGrant:
                     if (!PolicyEvaluator.AllSatisfied(await LatestOutcomesAsync(application.Id, cancellationToken)))
                     {
                         // Anything short of all Satisfied is never granted here. OP item 32: it goes to the step the workflow
                         // named; a definition from before that goes to its first officer task.
-                        instance.CurrentStepId = step.Else ?? definition.WorkflowFor(instance.Variant, instance.WorkflowJson).Steps.First(s => s.Type == StepTypes.HumanTask).Id;
+                        instance.CurrentStepId = step.Else ?? WorkflowRerun.OfficerStep(run.Workflow).Id;
                         await LogAsync(instance, step, "blocked", $"not every finding is Satisfied; routed to {instance.CurrentStepId}", cancellationToken);
                         break;
                     }
@@ -235,6 +250,12 @@ public sealed partial class SvcWorkflowRuntime(
             instance.UpdatedAt = timeProvider.GetUtcNow();
         }
 
+        if (instance is { ChecksAgain: true, TripCheckId: null })
+        {
+            await FailAsync(run, run.Workflow.Get(instance.CurrentStepId), "the workflow did not end", cancellationToken);
+            return;
+        }
+
         instance.Status = WorkflowStatus.Failed;
         await audit.AppendAsync(session, new AuditEntry(Actor, "workflow.step-limit", AuditOutcomes.Failed, TargetType: nameof(WorkflowInstance), TargetId: instance.Id.ToString()), cancellationToken);
         await trips.CompleteRunAsync(application, instance, failed: true, cancellationToken);
@@ -243,6 +264,15 @@ public sealed partial class SvcWorkflowRuntime(
     /// <summary>A run that cannot continue fails; a trip run answers "action needed" and closes again (ADR-041).</summary>
     private async Task FailAsync(Run run, WorkflowStep step, string detail, CancellationToken cancellationToken)
     {
+        if (run.Instance is { ChecksAgain: true, TripCheckId: null })
+        {
+            // ADR-092: a check that fails again is shown as not completed, and the officer decides by hand.
+            await RecordAsync(run.Application, step.ActivityName ?? step.Id, CheckStatus.Unavailable, "unavailable", detail, cancellationToken);
+            await LogAsync(run.Instance, step, "failed", $"{detail}; an officer decides", cancellationToken);
+            await OpenReviewTaskAsync(run.Application, run.Instance, WorkflowRerun.OfficerStep(run.Workflow), cancellationToken);
+            return;
+        }
+
         run.Instance.Status = WorkflowStatus.Failed;
         await LogAsync(run.Instance, step, "failed", detail, cancellationToken);
         await trips.CompleteRunAsync(run.Application, run.Instance, failed: true, cancellationToken);
@@ -367,7 +397,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         wait.Status = result;
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(wait.StepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance).Get(wait.StepId);
         var next = result == WorkflowWaitStatus.TimedOut && step.Type == StepTypes.WaitForEvent ? step.OnTimeout! : step.Next!;
         if (step.ActivityName == WorkflowActivities.Payment)
         {
@@ -451,7 +481,11 @@ public sealed partial class SvcWorkflowRuntime(
                 }
 
                 var step = run.Workflow.Get(branch.CurrentStepId);
-                if (step.Type is StepTypes.Timer or StepTypes.WaitForEvent)
+                if (step.Type is StepTypes.Timer or StepTypes.WaitForEvent && run.Instance.ChecksAgain)
+                {
+                    branch.CurrentStepId = await PassWaitAsync(run, step, cancellationToken);
+                }
+                else if (step.Type is StepTypes.Timer or StepTypes.WaitForEvent)
                 {
                     await OpenWaitAsync(run, step, branch, cancellationToken);
                     branch.Status = WorkflowBranchStatus.Waiting;
@@ -483,6 +517,29 @@ public sealed partial class SvcWorkflowRuntime(
             : (WorkflowWaitKind.Event, step.Event, step.TimeoutMinutes is { } timeout ? now.AddMinutes(timeout) : null, step.Event);
         await unitOfWork.Session.SaveAsync(WorkflowWait.Create(Guid.CreateVersion7(), run.Instance.Id, run.Application.Id, branch?.Id, step.Id, kind, name, due, now), cancellationToken);
         await LogAsync(run.Instance, step, "waiting", detail, cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-092: a run repeated by an officer never waits for time or for an event of the first run. An event that came then
+    /// counts; one that never came is recorded as not completed and the run goes the way of its timeout.
+    /// </summary>
+    private async Task<string> PassWaitAsync(Run run, WorkflowStep step, CancellationToken cancellationToken)
+    {
+        if (step.Type == StepTypes.Timer)
+        {
+            await LogAsync(run.Instance, step, "skipped", "the checks run again without waiting", cancellationToken);
+            return step.Next!;
+        }
+
+        if (await unitOfWork.Session.Query<WorkflowWait>().AnyAsync(w => w.InstanceId == run.Instance.Id && w.StepId == step.Id && w.Status == WorkflowWaitStatus.Fired, cancellationToken))
+        {
+            await LogAsync(run.Instance, step, "received", $"{step.Event}, in the first run", cancellationToken);
+            return step.Next!;
+        }
+
+        await RecordAsync(run.Application, step.Event!, CheckStatus.Unavailable, "unavailable", $"'{step.Event}' was never received", cancellationToken);
+        await LogAsync(run.Instance, step, "timed out", $"{step.Event} was never received", cancellationToken);
+        return step.OnTimeout ?? step.Next!;
     }
 
     private void Wait(WorkflowInstance instance)
@@ -533,7 +590,7 @@ public sealed partial class SvcWorkflowRuntime(
             ["nextAction"] = null,
         });
         var told = new List<string>();
-        if (notification.ToTraveller)
+        if (notification.ToTraveller && !run.Instance.ChecksAgain)
         {
             await caseStatus.NotifyHomeAsync(run.Application, new StatusExtras(NextAction: message), cancellationToken);
             told.Add("traveller");
@@ -575,6 +632,12 @@ public sealed partial class SvcWorkflowRuntime(
         var (application, package) = (run.Application, run.Package);
         string outcome;
         string? detail = null;
+        if (run.Instance.ChecksAgain && WorkflowRerun.Skips(step.ActivityName))
+        {
+            await LogAsync(run.Instance, step, ActivityResults.Skipped, "the checks run again without asking or charging the traveller; the earlier result stands", cancellationToken);
+            return false;
+        }
+
         switch (step.ActivityName)
         {
             case WorkflowActivities.Screening:
@@ -796,7 +859,7 @@ public sealed partial class SvcWorkflowRuntime(
         }
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Steps.FirstOrDefault(s => s.Id == instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance).Steps.FirstOrDefault(s => s.Id == instance.CurrentStepId);
         if (step is not { Type: StepTypes.HumanTask } || step.Outcomes is not { Count: > 0 })
         {
             return null;
@@ -825,8 +888,9 @@ public sealed partial class SvcWorkflowRuntime(
         }
 
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance).Get(instance.CurrentStepId);
         await LogAsync(instance, step, outcome, null, cancellationToken);
+        instance.ChecksAgain = false;
         if (instance.Status == WorkflowStatus.Terminated)
         {
             // ADR-045: the decision of a terminated run is a manual one; no later step runs.
@@ -835,7 +899,7 @@ public sealed partial class SvcWorkflowRuntime(
 
         instance.CurrentStepId = step.Next ?? instance.CurrentStepId;
         instance.UpdatedAt = timeProvider.GetUtcNow();
-        var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(step.Next);
+        var next = step.Next is null ? null : ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance).Get(step.Next);
         if (next is null || next.Type == StepTypes.End)
         {
             instance.Status = WorkflowStatus.Completed;
@@ -854,7 +918,7 @@ public sealed partial class SvcWorkflowRuntime(
         var session = unitOfWork.Session;
         var instance = await session.Query<WorkflowInstance>().SingleAsync(i => i.ApplicationId == application.Id, cancellationToken);
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
+        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance).Get(instance.CurrentStepId);
         await CaseClaims.OpenAsync(session, ReviewTask.Create(Guid.CreateVersion7(), application.Id, instance.Id, step.Id, step.Role ?? "officer", timeProvider.GetUtcNow()), timeProvider.GetUtcNow(), cancellationToken);
         instance.Status = WorkflowStatus.WaitingHuman;
         await LogAsync(instance, step, "reopened", "applicant answered the request for information", cancellationToken);
@@ -866,6 +930,7 @@ public sealed partial class SvcWorkflowRuntime(
         var hours = step.DueHours ?? (await settings.ActiveAsync(cancellationToken)).Body.CaseHandling?.DefaultDueHours;
         task.DueAt = hours is { } h ? timeProvider.GetUtcNow().AddHours(h) : null;
         await CaseClaims.OpenAsync(unitOfWork.Session, task, timeProvider.GetUtcNow(), cancellationToken);
+        instance.CurrentStepId = step.Id;
         instance.Status = WorkflowStatus.WaitingHuman;
         instance.UpdatedAt = timeProvider.GetUtcNow();
         await LogAsync(instance, step, "waiting", $"task for role {step.Role}", cancellationToken);

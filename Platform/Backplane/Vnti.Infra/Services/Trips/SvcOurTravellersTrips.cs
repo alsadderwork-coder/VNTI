@@ -29,14 +29,10 @@ public sealed class SvcOurTravellersTrips(UnitOfWork vault, SvcAudit vaultAudit,
         TripClearanceStates.Require(status);
         var zone = ((await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings()).Zone;
         var now = timeProvider.GetUtcNow();
-        var range = DateRange.Parse(from, to, zone, now);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).Date);
+        var (first, last) = DateRange.Arrivals(from, to, today);
         var session = vault.Session;
-        var query = session.Query<TravellerTrip>().Where(t => t.Status != TripStatus.Cancelled);
-        if (range is not null)
-        {
-            query = query.Where(t => t.CreatedAt >= range.From && t.CreatedAt < range.To);
-        }
+        var query = session.Query<TravellerTrip>().Where(t => t.Status != TripStatus.Cancelled && t.ArrivalDate >= first && t.ArrivalDate <= last);
 
         if (destination is { Length: > 0 } d)
         {
@@ -48,7 +44,9 @@ public sealed class SvcOurTravellersTrips(UnitOfWork vault, SvcAudit vaultAudit,
         {
             TripClearanceStates.WaitingEntryRight => query.Where(t => t.Status == TripStatus.WaitingEntryRight),
             TripClearanceStates.Clear => query.Where(t => t.Status == TripStatus.Clear),
-            TripClearanceStates.ActionNeeded => query.Where(t => t.Status == TripStatus.ActionNeeded),
+            TripClearanceStates.PassportChanged => query.Where(t => t.Status == TripStatus.ActionNeeded && t.Reasons == Core.Services.Messaging.TripChecks.DocumentReplaced),
+            TripClearanceStates.ActionNeeded => query.Where(t => t.Status == TripStatus.ActionNeeded && (t.Reasons == null || t.Reasons != Core.Services.Messaging.TripChecks.DocumentReplaced)),
+            TripClearanceStates.NeedsOfficer => query.Where(_ => false),
             TripClearanceStates.NoAnswerInTime => query.Where(t => t.Status == TripStatus.Checking && t.ArrivalDate < today),
             TripClearanceStates.Checking => query.Where(t => t.Status == TripStatus.Checking && t.ArrivalDate >= today),
             _ => query,
@@ -57,18 +55,18 @@ public sealed class SvcOurTravellersTrips(UnitOfWork vault, SvcAudit vaultAudit,
         size = Math.Clamp(size, 1, MaxPageSize);
         page = Math.Max(1, page);
         var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderByDescending(t => t.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
+        var rows = await query.OrderBy(t => t.ArrivalDate >= today ? 0 : 1).ThenBy(t => t.ArrivalDate).ThenBy(t => t.CreatedAt).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var ids = rows.Select(r => r.TravellerId).Distinct().ToList();
         var travellers = ids.Count == 0 ? new Dictionary<Guid, Traveller>() : (await session.Query<Traveller>().Where(t => ids.Contains(t.Id)).ToListAsync(cancellationToken)).ToDictionary(t => t.Id);
         var codes = rows.Select(r => FacePhotos.Trip(r.Id)).ToList();
         var withPhoto = codes.Count == 0 ? [] : (await session.Query<TravellerAttachment>().Where(a => codes.Contains(a.RequirementCode) && (a.ContentProtected != null || a.ContentKey != null)).Select(a => a.RequirementCode).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
         await vaultAudit.AppendAsync(session, new AuditEntry(actor, "trips.listed", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip),
-            Reason: $"{rows.Count} of {total}; destination {destination ?? "any"}; status {status ?? "any"}; {from ?? "-"} to {to ?? "-"}", Purpose: "trip-oversight"), cancellationToken);
+            Reason: $"{rows.Count} of {total}; destination {destination ?? "any"}; status {status ?? "any"}; arrivals {first:yyyy-MM-dd} to {last:yyyy-MM-dd}", Purpose: "trip-oversight"), cancellationToken);
         return (rows.Select(r =>
         {
             var personal = travellers.TryGetValue(r.TravellerId, out var t) ? profiles.ReadPersonal(t) : null;
             return new OurTravellerTripView(r.Id, r.TravellerId, personal is null ? null : $"{personal.GivenNames} {personal.Surname}", r.Destination, r.ArrivalDate,
-                TripClearanceStates.Of(r.Status, r.ArrivalDate, today), r.CreatedAt, withPhoto.Contains(FacePhotos.Trip(r.Id)));
+                TripClearanceStates.Of(r.Status, r.ArrivalDate, today, r.Reasons), r.CreatedAt, withPhoto.Contains(FacePhotos.Trip(r.Id)));
         }).ToList(), total);
     }
 

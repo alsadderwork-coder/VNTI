@@ -85,6 +85,12 @@ public abstract class AccessAdministrationControllerBase : ControllerBase
             : Results.Ok(new RiskTestResult([], RiskEvaluator.Evaluate(matrix, input.Facts ?? new Dictionary<string, string?>())));
     }
 
+    /// <summary>ADR-093: the workflows and connections a country's settings may name; empty for a deployment without them.</summary>
+    [HttpGet("settings/choices")]
+    [RequiredPermission(Permissions.SettingsManage)]
+    public async Task<IResult> Choices(CancellationToken ct) =>
+        Results.Ok(HttpContext.RequestServices.GetService(typeof(SvcSettingsChoices)) is SvcSettingsChoices choices ? await choices.GetAsync(ct) : new SettingsChoices([], [], []));
+
     [HttpGet("settings/{id:guid}")]
     [RequiredPermission(Permissions.SettingsManage)]
     public async Task<IResult> Get([FromRoute] Guid id, [FromServices] SvcCountrySettings svc, CancellationToken ct) =>
@@ -111,6 +117,11 @@ public abstract class AccessAdministrationControllerBase : ControllerBase
     public async Task<IResult> Submit([FromRoute] Guid id, [FromServices] SvcCountrySettings svc, CancellationToken ct)
     {
         var user = User;
+        if (HttpContext.RequestServices.GetService(typeof(SvcSettingsChoices)) is SvcSettingsChoices choices)
+        {
+            await choices.RequireUsableAsync((await svc.GetAsync(id, ct)).Body, ct);
+        }
+
         return Results.Ok(await svc.SubmitAsync(id, user.Subject(), ct));
     }
 

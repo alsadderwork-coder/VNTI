@@ -16,6 +16,7 @@ namespace Vnti.Api.Workflow.Controllers;
 [ApiController]
 [CountryScoped]
 [UnitOfWork]
+[CaseScoped]
 [VntiDeployment(VntiHost.Main, StoreKind.Node)]
 public sealed class CaseWorkflowController : ControllerBase
 {
@@ -40,21 +41,12 @@ public sealed class CaseWorkflowController : ControllerBase
     public async Task<IResult> Actions([FromRoute] Guid id, [FromServices] SvcWorkflowRuntime svc, CancellationToken ct) =>
         Results.Ok(await svc.ActionsAsync(id, ct));
 
-    [HttpPost("applications/{id:guid}/workflow/return")]
+    // ADR-092: replaces "return to a step" and "stop the workflow".
+    [HttpPost("applications/{id:guid}/workflow/run-again")]
     [RequiredPermission(Permissions.WorkflowControl)]
-    public async Task<IResult> ReturnToStep([FromRoute] Guid id, [FromBody] ReturnToStepInput input, [FromServices] SvcWorkflowRuntime svc, CancellationToken ct)
+    public async Task<IResult> RunAgain([FromRoute] Guid id, [FromBody] ReasonedInput input, [FromServices] SvcWorkflowRuntime svc, CancellationToken ct)
     {
-        var user = User;
-        await svc.ReturnToStepAsync(id, input, user.Subject(), ct);
-        return Results.NoContent();
-    }
-
-    [HttpPost("applications/{id:guid}/workflow/terminate")]
-    [RequiredPermission(Permissions.WorkflowControl)]
-    public async Task<IResult> Terminate([FromRoute] Guid id, [FromBody] ReasonedInput input, [FromServices] SvcWorkflowRuntime svc, CancellationToken ct)
-    {
-        var user = User;
-        await svc.TerminateAsync(id, input.Reason, user.Subject(), ct);
+        await svc.RunAgainAsync(id, input.Reason, User.Subject(), ct);
         return Results.NoContent();
     }
 }

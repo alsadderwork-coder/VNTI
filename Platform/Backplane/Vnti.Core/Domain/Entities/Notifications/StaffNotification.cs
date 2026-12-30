@@ -15,6 +15,9 @@ public class StaffNotification
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset? ReadAt { get; set; }
 
+    /// <summary>ADR-094: which message of the platform this is, so the portal shows it in the reader's language; null for a workflow's own text.</summary>
+    public virtual string? Code { get; set; }
+
     protected StaffNotification()
     {
     }

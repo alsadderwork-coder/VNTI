@@ -13,11 +13,12 @@
 	import Pager from '#lib/Pager.svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
+	import { tripVariant } from '#lib/cases/trips.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const { t, f } = $derived(i18n(page.data.locale));
-	const variant = (s: string) => (s === 'Clear' ? 'success' : s === 'ActionNeeded' ? 'destructive' : s === 'NoAnswerInTime' || s === 'WaitingEntryRight' ? 'outline' : 'warning') as never;
+	const variant = (s: string) => tripVariant(s) as never;
 	const tabHref = (tab: string) => `/trips?tab=${tab}`;
 </script>
 
@@ -40,10 +41,10 @@
 
 	<FilterCard submitLabel={t('ui.search')} resetLabel={t('ui.reset')} resetHref={tabHref(data.tab)}>
 		<input type="hidden" name="tab" value={data.tab} />
-		<DateRange range={data.range} />
+		<DateRange range={data.range} future labels={{ from: t('trips.arrivalFrom'), to: t('trips.arrivalTo') }} />
 		<Label>{t('apps.status')}<Select name="status" value={data.status}>
 			<option value="">{t('apps.all')}</option>
-			{#each ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime', ...(data.tab === 'ours' ? ['WaitingEntryRight'] : [])] as s (s)}<option value={s}>{t(`trips.status.${s}`)}</option>{/each}
+			{#each [...(data.tab === 'in' ? ['NeedsOfficer'] : []), 'Checking', 'Clear', 'ActionNeeded', 'PassportChanged', 'NoAnswerInTime', ...(data.tab === 'ours' ? ['WaitingEntryRight'] : [])] as s (s)}<option value={s}>{t(`trips.status.${s}`)}</option>{/each}
 		</Select></Label>
 		{#if data.tab === 'ours'}<Label>{t('trips.destination')}<Input name="destination" value={data.destination} maxlength={2} placeholder="JM" /></Label>{/if}
 	</FilterCard>
@@ -54,13 +55,13 @@
 		{:else}
 			<Table columns={[t('trips.photo'), t('trips.traveller'), t('trips.arrival'), t('trips.travel'), t('trips.purpose'), t('apps.status'), t('trips.requested')]}>
 				{#each data.arriving as trip (trip.id)}
-					<tr>
+					<tr class={[trip.awaitingOfficer && 'bg-warning-subtle/50']}>
 						<td>{@render photo(trip.photoId ? `/applications/${trip.applicationId}/attachments/${trip.photoId}` : null, trip.applicantName || trip.applicationNumber)}</td>
-						<td><a class="font-medium text-primary underline-offset-4 hover:underline" href={`/applications/${trip.applicationId}`}><bdi>{trip.applicantName || trip.applicationNumber}</bdi></a><div class="font-mono text-xs text-muted-foreground">{trip.applicationNumber} · {trip.nationality}</div></td>
-						<td dir="ltr">{trip.arrivalDate}</td>
+						<td><a class="font-medium text-primary underline-offset-4 hover:underline" href={`/trips/${trip.id}`}><bdi>{trip.applicantName || trip.applicationNumber}</bdi></a><div class="font-mono text-xs text-muted-foreground">{trip.applicationNumber} · {trip.nationality}</div></td>
+						<td>{f.date(trip.arrivalDate)}</td>
 						<td>{t(`case.trips.mode.${trip.mode}` as never)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</td>
 						<td>{trip.purpose ?? '-'}{trip.stayDays ? ` · ${t('case.trips.stay', { days: trip.stayDays })}` : ''}</td>
-						<td><Badge variant={variant(trip.status)}>{t(`trips.status.${trip.status}`)}</Badge>{#if trip.awaitingOfficer}<div class="mt-1 text-xs text-muted-foreground">{t('trips.awaitingOfficer')}</div>{/if}</td>
+						<td><Badge variant={variant(trip.status)}>{t(`trips.status.${trip.status}`)}</Badge></td>
 						<td class="text-xs text-muted-foreground">{f.dateTime(trip.requestedAt)}</td>
 					</tr>
 				{/each}
@@ -75,7 +76,7 @@
 					<td>{@render photo(trip.hasPhoto ? `/trips/${trip.id}/photo` : null, trip.travellerName ?? t('trips.traveller'))}</td>
 					<td><bdi>{trip.travellerName ?? '-'}</bdi></td>
 					<td>{trip.destination}</td>
-					<td dir="ltr">{trip.arrivalDate}</td>
+					<td>{f.date(trip.arrivalDate)}</td>
 					<td><Badge variant={variant(trip.status)}>{t(`trips.status.${trip.status}`)}</Badge></td>
 					<td class="text-xs text-muted-foreground">{f.dateTime(trip.requestedAt)}</td>
 				</tr>

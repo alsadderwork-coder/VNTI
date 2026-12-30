@@ -32,6 +32,7 @@ namespace Vnti.Infra.Services.Identity;
 /// </summary>
 public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, SvcAccountAuth auth, HomeSettings home, SvcCatalogue catalogue, TimeProvider timeProvider)
 {
+    private const int MaxName = 200;
     public static readonly TimeSpan CodeLifetime = TimeSpan.FromMinutes(30);
 
     public async Task<Guid> RegisterAsync(string email, string password, string displayName, string? language, CancellationToken cancellationToken, string? nationality = null)
@@ -41,8 +42,15 @@ public sealed class SvcTravellerAccounts(UnitOfWork vault, SvcAudit vaultAudit, 
             throw ServiceProblemException.Invalid("email", "a valid email address is required");
         }
 
+        // ADR-096: the name is asked once, here, and fills the profile's name field; one word is a complete name (Doc 9303 Part 3).
+        var name = string.Join(' ', (displayName ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (name.Length is 0 or > MaxName || !name.Any(char.IsLetter) || name.Any(c => char.IsControl(c) || char.IsDigit(c)))
+        {
+            throw ServiceProblemException.Invalid("displayName", $"your name as written in the passport is required, at most {MaxName} characters");
+        }
+
         var registered = nationality is null ? null : await CheckNationalityAsync(nationality, cancellationToken);
-        var account = await auth.CreateAsync(AccountKind.Traveller, email, password, Roles.Traveller, string.IsNullOrWhiteSpace(displayName) ? email : displayName.Trim(), null, emailVerified: false, cancellationToken);
+        var account = await auth.CreateAsync(AccountKind.Traveller, email, password, Roles.Traveller, name, null, emailVerified: false, cancellationToken);
         var traveller = Traveller.Create(Guid.CreateVersion7(), account.Id, TravellerNotices.Normalise(language), timeProvider.GetUtcNow());
         traveller.RegisteredNationality = registered;
         traveller.Nationality = registered;

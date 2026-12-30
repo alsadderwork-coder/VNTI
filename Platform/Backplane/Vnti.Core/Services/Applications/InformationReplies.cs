@@ -30,6 +30,22 @@ public static class InformationReplies
         return questions.Where(q => answers.ContainsKey(q.Id)).ToDictionary(q => q.Id, q => (answers[q.Id] ?? string.Empty).Trim(), StringComparer.Ordinal);
     }
 
+    /// <summary>The form's answers with the labels they were asked with; a choice reads as its label.</summary>
+    public static IReadOnlyList<(string Field, string Label, string Value)> Labelled(InformationForm? form, IReadOnlyDictionary<string, string>? answers) =>
+        form is null || answers is null ? [] : [.. form.Layout.Questions(form.DefaultLanguage).Where(q => answers.ContainsKey(q.Id)).Select(q =>
+        {
+            var value = answers[q.Id];
+            var option = q.Kind == QuestionDefinition.Choice && q.Lookup is { } lookup ? form.Lookups?.GetValueOrDefault(lookup)?.FirstOrDefault(o => o.Code == value) : null;
+            return (q.Id, q.Label, option?.Label.For(form.DefaultLanguage) ?? value);
+        })];
+
+    /// <summary>The name the request gave the document with this code.</summary>
+    public static string NameOf(InformationRequestView request, string code)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return (request.Documents ?? []).Where((_, i) => DocumentCode(i) == code).FirstOrDefault()?.Name ?? code;
+    }
+
     /// <summary>What is wrong with an answer: missing text, a required document or form field, a bad choice.</summary>
     public static IReadOnlyList<string> Problems(InformationRequestView request, string? response, IReadOnlyDictionary<string, string> formAnswers, IReadOnlyCollection<string> documentCodes)
     {

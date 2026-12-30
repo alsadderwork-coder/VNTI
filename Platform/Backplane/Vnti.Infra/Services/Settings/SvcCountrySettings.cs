@@ -40,11 +40,14 @@ public sealed record BrandingSettings(
 /// </summary>
 /// <param name="DecisionReasons">ADR-063 (walkthrough item 13): the reasons an officer picks from when deciding; null keeps <see cref="DecisionReason.Defaults"/>.</param>
 /// <param name="TimeZone">OP item 1: IANA zone of the country; list date ranges are its local days. Null or unknown: UTC.</param>
-/// <param name="ClaimIdleHours">OP item 7: a claim with no activity for this many hours is released by the job; null turns it off.</param>
+/// <param name="ClaimIdleHours">Before ADR-092 the release time was in hours. Read once from settings written then; see <see cref="ClaimReleaseMinutes"/>.</param>
 /// <param name="ScreeningWorkflow">OP item 11: code of the workflow that screens every application on receipt, before officer review; null: none.</param>
 /// <param name="RequestResponseDays">OP item 18: days this country aims to answer another member's request in; overdue is flagged on both sides.</param>
 /// <param name="LegalBases">OP item 13: the legal bases an officer picks from when asking another member (EN/AR); null keeps the defaults.</param>
 /// <param name="StatusReasons">OP item 22: the reasons a supervisor picks from to suspend, revoke or reinstate an authorisation; null keeps the defaults.</param>
+/// <param name="ClaimIdleMinutes">ADR-092: a claim with no activity for this many minutes is released; 0 turns it off; null: never set.</param>
+/// <param name="AfterApproval">ADR-094: who may suspend, reinstate and revoke an approval, and which of it needs a supervisor.</param>
+/// <param name="PreselectGrantReason">ADR-092: "Grant" opens with the reason "All requirements are met" chosen, when nothing on the case speaks against it.</param>
 public sealed record CaseHandlingSettings(
     int? DefaultDueHours = null,
     int RfiDefaultDays = 14,
@@ -54,8 +57,25 @@ public sealed record CaseHandlingSettings(
     string? ScreeningWorkflow = null,
     int RequestResponseDays = 10,
     IReadOnlyList<CodedLabel>? LegalBases = null,
-    IReadOnlyList<StatusReason>? StatusReasons = null)
+    IReadOnlyList<StatusReason>? StatusReasons = null,
+    int? ClaimIdleMinutes = null,
+    AfterApprovalSettings? AfterApproval = null,
+    bool PreselectGrantReason = true)
 {
+    public const int DefaultClaimMinutes = 30;
+    private const int FormerDefaultClaimHours = 8;
+
+    /// <summary>
+    /// ADR-092: minutes without activity after which a claim is released; 0: never. Settings from before keep the hours a
+    /// country chose; the old default of 8 hours becomes the new default.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public int ClaimReleaseMinutes => ClaimIdleMinutes ?? (ClaimIdleHours is not { } hours ? 0 : hours == FormerDefaultClaimHours ? DefaultClaimMinutes : hours * 60);
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    public AfterApprovalSettings AfterApprovalRules => AfterApproval ?? new AfterApprovalSettings();
+
+
     public IReadOnlyList<DecisionReason> Reasons => DecisionReasons is { Count: > 0 } list ? list : DecisionReason.Defaults;
 
     public IReadOnlyList<CodedLabel> LegalBasisList => LegalBases is { Count: > 0 } list ? list : CodedLabel.DefaultLegalBases;
@@ -63,6 +83,66 @@ public sealed record CaseHandlingSettings(
     public IReadOnlyList<StatusReason> StatusReasonList => StatusReasons is { Count: > 0 } list ? list : StatusReason.Defaults;
 
     public TimeZoneInfo Zone => Vnti.Core.Services.Common.DateRange.Zone(TimeZone);
+}
+
+/// <summary>
+/// ADR-094: what an officer (may decide applications) and a supervisor (manages authorisations) may do with an approval.
+/// Each value is one of <see cref="NotAllowed"/>, <see cref="NeedsApproval"/> and <see cref="AtOnce"/>; a supervisor is never "not allowed".
+/// </summary>
+public sealed record AfterApprovalSettings(
+    string OfficerSuspend = AfterApprovalSettings.AtOnce,
+    string OfficerReinstate = AfterApprovalSettings.NotAllowed,
+    string OfficerRevoke = AfterApprovalSettings.NeedsApproval,
+    string SupervisorSuspend = AfterApprovalSettings.AtOnce,
+    string SupervisorReinstate = AfterApprovalSettings.AtOnce,
+    string SupervisorRevoke = AfterApprovalSettings.AtOnce)
+{
+    public const string NotAllowed = "not-allowed";
+    public const string NeedsApproval = "needs-approval";
+    public const string AtOnce = "at-once";
+
+    /// <summary>The rule for an action (a <see cref="StatusReason"/> action code) of an officer or a supervisor.</summary>
+    public string For(string action, bool supervisor) => action switch
+    {
+        StatusReason.Suspend => supervisor ? SupervisorSuspend : OfficerSuspend,
+        StatusReason.Reinstate => supervisor ? SupervisorReinstate : OfficerReinstate,
+        StatusReason.Revoke => supervisor ? SupervisorRevoke : OfficerRevoke,
+        _ => NotAllowed,
+    };
+
+    public IEnumerable<string> Problems()
+    {
+        if (new[] { OfficerSuspend, OfficerReinstate, OfficerRevoke }.Any(v => v is not (NotAllowed or NeedsApproval or AtOnce)))
+        {
+            yield return "after an approval, an officer's rule is not-allowed, needs-approval or at-once";
+        }
+
+        if (new[] { SupervisorSuspend, SupervisorReinstate, SupervisorRevoke }.Any(v => v is not (NeedsApproval or AtOnce)))
+        {
+            yield return "after an approval, a supervisor's rule is needs-approval or at-once";
+        }
+    }
+}
+
+/// <summary>ADR-093: how this country handles a trip it is asked to clear.</summary>
+/// <param name="Workflow">The published workflow block every trip runs; null: the trip path of the service the traveller was approved under.</param>
+/// <param name="AutoClear">Whether a trip without a finding is cleared without an officer; null: as the service's workflow says.</param>
+/// <param name="AskFines">Whether this country's own national system is asked for unpaid fines when a trip arrives.</param>
+/// <param name="FinesConnection">The named connection (Workflow > Connections) of that national system; it must be approved for personal data.</param>
+public sealed record TripSettings(string? Workflow = null, bool? AutoClear = null, bool AskFines = false, string? FinesConnection = null)
+{
+    public IEnumerable<string> Problems()
+    {
+        if (Workflow is { Length: > 60 } || FinesConnection is { Length: > 60 })
+        {
+            yield return "trip workflow and fines connection are at most 60 characters";
+        }
+
+        if (AskFines && string.IsNullOrWhiteSpace(FinesConnection))
+        {
+            yield return "choose the connection that answers about unpaid fines";
+        }
+    }
 }
 
 /// <summary>A country-managed lookup entry: a stable code and its label in each language (OP items 13, 22).</summary>
@@ -141,9 +221,14 @@ public sealed record DecisionReason(string Code, string Outcome, LocalText Label
     public const string Refuse = "refuse";
     public const int MaxReasons = 50;
 
+    /// <summary>ADR-092: the reason "Grant" opens with, and the one for a case approved although not everything passed.</summary>
+    public const string CriteriaMet = "criteria-met";
+    public const string OfficerReview = "officer-review";
+
     public static readonly IReadOnlyList<DecisionReason> Defaults =
     [
-        new("criteria-met", Grant, LocalText.Of(("en", "All requirements are met"), ("ar", "استُوفيت جميع المتطلبات"))),
+        new(CriteriaMet, Grant, LocalText.Of(("en", "All requirements are met"), ("ar", "استُوفيت جميع المتطلبات"))),
+        new(OfficerReview, Grant, LocalText.Of(("en", "Approved after officer review"), ("ar", "تمت الموافقة بعد مراجعة الضابط"))),
         new("identity-not-established", Refuse, LocalText.Of(("en", "Your identity could not be confirmed"), ("ar", "تعذّر تأكيد هويتك"))),
         new("documents-insufficient", Refuse, LocalText.Of(("en", "Documents were missing or not sufficient"), ("ar", "المستندات ناقصة أو غير كافية"))),
         new("eligibility-not-met", Refuse, LocalText.Of(("en", "The eligibility requirements were not met"), ("ar", "لم تُستوفَ شروط الأهلية"))),
@@ -214,6 +299,7 @@ public sealed record EvidenceSettings(decimal? MinFaceMatchConfidence = null);
 /// <param name="ClearanceWindowHours">ADR-063 (walkthrough item 14): how many hours before departure a traveller may ask for trip clearance.</param>
 /// <param name="TravellerNoteFreeText">ADR-063 (walkthrough item 13): an officer may add free text to the note the traveller sees.</param>
 /// <param name="ShowRefusalReason">ADR-089: the traveller reads the reason of a refusal; off: this country does not send it to the hosting country at all. The reason of an approval is never sent.</param>
+/// <param name="SendRiskLevel">ADR-095: with this country's approval of its citizen, the other destinations get its risk level (the level only) and the officer's note to them.</param>
 public sealed record ApplicationPreferences(
     bool AcceptNonMemberNationals = true,
     int ReapplyAfterDays = 0,
@@ -225,7 +311,8 @@ public sealed record ApplicationPreferences(
     int ClearanceWindowHours = ApplicationPreferences.DefaultClearanceWindowHours,
     bool TravellerNoteFreeText = true,
     IReadOnlyList<DocumentBlock>? WithheldDocuments = null,
-    bool ShowRefusalReason = true)
+    bool ShowRefusalReason = true,
+    bool SendRiskLevel = true)
 {
     /// <summary>Ahmad 23 December 2026: a trip is added at most 7 days before departure, unless the country sets another window.</summary>
     public const int DefaultClearanceWindowHours = 168;
@@ -264,9 +351,9 @@ public sealed record DocumentBlock(string Destination, string DocumentType)
     }
 }
 
-public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null, ApplicationPreferences? Applications = null, Vnti.Core.Services.Assessments.RiskMatrixSettings? Risk = null)
+public sealed record CountrySettingsBody(BrandingSettings? Branding = null, CaseHandlingSettings? CaseHandling = null, EvidenceSettings? Evidence = null, ApplicationPreferences? Applications = null, Vnti.Core.Services.Assessments.RiskMatrixSettings? Risk = null, TripSettings? Trips = null)
 {
-    public static readonly CountrySettingsBody Defaults = new(new BrandingSettings(), new CaseHandlingSettings(), new EvidenceSettings(), new ApplicationPreferences(), Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty);
+    public static readonly CountrySettingsBody Defaults = new(new BrandingSettings(), new CaseHandlingSettings(), new EvidenceSettings(), new ApplicationPreferences(), Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty, new TripSettings());
 }
 
 public sealed record CountrySettingsView(Guid Id, int VersionNumber, string Name, string? Description, SettingsStatus Status, CountrySettingsBody Body, string CreatedBy, DateTimeOffset CreatedAt, string? SubmittedBy, DateTimeOffset? SubmittedAt, string? ActivatedBy, DateTimeOffset? ActivatedAt);
@@ -436,7 +523,8 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         WithReasons(body.CaseHandling ?? new CaseHandlingSettings()),
         body.Evidence ?? new EvidenceSettings(),
         body.Applications ?? new ApplicationPreferences(),
-        body.Risk ?? Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty);
+        body.Risk ?? Vnti.Core.Services.Assessments.RiskMatrixSettings.Empty,
+        body.Trips ?? new TripSettings());
 
     // ADR-063: the reason list in force is always written out, so an editor starts from it.
     private static CaseHandlingSettings WithReasons(CaseHandlingSettings handling) => handling with
@@ -444,6 +532,9 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
         DecisionReasons = handling.Reasons,
         LegalBases = handling.LegalBasisList,
         StatusReasons = handling.StatusReasonList,
+        ClaimIdleMinutes = handling.ClaimReleaseMinutes,
+        ClaimIdleHours = null,
+        AfterApproval = handling.AfterApprovalRules,
     };
 
     public static CountrySettingsBody Parse(string json) => JsonSerializer.Deserialize<CountrySettingsBody>(json, Json) ?? CountrySettingsBody.Defaults;
@@ -498,10 +589,13 @@ public sealed partial class SvcCountrySettings(UnitOfWork unitOfWork, SvcAudit a
             problems.Add($"time zone '{c.TimeZone}' is not a known IANA zone");
         }
 
-        if (c.ClaimIdleHours is < 1 or > 720 || c.RequestResponseDays is < 1 or > 90)
+        if (c.ClaimReleaseMinutes is not 0 and (< 5 or > 43_200) || c.RequestResponseDays is < 1 or > 90)
         {
-            problems.Add("claim release 1 to 720 hours, request response target 1 to 90 days");
+            problems.Add("claim release 5 to 43200 minutes (0: never), request response target 1 to 90 days");
         }
+
+        problems.AddRange(c.AfterApprovalRules.Problems());
+        problems.AddRange((body.Trips ?? new TripSettings()).Problems());
 
         if (c.ScreeningWorkflow is { Length: > 60 })
         {

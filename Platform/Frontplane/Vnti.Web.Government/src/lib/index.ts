@@ -22,6 +22,8 @@ export const statusVariant = (status: string) =>
 		RequiresRelink: 'warning',
 		UnderReconsideration: 'warning',
 		UnderReview: 'default',
+		Resubmitted: 'warning',
+		AwaitingSupervisor: 'warning',
 		Unknown: 'secondary'
 	})[status] ?? 'secondary';
 

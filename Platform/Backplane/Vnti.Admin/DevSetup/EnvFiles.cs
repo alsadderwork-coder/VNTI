@@ -95,6 +95,9 @@ public static class EnvFiles
     /// <summary>ADR-075: the start of the line that lets a local stack, and no other, compare with a chip it cannot verify.</summary>
     public const string CompareUnverifiedChips = "Home__IdentityCapture__CompareUnverifiedChips=";
 
+    /// <summary>ADR-093: the simulated national register may receive the passport, which the question about fines needs.</summary>
+    public const string NationalRegisterPersonalData = "Workflow__Connections__national-register__PersonalData=";
+
     /// <summary>The nationality code of a generated country: the demo table, else a synthetic code (X + the alpha-2 code).</summary>
     public static string Nationality(string country) => DemoCountries.Find(country)?.Nationality ?? $"X{country.ToUpperInvariant()}";
 
@@ -234,9 +237,10 @@ public static class EnvFiles
                 .AppendLine($"Payments__WebhookSecret={node.WebhookSecret}")
                 .AppendLine($"Payments__PlatformFeeSchedulePath={(set.PlatformFees.TryGetValue(node.Country, out var fee) ? InContainer(fee) : string.Empty)}")
                 .AppendLine("Providers__SimulatorBaseUrl=http://simulators:8080/")
-                // ADR-038 D3: one named connection for HTTP steps, pointing at the simulated national register; no secret.
+                // ADR-038 D3: one named connection for HTTP steps, pointing at the simulated national register; no secret. ADR-093: it also answers about fines, for which it gets the passport.
                 .AppendLine($"Workflow__Connections__national-register__BaseUrl=http://simulators:8080/national/v1/{node.Country}/")
                 .AppendLine("Workflow__Connections__national-register__Description=Simulated national register (demo)")
+                .AppendLine($"{NationalRegisterPersonalData}true")
                 .AppendLine("Workflow__AllowedHosts__0=simulators")
                 .AppendLine("Seed__SampleProducts=true")
                 .AppendLine("Seed__CountryPack=true")

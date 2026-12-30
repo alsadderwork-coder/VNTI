@@ -5,7 +5,7 @@
 	import Alert from '@vnti/ui/alert.svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import EmptyState from '@vnti/ui/empty-state.svelte';
-	import { ShieldCheck, ArrowRight, Receipt, Paperclip, Repeat, CalendarClock, Plus, Pencil, Workflow } from '@lucide/svelte';
+	import { ShieldCheck, ArrowRight, Receipt, Paperclip, Repeat, CalendarClock, Plus, Pencil, Workflow, Luggage } from '@lucide/svelte';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import { mainService } from '#lib/preclearance.js';
@@ -62,6 +62,7 @@
 						<form method="POST" action="?/newVersion"><input type="hidden" name="id" value={service.versions[0].id} /><Button size="sm" type="submit"><Pencil class="size-4" />{t('pcl.change')}</Button></form>
 					{/if}
 					<a class={buttonClass('outline', 'sm')} href={`/workflows/${shown.id}`}><Workflow class="size-4" />{t('pcl.workflow')}</a>
+					<a class={buttonClass('outline', 'sm')} href={`/workflows/${shown.id}?tab=trip`}><Luggage class="size-4" />{t('pcl.tripWorkflow')}</a>
 				</div>
 			</div>
 			<dl class="grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">

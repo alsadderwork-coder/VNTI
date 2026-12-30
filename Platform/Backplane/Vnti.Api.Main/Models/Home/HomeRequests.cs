@@ -13,6 +13,7 @@ public sealed record EmployerRequest(EmployerV1? Employer);
 public sealed record ContactRequest(ContactDetailsV1? Contact);
 
 /// <param name="Nationality">ADR-063 (walkthrough item 2): alpha-3, chosen on the start page; checked before the account exists.</param>
+/// <param name="DisplayName">ADR-096: the name as written in the passport; it fills the profile's name field.</param>
 public sealed record RegisterRequest(string Email, string Password, string? DisplayName, string? Language = null, string? Nationality = null);
 
 public sealed record LanguageRequest(string Language);
@@ -21,7 +22,8 @@ public sealed record VerifyEmailRequest(string Email, string Code);
 
 public sealed record EmailRequest(string Email);
 
-public sealed record SignInRequest(string Email, string Password);
+/// <param name="Remember">ADR-096: "Remember me": the sign-in lasts 30 days since its last use.</param>
+public sealed record SignInRequest(string Email, string Password, bool Remember = false);
 
 public sealed record RefreshRequest(string RefreshToken);
 

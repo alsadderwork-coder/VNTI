@@ -27,4 +27,7 @@ public enum DraftStatus
 
     /// <summary>OP item 20: the destination suspended the authorisation; it may be reinstated, unlike Revoked.</summary>
     Suspended,
+
+    /// <summary>ADR-092: the traveller answered the country's question; it stays until the country decides or asks again.</summary>
+    Resubmitted,
 }

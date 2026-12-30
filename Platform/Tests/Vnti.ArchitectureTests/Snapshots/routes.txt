@@ -41,6 +41,7 @@ main home GET /api/platform/roles roles.manage
 main home GET /api/platform/roles/assignable users.manage
 main home GET /api/platform/roles/catalogue roles.manage
 main home GET /api/platform/settings settings.manage
+main home GET /api/platform/settings/choices settings.manage
 main home GET /api/platform/settings/{id:guid} settings.manage
 main home GET /api/platform/travellers/{travellerId:guid}/photos/{kind} dedup.review
 main home GET /api/platform/trips trips.read
@@ -178,7 +179,7 @@ main node GET /api/countries/{countryCode}/audit/entries audit.read country
 main node GET /api/countries/{countryCode}/audit/head audit.read country
 main node GET /api/countries/{countryCode}/audit/verify audit.read country
 main node GET /api/countries/{countryCode}/authorisations authorisations.manage country
-main node GET /api/countries/{countryCode}/authorisations/reasons authorisations.manage country
+main node GET /api/countries/{countryCode}/authorisations/reasons applications.read country
 main node GET /api/countries/{countryCode}/carrier-policy verifiers.manage country
 main node GET /api/countries/{countryCode}/country-profile applications.read country
 main node GET /api/countries/{countryCode}/cross-border-requests/incoming cross-border.decide country
@@ -217,9 +218,11 @@ main node GET /api/countries/{countryCode}/roles/catalogue roles.manage country
 main node GET /api/countries/{countryCode}/search/authorisations applications.read country
 main node GET /api/countries/{countryCode}/search/cases applications.read country
 main node GET /api/countries/{countryCode}/settings settings.manage country
+main node GET /api/countries/{countryCode}/settings/choices settings.manage country
 main node GET /api/countries/{countryCode}/settings/{id:guid} settings.manage country
 main node GET /api/countries/{countryCode}/staff-notifications applications.read country
 main node GET /api/countries/{countryCode}/trip-clearances applications.read country
+main node GET /api/countries/{countryCode}/trip-clearances/{id:guid} applications.read country
 main node GET /api/countries/{countryCode}/users users.manage country
 main node GET /api/countries/{countryCode}/users/{id:guid}/access roles.manage country
 main node GET /api/countries/{countryCode}/verifiers verifiers.manage country
@@ -244,21 +247,22 @@ main node GET /oid4vp/request/{id} anonymous limit:sign-in
 main node GET /settings/v1/branding anonymous
 main node GET /statuslists/1 anonymous
 main node POST /api/countries/{countryCode}/applications/claim-next applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/activity applications.read country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/claim applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/decision applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/employer-review applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/information-requests applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/legal-hold authorisations.manage country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/open applications.read country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/reassign applications.supervise country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/release applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/screening-hits/{hitId:guid}/resolve applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/trips/{checkId:guid}/decision applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/events applications.decide country
-main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/return workflow.control country
-main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/terminate workflow.control country
-main node POST /api/countries/{countryCode}/authorisations/{id:guid}/revocation/approve authorisations.manage country
-main node POST /api/countries/{countryCode}/authorisations/{id:guid}/revocation/cancel authorisations.manage country
-main node POST /api/countries/{countryCode}/authorisations/{id:guid}/status authorisations.manage country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/workflow/run-again workflow.control country
+main node POST /api/countries/{countryCode}/authorisations/{id:guid}/request/approve authorisations.manage country
+main node POST /api/countries/{countryCode}/authorisations/{id:guid}/request/cancel applications.read country
+main node POST /api/countries/{countryCode}/authorisations/{id:guid}/status applications.read country
 main node POST /api/countries/{countryCode}/carrier-policy verifiers.manage country
 main node POST /api/countries/{countryCode}/country-profile/republish products.manage country
 main node POST /api/countries/{countryCode}/cross-border-requests cross-border.request country

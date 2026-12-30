@@ -4,13 +4,13 @@
 	officer is back on the table. Used by the home country and by every destination, which share this page.
 -->
 <script lang="ts" module>
-	export type CaseAction = 'grant' | 'refuse' | 'rfi' | 'employerReview' | 'returnToStep' | 'terminate';
+	export type CaseAction = 'grant' | 'refuse' | 'rfi' | 'employerReview' | 'runAgain';
 </script>
 
 <script lang="ts">
 	import { enhance } from '@vnti/ui/enhance';
 	import { page } from '$app/state';
-	import { Ban, Briefcase, CircleCheck, CircleX, FileQuestion, Undo2 } from '@lucide/svelte';
+	import { Briefcase, CircleCheck, CircleX, FileQuestion, RotateCw } from '@lucide/svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Dialog from '@vnti/ui/dialog.svelte';
@@ -21,20 +21,18 @@
 	import { pick } from '@vnti/ui/content-languages';
 	import { i18n } from '#lib/i18n.js';
 	import type { CountryFormSummary } from '#lib/forms/types.js';
-	import type { CaseDetail, RequestableDocument, WorkflowActions } from '#lib/types.js';
+	import type { CaseDetail, RequestableDocument } from '#lib/types.js';
 
 	let {
 		open = $bindable(false),
 		available,
 		detail,
-		workflow,
 		forms,
 		documents
 	}: {
 		open?: boolean;
 		available: CaseAction[];
 		detail: CaseDetail;
-		workflow: WorkflowActions | null;
 		forms: CountryFormSummary[];
 		/** What may be asked for: the country's lookup and the additional documents. */
 		documents: RequestableDocument[];
@@ -46,8 +44,7 @@
 		refuse: { icon: CircleX, tone: 'text-destructive bg-destructive/10', on: 'border-destructive bg-destructive/5 ring-destructive/30' },
 		rfi: { icon: FileQuestion, tone: 'text-primary bg-primary/10', on: 'border-primary bg-primary/5 ring-primary/30' },
 		employerReview: { icon: Briefcase, tone: 'text-primary bg-primary/10', on: 'border-primary bg-primary/5 ring-primary/30' },
-		returnToStep: { icon: Undo2, tone: 'text-primary bg-primary/10', on: 'border-primary bg-primary/5 ring-primary/30' },
-		terminate: { icon: Ban, tone: 'text-destructive bg-destructive/10', on: 'border-destructive bg-destructive/5 ring-destructive/30' }
+		runAgain: { icon: RotateCw, tone: 'text-primary bg-primary/10', on: 'border-primary bg-primary/5 ring-primary/30' }
 	} as const;
 	const maxDocuments = 10;
 
@@ -55,8 +52,10 @@
 	// One possible action needs no choice.
 	const action = $derived(picked && available.includes(picked) ? picked : available.length === 1 ? available[0] : null);
 	const post = $derived(action === 'grant' || action === 'refuse' ? 'decide' : action);
-	const danger = $derived(action === 'refuse' || action === 'terminate');
+	const danger = $derived(action === 'refuse');
 	const reasons = $derived((detail.decisionReasons ?? []).filter((r) => r.outcome === action));
+	// ADR-092: Grant opens with the country's usual reason, unless something in the case speaks against it. Refuse never does.
+	const preselected = $derived(action === 'grant' ? (reasons.find((r) => r.code === detail.preselectedGrantReason)?.code ?? null) : null);
 	let asked = $state<string[]>([]);
 	let optional = $state<string[]>([]);
 	const additional = $derived(asked.some((c) => c.startsWith('additional-')));
@@ -109,12 +108,16 @@
 					{#if post === 'decide'}
 						<input type="hidden" name="outcome" value={action === 'grant' ? 'Grant' : 'Refuse'} />
 						<Label>{t('case.decision.reason')}<Select name="reasonCode" required>
-							<option value="" disabled selected>{t('case.decision.reasonPick')}</option>
-							{#each reasons as r (r.code)}<option value={r.code}>{pick(r.label, page.data.locale)}</option>{/each}
+							<option value="" disabled selected={!preselected}>{t('case.decision.reasonPick')}</option>
+							{#each reasons as r (r.code)}<option value={r.code} selected={r.code === preselected}>{pick(r.label, page.data.locale)}</option>{/each}
 						</Select><span class="text-xs font-normal text-muted-foreground">{t(action === 'grant' ? 'case.decision.reasonGrant' : (detail.refusalReasonShown ?? true) ? 'case.decision.reasonShown' : 'case.decision.reasonHidden')}</span></Label>
 						<Label>{t('case.decision.internalNote')}<Textarea name="reasonText" rows={2} required={action === 'refuse'} /><span class="text-xs font-normal text-muted-foreground">{t('case.decision.internalNoteHelp')}</span></Label>
 						{#if detail.travellerNoteAllowed}
 							<Label>{t('case.decision.travellerNote')}<Textarea name="travellerNote" rows={2} maxlength={1000} /><span class="text-xs font-normal text-muted-foreground">{t('case.decision.travellerNoteHelp')}</span></Label>
+						{/if}
+						{#if detail.tellsOtherCountries}
+							<!-- ADR-095: the level itself goes by the country's setting; this note is the only free text other countries get. -->
+							<Label>{t('case.decision.countriesNote')}<Textarea name="noteForCountries" rows={2} maxlength={1000} /><span class="text-xs font-normal text-muted-foreground">{t('case.decision.countriesNoteHelp')}</span></Label>
 						{/if}
 					{:else if action === 'rfi'}
 						<fieldset>
@@ -148,10 +151,8 @@
 					{:else if action === 'employerReview'}
 						<Label>{t('case.employer.note')}<Textarea name="reason" rows={2} required maxlength={1000} /></Label>
 					{:else}
-						{#if action === 'returnToStep'}
-							<Label>{t('wfc.returnTo')}<Select name="stepId" required>{#each workflow?.returnTargets ?? [] as target (target.stepId)}<option value={target.stepId}>{target.name ?? target.stepId} ({target.type})</option>{/each}</Select></Label>
-						{/if}
-						<Label>{t('wfc.reason')}<Textarea name="reason" required minlength={3} rows={2} /></Label>
+						<p class="text-sm text-muted-foreground">{t('case.action.runAgain.text')}</p>
+						<Label>{t('common.reasonAudited')}<Textarea name="reason" required minlength={3} maxlength={1000} rows={2} /></Label>
 					{/if}
 				</div>
 			{/if}

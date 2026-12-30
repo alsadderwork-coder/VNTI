@@ -189,7 +189,9 @@ public sealed record SubmissionPackageV1(
     PrepaidV1? Prepaid = null,
     ContactDetailsV1? Contact = null,
     IReadOnlyList<string>? WithheldAttachments = null,
-    IReadOnlyList<AttachmentV1>? Photos = null);
+    IReadOnlyList<AttachmentV1>? Photos = null,
+    HomeAssessmentV1? HomeAssessment = null,
+    string? SealedHomeAssessment = null);
 
 /// <summary>
 /// ADR-049: this application is the submission's first approval. It lists the destinations that wait for it and,
@@ -301,6 +303,9 @@ public sealed record InformationForm(string Code, LocalText? Name, Catalogue.For
 /// <summary>Node to home: the traveller-visible state of one application. Internal findings never travel.</summary>
 /// <param name="ReasonLabel">ADR-063 (walkthrough item 13): the label of the decision reason, from the destination's list.</param>
 /// <param name="TravellerNote">ADR-063: the officer's optional note to the traveller; the internal note never travels.</param>
+/// <param name="SuspendedUntil">ADR-094: the last day of a suspension that has an end.</param>
+/// <param name="Reinstated">ADR-094: the authorisation is valid again after a suspension.</param>
+/// <param name="HomeAssessment">ADR-095: with a home approval only, for the other countries' officers.</param>
 public sealed record StatusChangedV1(
     Guid DraftId,
     string ApplicationNumber,
@@ -319,7 +324,23 @@ public sealed record StatusChangedV1(
     string? IdentityCheckUrl = null,
     LocalText? ReasonLabel = null,
     string? TravellerNote = null,
-    bool PaidAfterDiscard = false);
+    bool PaidAfterDiscard = false,
+    DateOnly? SuspendedUntil = null,
+    bool Reinstated = false,
+    HomeAssessmentV1? HomeAssessment = null);
+
+/// <summary>
+/// ADR-095: what the home country tells the officers of the other countries about its citizen with its approval. The level
+/// only: no numbers, matrix or criteria. The traveller never sees it.
+/// </summary>
+/// <param name="State">level, not-shared (the country does not send it) or not-assessed (it has no level).</param>
+/// <param name="Note">The approving officer's optional note to the other countries' officers.</param>
+public sealed record HomeAssessmentV1(string Country, string State, string? Level = null, string? Note = null)
+{
+    public const string Given = "level";
+    public const string NotShared = "not-shared";
+    public const string NotAssessed = "not-assessed";
+}
 
 /// <summary>
 /// Node to the traveller's service (ADR-034 decision 5): the destination's border recorded the first entry of a
@@ -334,7 +355,8 @@ public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTime
 /// <param name="IdentityRechecked">ADR-063: the home service re-checked liveness and face match against the profile for this trip.</param>
 /// <param name="Photo">ADR-076: the selfie of that re-check, for the destination's officers.</param>
 public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, AttachmentV1? Photo = null);
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, AttachmentV1? Photo = null,
+    DateTimeOffset? PassportConfirmedAt = null);
 
 /// <summary>Destination node to home (ADR-041 decision 6): clear or actionNeeded, with reason codes. Never a guarantee of entry.</summary>
 public sealed record TripCheckResultV1(Guid DraftId, Guid TripId, string Result, IReadOnlyList<string> Reasons, DateTimeOffset CheckedAt);
@@ -352,6 +374,19 @@ public static class TripChecks
     public const string ActionNeeded = "actionNeeded";
 
     public const string NotAuthorised = "not-authorised";
+
+    /// <summary>ADR-093, ADR-094: the approval the trip was cleared under is suspended or was revoked.</summary>
+    public const string ApprovalSuspended = "approval-suspended";
+    public const string ApprovalRevoked = "approval-revoked";
+
+    /// <summary>ADR-093: the country's own system reports unpaid fines; the traveller pays them there, not in VNTI.</summary>
+    public const string FinesUnpaid = "fines-unpaid";
+
+    /// <summary>ADR-093: there is no valid approval on the arrival day; an officer cannot change that by clearing the trip, so it is answered at once.</summary>
+    public static bool WithoutApproval(string reason) => reason is NotAuthorised or RequiresRelink or NotYetValid or ExpiresBeforeArrival or EntriesUsed or ApprovalSuspended or ApprovalRevoked or DocumentReplaced;
+
+    /// <summary>The trip lost its clearance because the approval changed; the traveller is told about the approval, not twice.</summary>
+    public static bool FollowsApproval(string reason) => reason is ApprovalSuspended or ApprovalRevoked or DocumentReplaced;
     public const string RequiresRelink = "requires-relink";
     public const string NotYetValid = "not-yet-valid";
     public const string ExpiresBeforeArrival = "expires-before-arrival";

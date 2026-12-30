@@ -18,4 +18,7 @@ public static class ConsentNotices
 
     /// <summary>ADR-076 (23 December 2026): the text above, and that the passport photo and the live selfie go to each chosen country's officers.</summary>
     public const string SubmissionPhotos = "submission-2026-12-23";
+
+    /// <summary>ADR-095 (30 December 2026): the text above, and that the home country's risk level goes to each chosen country with its approval.</summary>
+    public const string SubmissionHomeAssessment = "submission-2026-12-30";
 }

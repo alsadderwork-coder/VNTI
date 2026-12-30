@@ -25,4 +25,13 @@ public sealed class TripClearancesController : ControllerBase
         Response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Ok(items);
     }
+
+    /// <summary>ADR-093: one trip on its own page.</summary>
+    [HttpGet("trip-clearances/{id:guid}")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> Get([FromRoute] Guid id, [FromServices] SvcTripPage svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.GetAsync(id, user.Subject(), user.RoleOf(), ct));
+    }
 }

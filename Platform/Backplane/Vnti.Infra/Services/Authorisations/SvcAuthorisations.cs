@@ -48,10 +48,10 @@ public sealed record AuthorisationView(
     string? StatusReasonCode = null,
     string? StatusNote = null,
     DateTimeOffset? SuspendedUntil = null,
-    PendingRevocationView? PendingRevocation = null);
+    PendingRequestView? Pending = null);
 
-/// <summary>OP item 21: a revocation waiting for a second supervisor.</summary>
-public sealed record PendingRevocationView(Identity.StaffRef RequestedBy, DateTimeOffset RequestedAt, string ReasonCode, string? Note);
+/// <summary>ADR-094: a request to suspend, reinstate or revoke that waits for a supervisor.</summary>
+public sealed record PendingRequestView(string Action, Identity.StaffRef RequestedBy, DateTimeOffset RequestedAt, string ReasonCode, string? Note, DateTimeOffset? SuspendedUntil = null);
 
 /// <summary>Where the national border system stands on this authorisation (FR-INT-002, FR-INT-007).</summary>
 public sealed record BorderSyncView(BorderSyncState State, int Revision, int? SyncedRevision, DateTimeOffset? SyncedAt, int Attempts, DateTimeOffset? NextAttemptAt, string? Error)
@@ -64,7 +64,7 @@ public sealed record BorderSyncView(BorderSyncState State, int Revision, int? Sy
 /// Granted authorisations (FR-CRE): issue with a signed credential bound to one travel document,
 /// revoke and suspend, and re-link to a new document after the traveller replaced it (SRS v1.2).
 /// </summary>
-public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, SvcBorderWriteBack border, NodeSettings node, Settings.CountrySettingsCache settings, Identity.SvcStaffDirectory staff, TimeProvider timeProvider)
+public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, CredentialSigner signer, SvcWalletIssuance wallet, SvcBorderWriteBack border, NodeSettings node, Settings.CountrySettingsCache settings, Identity.SvcStaffDirectory staff, TimeProvider timeProvider, CaseAccess access, Notifications.SvcStaffNotifications staffNotifications, SvcTripChecks trips)
 {
     private const string NumberAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -73,13 +73,14 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
     /// submission, which then goes to the destinations; returns null for it. The reason stays in this country: a traveller
     /// is not given the reason of an approval (ADR-089).
     /// </summary>
-    public async Task<Authorisation?> GrantAsync(DestinationApplication application, ProductDefinition definition, SubmissionPackageV1 package, string actor, string reason, CancellationToken cancellationToken, string? travellerNote = null)
+    public async Task<Authorisation?> GrantAsync(DestinationApplication application, ProductDefinition definition, SubmissionPackageV1 package, string actor, string reason, CancellationToken cancellationToken, string? travellerNote = null, string? noteForCountries = null)
     {
         var now = timeProvider.GetUtcNow();
         if (definition.Kind == ProductKinds.HomeApproval)
         {
             await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "home-approval.approved", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
-            await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(NextAction: "Approved by your home country; sent to the destinations", TravellerNote: travellerNote));
+            await caseStatus.MoveAsync(application, ApplicationStatus.Granted, actor, reason, cancellationToken, new StatusExtras(NextAction: "Approved by your home country; sent to the destinations", TravellerNote: travellerNote,
+                HomeAssessment: await HomeAssessmentAsync(application, noteForCountries, cancellationToken)));
             return null;
         }
 
@@ -133,6 +134,12 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
         return authorisation;
     }
 
+    /// <summary>ADR-095: the level only, never numbers, matrix or criteria; and the note, when this country shares its assessment.</summary>
+    private async Task<Core.Services.Messaging.HomeAssessmentV1> HomeAssessmentAsync(DestinationApplication application, string? note, CancellationToken cancellationToken) =>
+        (await settings.GetAsync(cancellationToken)).Body.Applications is { SendRiskLevel: false } ? new(node.CountryValue, Core.Services.Messaging.HomeAssessmentV1.NotShared)
+        : application.RiskLevel is { } level ? new(node.CountryValue, Core.Services.Messaging.HomeAssessmentV1.Given, level, note)
+        : new(node.CountryValue, Core.Services.Messaging.HomeAssessmentV1.NotAssessed, null, note);
+
     /// <summary>Marks an authorisation past its validity as Expired and tells the traveller (scheduled job).</summary>
     public async Task ExpireAsync(Guid authorisationId, CancellationToken cancellationToken)
     {
@@ -145,6 +152,7 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
             return;
         }
 
+        ClearPending(authorisation);
         await SetStatusAsync(authorisation, AuthorisationStatus.Expired, "scheduler", "validity period ended", cancellationToken);
         await wallet.WithdrawOffersAsync(authorisation.Id, cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(authorisation.ApplicationId, cancellationToken);
@@ -169,6 +177,8 @@ public sealed partial class SvcAuthorisations(UnitOfWork unitOfWork, SvcAudit au
                 NextAction: "Your passport changed. Re-link this authorisation to the new passport.",
                 ValidUntil: authorisation.ValidUntil,
                 TravellerStatus: DraftStatus.RequiresRelink), cancellationToken);
+            // ADR-093: a trip was cleared for the old passport.
+            await trips.WithdrawClearanceAsync(application, TripChecks.DocumentReplaced, cancellationToken);
         }
     }
 

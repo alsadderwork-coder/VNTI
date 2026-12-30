@@ -129,6 +129,17 @@ public static class DevSetupCommand
                 }
             }
 
+            // ADR-093 came after this layout: the simulated national register also answers about unpaid fines, asked with the passport.
+            foreach (var nodeEnv in Directory.GetFiles(output, "node-*.env").Where(f => !f.EndsWith("-integration.env", StringComparison.Ordinal)))
+            {
+                var text = File.ReadAllText(nodeEnv);
+                if (text.Contains("Workflow__Connections__national-register__BaseUrl=http://simulators:", StringComparison.Ordinal) && !text.Contains(EnvFiles.NationalRegisterPersonalData, StringComparison.Ordinal))
+                {
+                    File.AppendAllText(nodeEnv, $"{EnvFiles.NationalRegisterPersonalData}true\n");
+                    Console.WriteLine($"Allowed the simulated national register in {Path.GetFileName(nodeEnv)} to be asked about fines (ADR-093). Recreate the node containers so they read it.");
+                }
+            }
+
             Console.WriteLine($"Secrets already exist in {output}. Use --force to regenerate (then reset the local databases).");
             DemoData.Write(output);
             return 0;

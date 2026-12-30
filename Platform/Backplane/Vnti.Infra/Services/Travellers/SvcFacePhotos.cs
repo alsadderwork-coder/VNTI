@@ -109,6 +109,17 @@ public sealed class SvcFacePhotos(UnitOfWork vault, SvcAudit vaultAudit, FieldPr
         return (row.MediaType, content);
     }
 
+    /// <summary>
+    /// ADR-096: the photo on the card: the one of the passport's chip, else the live one of the identity check. The picture
+    /// cut out of the page of a passport whose chip was not read is never used (ADR-079).
+    /// </summary>
+    public async Task<string?> CardPhotoAsync(Guid travellerId, TravelDocument? passport, CancellationToken cancellationToken)
+    {
+        var kept = (await ListAsync([travellerId], cancellationToken))[travellerId].Select(p => p.Kind).ToList();
+        var fromChip = passport is { WithoutChip: false, ChipUnreadable: false } && FacePhotos.ChipWasRead(passport.ChipStatus);
+        return fromChip && kept.Contains("passport") ? "passport" : kept.Contains("live") ? "live" : null;
+    }
+
     /// <summary>passport or live, as the address names it.</summary>
     public static string CodeOf(string kind) => kind switch
     {

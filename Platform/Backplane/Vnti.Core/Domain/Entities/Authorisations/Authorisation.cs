@@ -83,11 +83,16 @@ public class Authorisation : ISearchable
     /// <summary>OP item 23: when a suspension ends by itself (start of the day after the chosen local day); null for open-ended.</summary>
     public virtual DateTimeOffset? SuspendedUntil { get; set; }
 
-    /// <summary>OP item 21: a revocation one supervisor asked for, waiting for a second supervisor; null when none is pending.</summary>
-    public virtual string? RevocationRequestedBy { get; set; }
-    public virtual DateTimeOffset? RevocationRequestedAt { get; set; }
-    public virtual string? RevocationReasonCode { get; set; }
-    public virtual string? RevocationNote { get; set; }
+    /// <summary>
+    /// ADR-094: what somebody asked for that waits for a supervisor (a <c>StatusReason</c> action: suspend, reinstate or
+    /// revoke), by whom, why, and until when a suspension should last; all null when nothing waits.
+    /// </summary>
+    public virtual string? PendingAction { get; set; }
+    public virtual string? PendingBy { get; set; }
+    public virtual DateTimeOffset? PendingAt { get; set; }
+    public virtual string? PendingReasonCode { get; set; }
+    public virtual string? PendingNote { get; set; }
+    public virtual DateTimeOffset? PendingUntil { get; set; }
 
     protected Authorisation()
     {

@@ -6,7 +6,8 @@ import { onSessionEnd } from '#lib/server/guard.js';
 import { requireCaseworker } from '#lib/server/supervisor.js';
 import { queueUrl } from '#lib/server/queue.js';
 import type { CaseDetail, CaseTravel, CrossBorderView, RequestableDocument, StaffRef, TripCheckView, WorkflowActions } from '#lib/types.js';
-import { P, permissionsOf } from '#lib/permissions.js';
+import { P, mayDecide, permissionsOf } from '#lib/permissions.js';
+import { approvalActions, approvalReasons as reasonsOf } from '#lib/server/approval.js';
 import { i18n } from '#lib/i18n.js';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -20,15 +21,16 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 		// ADR-090: bookings, airline events and crossings of the case; without them the page shows the declared trips alone.
 		api.call<CaseTravel>(cookies, countryPath(`/applications/${params.id}/travel`)).catch(() => null)
 	]).catch(onSessionEnd);
-	// ADR-045: supervisors may return the run to an earlier step or terminate it into manual review.
-	const canControl = permissionsOf(account).has(P.workflowControl);
-	const workflow = canControl
-		? await api.call<WorkflowActions>(cookies, countryPath(`/applications/${params.id}/workflow/actions`)).catch(() => null)
-		: null;
-	const canDecideTrips = permissionsOf(account).has(P.applicationsDecide);
+	const held = permissionsOf(account);
+	// ADR-092: whether the checks can run again, and whether they run now.
+	const workflow = await api.call<WorkflowActions>(cookies, countryPath(`/applications/${params.id}/workflow/actions`)).catch(() => null);
+	const canRunAgain = held.has(P.workflowControl);
+	const canDecideTrips = mayDecide(account, detail.summary.kind);
+	// ADR-094: the reasons for suspending, reinstating or revoking, when this person sees an approval that can change.
+	const approvalReasons = detail.approvalActions ? await reasonsOf({ cookies }) : [];
 	// OP item 7: a supervisor can give the open task to someone who may take it.
 	const assignees =
-		permissionsOf(account).has(P.applicationsSupervise) && detail.summary.openTaskId
+		held.has(P.applicationsSupervise) && detail.summary.openTaskId
 			? await api.call<StaffRef[]>(cookies, countryPath(`/applications/${params.id}/assignees`)).catch(() => [] as StaffRef[])
 			: [];
 	// ADR-071: the forms an officer may attach to a request for information.
@@ -39,7 +41,7 @@ export const load: PageServerLoad = async ({ locals, cookies, params }) => {
 	const rfiDocuments = canDecideTrips
 		? await api.call<RequestableDocument[]>(cookies, countryPath('/information-request-documents')).catch(() => [] as RequestableDocument[])
 		: [];
-	return { detail, crossBorder, trips, travel, workflow, me: account.id, canDecideTrips, assignees, rfiForms, rfiDocuments, queue: queueUrl(cookies) };
+	return { detail, crossBorder, trips, travel, workflow, canRunAgain, me: account.id, canDecideTrips, approvalReasons, assignees, rfiForms, rfiDocuments, queue: queueUrl(cookies) };
 };
 
 async function post(cookies: Parameters<typeof api.call>[0], path: string, body: unknown, done: string) {
@@ -67,20 +69,12 @@ export const actions: Actions = {
 		const form = await request.formData();
 		return postAndLeave(cookies, `/applications/${params.id}/employer-review`, { reason: String(form.get('reason') ?? '').trim() }, 'case.employer.done');
 	},
-	returnToStep: async ({ request, cookies, params }) => {
+	// ADR-092: every check once more; the case stays with this officer, who sees the new result beside the earlier one.
+	runAgain: async ({ request, cookies, params, locals }) => {
 		const form = await request.formData();
-		return postAndLeave(cookies, `/applications/${params.id}/workflow/return`, { stepId: String(form.get('stepId') ?? ''), reason: String(form.get('reason') ?? '').trim() }, 'wfc.done.returned');
+		return post(cookies, `/applications/${params.id}/workflow/run-again`, { reason: String(form.get('reason') ?? '').trim() }, i18n(locals.locale).t('case.done.runAgain'));
 	},
-	terminate: async ({ request, cookies, params }) => {
-		const form = await request.formData();
-		return postAndLeave(cookies, `/applications/${params.id}/workflow/terminate`, { reason: String(form.get('reason') ?? '').trim() }, 'wfc.done.terminated');
-	},
-	// ADR-063: clear, or ask the traveller to act on, a trip the workflow held for an officer.
-	tripDecision: async ({ request, cookies, params, locals }) => {
-		const form = await request.formData();
-		const clear = form.get('clear') === 'true';
-		return post(cookies, `/applications/${params.id}/trips/${String(form.get('checkId') ?? '')}/decision`, { clear }, i18n(locals.locale).t(clear ? 'case.trips.done.cleared' : 'case.trips.done.actionNeeded'));
-	},
+	...approvalActions,
 	claim: ({ cookies, params, locals }) => post(cookies, `/applications/${params.id}/claim`, undefined, i18n(locals.locale).t('case.done.claimed')),
 	decide: async ({ request, cookies, params }) => {
 		const form = await request.formData();
@@ -91,7 +85,8 @@ export const actions: Actions = {
 				outcome: form.get('outcome'),
 				reasonCode: String(form.get('reasonCode') ?? '').trim(),
 				reasonText: String(form.get('reasonText') ?? '').trim() || null,
-				travellerNote: String(form.get('travellerNote') ?? '').trim() || null
+				travellerNote: String(form.get('travellerNote') ?? '').trim() || null,
+				noteForCountries: String(form.get('noteForCountries') ?? '').trim() || null
 			},
 			'case.done.decided'
 		);

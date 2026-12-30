@@ -3,12 +3,13 @@
 	import Badge from '@vnti/ui/badge.svelte';
 	import { statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
-	import type { CaseDetail } from '#lib/types.js';
+	import type { AuthorisationStatusReason, CaseDetail } from '#lib/types.js';
 	import { page } from '$app/state';
+	import ApprovalActions from '#lib/cases/ApprovalActions.svelte';
 	import CaseCard from './CaseCard.svelte';
 	import Row from './Row.svelte';
 
-	let { d, nm, decidable, class: className }: { d: CaseDetail; nm: (id: string) => string; decidable: boolean; class?: string } = $props();
+	let { d, nm, decidable, reasons = [], class: className }: { d: CaseDetail; nm: (id: string) => string; decidable: boolean; reasons?: AuthorisationStatusReason[]; class?: string } = $props();
 	const { t, f: fmt, status, country } = $derived(i18n(page.data.locale));
 	const x = $derived(d.decision);
 	const first = $derived(d.package?.firstApprovedBy);
@@ -27,6 +28,7 @@
 			<Row title={x.stage === 'Reconsideration' ? t('case.decision.onReconsideration') : t('case.decisions.this')} note={t(x.automated ? 'case.decision.automatedBy' : 'case.decision.officerBy', { name: nm(x.decidedBy), when: fmt.dateTime(x.decidedAt), reason })}><Badge variant={x.outcome === 'Grant' ? 'success' : 'destructive'}>{status(x.outcome === 'Grant' ? 'Granted' : 'Refused')}</Badge></Row>
 			{#if x.reasonText}<Row title={t('case.decision.internalNote')} note={x.reasonText} />{/if}
 			{#if x.travellerNote}<Row title={t('case.decisions.travellerNote')} note={x.travellerNote} />{/if}
+			{#if x.noteForCountries}<Row title={t('case.decision.countriesNote')} note={x.noteForCountries} />{/if}
 		{:else}
 			<Row title={t('case.decisions.this')} note={decidable ? outcomes : undefined}><Badge variant="secondary">{t('case.decisions.none')}</Badge></Row>
 			{#if decidable && d.taskDueAt}<Row title={t('case.task.due', { when: fmt.dateTime(d.taskDueAt) })} />{/if}
@@ -51,4 +53,7 @@
 		{#if sub?.paidTo}<Row title={d.payment ? t('case.submission') : t('case.decisions.fee')} note={t('case.submission.paidTo', { country: country(sub.paidTo) })} />{/if}
 		{#if sub?.collectedForOthers}<Row title={t('case.submission')} note={t('case.submission.collected', { amount: String(sub.collectedForOthers) })} />{/if}
 	</ul>
+	{#if auth && (d.approvalActions || auth.status !== 'Active')}
+		<div class="grid gap-2 border-t pt-3"><ApprovalActions approval={{ id: auth.id, number: auth.authorisationNumber, status: auth.status, suspendedUntil: auth.suspendedUntil, reasonCode: auth.statusReasonCode }} may={d.approvalActions} {reasons} /></div>
+	{/if}
 </CaseCard>

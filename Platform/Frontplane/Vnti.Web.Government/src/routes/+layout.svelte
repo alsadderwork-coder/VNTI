@@ -18,12 +18,12 @@
 	import { onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
-	import { HP, P, permissionsOf } from '#lib/permissions.js';
+	import { HP, P, can as holds, permissionsOf } from '#lib/permissions.js';
 	import {
 		FileText,
 		Plane,
 		Globe,
-		BadgeCheck,
+		House,
 		Users,
 		LayoutDashboard,
 		Landmark,
@@ -57,14 +57,15 @@
 		const add = (permission: string | string[], item: NavItem) => {
 			if ((Array.isArray(permission) ? permission : [permission]).some((p) => can.has(p))) list.push(item);
 		};
-		add(P.applicationsRead, { href: '/applications', label: t('nav.applications'), icon: FileText, group: cases });
-		add([P.applicationsRead, HP.trips], { href: '/trips', label: t('nav.trips'), icon: Plane, group: cases });
+		// ADR-095: own citizens and foreign applicants, each with its own list and permissions.
+		add(P.citizensRead, { href: '/citizens', label: t('nav.citizens'), icon: House, group: cases });
+		add(P.applicationsRead, { href: '/applications', label: t('nav.foreign'), icon: FileText, group: cases });
+		add([P.applicationsRead, P.citizensRead, HP.trips], { href: '/trips', label: t('nav.trips'), icon: Plane, group: cases });
 		add([P.crossBorderDecide, P.crossBorderRequest], { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
-		add(P.authorisationsManage, { href: '/authorisations', label: t('nav.authorisations'), icon: BadgeCheck, group: cases });
 		add(P.productsManage, { href: '/workflows', label: t('nav.workflows'), icon: Workflow, group: workflow });
 		add(P.productsManage, { href: '/workflows/activities', label: t('nav.activities'), icon: Blocks, group: workflow });
 		add(P.productsManage, { href: '/workflows/blocks', label: t('nav.blocks'), icon: Boxes, group: workflow });
-		add(P.applicationsRead, { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
+		add([P.applicationsRead, P.citizensRead], { href: '/workflows/runs', label: t('nav.runs'), icon: History, group: workflow });
 		add(P.productsManage, { href: '/preclearance', label: t('nav.preclearance'), icon: LayoutList, group: workflow });
 		add(P.productsManage, { href: '/forms', label: t('nav.forms'), icon: FormInput, group: workflow });
 		add(P.productsManage, { href: '/lookups', label: t('nav.lookups'), icon: ListTree, group: workflow });
@@ -94,7 +95,9 @@
 		addHome(HP.audit, { href: '/profiles/audit', label: t('nav.profiles.audit'), icon: FileSearch, group: profiles });
 		return list;
 	});
-	const crumbs = $derived(crumbsFor(items, page.url.pathname, t('shell.details')));
+	// The page of a case is one address for both kinds; the menu and the path above it follow the case.
+	const place = $derived(page.url.pathname.startsWith('/applications/') && page.data.detail?.summary?.kind === 'citizens' ? page.url.pathname.replace('/applications/', '/citizens/') : page.url.pathname);
+	const crumbs = $derived(crumbsFor(items, place, t('shell.details')));
 	const roleLabel = $derived.by(() => {
 		const role = data.account?.role ?? '';
 		const key = `role.${role}`;
@@ -154,14 +157,14 @@
 			brand={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || 'VNTI'}
 			subtitle={t('app.destination', { country: data.country })}
 			{items}
-			current={page.url.pathname}
+			current={place}
 			breadcrumbs={crumbs}
 			bind:collapsed
 			{wide}
 			labels={{ search: t('shell.search'), searchEmpty: t('shell.searchEmpty'), collapse: t('shell.collapse'), expand: t('shell.expand'), openMenu: t('shell.openMenu'), closeMenu: t('shell.closeMenu'), account: t('ui.account'), main: t('ui.mainNav') }}
 			user={{ name: data.account.displayName, detail: roleLabel }}>
 			{#snippet header()}
-				{#if permissionsOf(data.account).has(P.applicationsRead)}
+				{#if holds(data.account, P.applicationsRead)}
 					<a href="/staff-notifications" class={[buttonClass('ghost', 'sm'), 'relative']} aria-label={data.unreadNotifications ? t('sn.bellUnread', { n: data.unreadNotifications }) : t('sn.bell')} title={t('sn.bell')}>
 						<Bell class="size-4" />
 						{#if data.unreadNotifications}<span class="absolute -top-0.5 -end-0.5 min-w-4 rounded-full bg-destructive px-1 text-[10px] leading-4 font-semibold text-white">{data.unreadNotifications > 99 ? '99+' : data.unreadNotifications}</span>{/if}

@@ -188,6 +188,7 @@ public static class DependencyRegister
             });
 
         // Sign-in throttling per client address, on top of account lockout (ADR-020).
+        services.AddSingleton(new UnknownAddressLimit(configuration.GetValue("Security:UnknownAddressPerMinute", 5)));
         services.AddRateLimiter(limiter =>
         {
             limiter.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -328,6 +329,7 @@ public static class DependencyRegister
         services.AddScoped<SvcDestinationIdentity>();
         services.AddSingleton(configuration.GetSection(WalletIssuanceOptions.Section).Get<WalletIssuanceOptions>() ?? new WalletIssuanceOptions());
         services.AddScoped<SvcWalletIssuance>();
+        services.AddScoped<CaseAccess>();
         services.AddScoped<SvcCaseReview>();
         services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcCrossBorder>();
@@ -339,6 +341,8 @@ public static class DependencyRegister
         services.AddScoped<SvcTripChecks>();
         services.AddScoped<Vnti.Infra.Services.Movement.SvcCaseTravel>();
         services.AddScoped<SvcTripClearances>();
+        services.AddScoped<SvcTripPage>();
+        services.AddScoped<Vnti.Infra.Services.Settings.SvcSettingsChoices>();
         services.AddSingleton(configuration.GetSection("Retention").Get<CaseRetentionOptions>() ?? new CaseRetentionOptions());
         services.AddScoped<SvcCaseRetention>();
         services.AddSingleton(sp => new NodeJobsWorker(

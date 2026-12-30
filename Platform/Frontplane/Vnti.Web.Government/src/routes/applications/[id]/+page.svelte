@@ -6,7 +6,9 @@
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import { invalidateAll } from '$app/navigation';
 	import { page } from '$app/state';
+	import ClaimWatch from '#lib/cases/ClaimWatch.svelte';
 	import { i18n } from '#lib/i18n.js';
 	import { P, can } from '#lib/permissions.js';
 	import ActionDialog, { type CaseAction } from './ActionDialog.svelte';
@@ -21,6 +23,8 @@
 	import FilesCard from './case/FilesCard.svelte';
 	import HistoryCard from './case/HistoryCard.svelte';
 	import IdentityCard from './case/IdentityCard.svelte';
+	import RerunCard from './case/RerunCard.svelte';
+	import HomeAssessmentCard from './case/HomeAssessmentCard.svelte';
 	import RiskCard from './case/RiskCard.svelte';
 	import RulesCard from './case/RulesCard.svelte';
 	import ScreeningCard from './case/ScreeningCard.svelte';
@@ -44,8 +48,7 @@
 		...(decidable && allows('grant') ? (['grant'] as const) : []),
 		...(decidable && allows('refuse') ? (['refuse'] as const) : []),
 		...(decidable && allows('requestInformation') ? (['rfi'] as const) : []),
-		...(mine && data.workflow?.returnTargets.length ? (['returnToStep'] as const) : []),
-		...(mine && data.workflow?.canTerminate ? (['terminate'] as const) : [])
+		...(mine && data.canRunAgain && data.workflow?.canRunAgain ? (['runAgain'] as const) : [])
 	]);
 	let acting = $state(false);
 	const fileOf = (id: string) => `/applications/${s.id}/attachments/${id}`;
@@ -55,6 +58,14 @@
 	const nm = (id: string | null | undefined) => (id ? (d.staff?.[id]?.name ?? id) : '');
 	const supervisor = $derived(can(data.account, P.applicationsSupervise));
 	const canClaim = $derived(!!d.claimable && !s.claimedBy && data.canDecideTrips);
+	// ADR-092: the checks an officer asked for run in the background; the page follows them, but never under open work.
+	$effect(() => {
+		if (!data.workflow?.checkingAgain) return;
+		const look = setInterval(() => {
+			if (!acting && !resolving && !releasing && !reassigning) void invalidateAll();
+		}, 4_000);
+		return () => clearInterval(look);
+	});
 	const canRelease = $derived(!!s.openTaskId && !!s.claimedBy && (mine || supervisor));
 	const canReassign = $derived(!!s.openTaskId && supervisor);
 	let releasing = $state(false);
@@ -89,7 +100,10 @@
 
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
-	{#if canClaim}<Alert>{t('case.claimFirst')}</Alert>{/if}
+	{#key s.id}<ClaimWatch applicationId={s.id} claim={d.claim} auto={!supervisor} />{/key}
+	{#if canClaim && supervisor}<Alert>{t('case.claimFirst')}</Alert>{/if}
+	{#if d.claim?.state === 'other'}<Alert>{t('claim.other', { name: d.claim.holder?.name ?? '' })}</Alert>{/if}
+	{#if data.workflow?.checkingAgain}<Alert>{t('case.rerun.running')}</Alert>{/if}
 	{#if d.retention?.contentRedactedAt}
 		<Alert title={t('case.redacted.title')}>{t('case.redacted.text', { when: fmt.dateTime(d.retention.contentRedactedAt) })}</Alert>
 	{/if}
@@ -104,6 +118,7 @@
 			{#if has.employment}<EmploymentCard {d} changed={employerChanged} class="grow" />{/if}
 		</div>
 		<div class="flex min-w-0 flex-col gap-4">
+			<RerunCard {d} running={!!data.workflow?.checkingAgain} {checkName} />
 			{#if d.findings.length}<RulesCard {d} {ruleName} />{/if}
 			<!-- Two columns that fill on their own, so that a short card leaves no gap beside a long one. -->
 			<div class="flex grow flex-wrap gap-4">
@@ -122,13 +137,14 @@
 			</div>
 		</div>
 		<div class="flex min-w-0 flex-col gap-4 @4xl:col-span-2 @4xl:flex-row @7xl:col-span-1 @7xl:flex-col">
-			{#if d.risk}<RiskCard risk={d.risk} class="@4xl:flex-[1_1_0] @7xl:flex-none" />{/if}
-			<DecisionsCard {d} {nm} {decidable} class="@4xl:flex-[1_1_0] @7xl:flex-none" />
+			{#if d.risk}<RiskCard risk={d.risk} shared={!!d.tellsOtherCountries} class="@4xl:flex-[1_1_0] @7xl:flex-none" />{/if}
+			{#if d.package?.homeAssessment}<HomeAssessmentCard a={d.package.homeAssessment} class="@4xl:flex-[1_1_0] @7xl:flex-none" />{/if}
+			<DecisionsCard {d} {nm} {decidable} reasons={data.approvalReasons} class="@4xl:flex-[1_1_0] @7xl:flex-none" />
 			<HistoryCard {d} {nm} {mine} countryRequests={data.crossBorder.length} class="@4xl:flex-[1_1_0] @7xl:flex-auto" />
 		</div>
 	</div>
 
-	{#if has.travel}<TravelCard {d} trips={data.trips} travel={data.travel} {fileOf} canDecide={data.canDecideTrips && mine} />{/if}
+	{#if has.travel}<TravelCard {d} trips={data.trips} travel={data.travel} {fileOf} />{/if}
 
 	{#snippet actions()}
 		{#if canReassign}<Button variant="outline" onclick={() => (reassigning = true)}>{t('case.reassign')}</Button>{/if}
@@ -139,7 +155,7 @@
 	<ActionBar {d} points={points.length} actions={canClaim || available.length || canRelease || canReassign ? actions : undefined} />
 </div>
 
-<ActionDialog bind:open={acting} {available} detail={d} workflow={data.workflow} forms={data.rfiForms} documents={data.rfiDocuments} />
+<ActionDialog bind:open={acting} {available} detail={d} forms={data.rfiForms} documents={data.rfiDocuments} />
 
 <FormDialog bind:open={() => resolving !== null, (v) => !v && (resolving = null)} title={t('case.hits.resolve')} description={resolving?.source} action="?/resolveHit" hidden={{ hitId: resolving?.id }} submitLabel={t('case.hits.resolve')} cancelLabel={t('ui.cancel')}>
 	<Label>{t('case.hits.resolution')}

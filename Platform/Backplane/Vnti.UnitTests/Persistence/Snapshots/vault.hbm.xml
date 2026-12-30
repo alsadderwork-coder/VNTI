@@ -469,6 +469,15 @@
     <property name="ExpiryReminderSentAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="expiry_reminder_sent_at" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+    <property name="AnsweredRequestId" column="answered_request_id" />
+    <property name="InformationAnswerProtected">
+      <column name="information_answer_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="HomeAssessmentProtected">
+      <column name="home_assessment_protected" unique="false" sql-type="text" />
+    </property>
+    <property name="SuspendedUntil" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="suspended_until" />
+    <property name="ReinstatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reinstated_at" />
   </class>
   <class name="DataSubjectRequest" table="data_subject_request">
     <id name="Id" column="id" type="Guid">
@@ -766,6 +775,7 @@
     <property name="EntryRightId" column="entry_right_id" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="UpdatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="updated_at" not-null="true" />
+    <property name="PassportConfirmedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="passport_confirmed_at" />
   </class>
   <class name="TravellerEntryRight" table="traveller_entry_right">
     <id name="Id" column="id" type="Guid">
