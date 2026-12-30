@@ -95,6 +95,15 @@ public class FormRulesTests
     public void A_passport_number_has_letters_and_digits_only(string? typed, string kept) =>
         Assert.Equal(kept, FieldRules.DocumentNumber(typed));
 
+    [Theory]
+    [InlineData("Zoë Anne O'Neill-Smith", true)]
+    [InlineData("لينا الاختبار", true)]
+    [InlineData(" ", false)]
+    [InlineData("Rana 2", false)]
+    [InlineData("---", false)]
+    public void The_name_as_in_the_passport_has_letters_and_no_digits(string typed, bool right) =>
+        Assert.Equal(right, new FieldRules(TextCatalogue.For("en")).PassportName(typed) is null);
+
     [Fact]
     public void A_rule_speaks_the_readers_language() =>
         Assert.Equal(TextCatalogue.For("ar").T("app.rule.required"), new FieldRules(TextCatalogue.For("ar")).Filled(""));

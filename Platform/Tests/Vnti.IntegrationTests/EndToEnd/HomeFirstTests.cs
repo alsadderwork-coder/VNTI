@@ -97,6 +97,21 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Equal("JM", firstApproved.GetProperty("country").GetString());
         Assert.Equal("home", firstApproved.GetProperty("kind").GetString());
 
+        // ADR-095: TT's officer sees JM's risk level about its own citizen, and nothing of how JM reached it.
+        var assessment = ttDetail.GetProperty("package").GetProperty("homeAssessment");
+        Assert.Equal("JM", assessment.GetProperty("country").GetString());
+        Assert.Equal("level", assessment.GetProperty("state").GetString());
+        Assert.False(string.IsNullOrEmpty(assessment.GetProperty("level").GetString()));
+        Assert.False(ttDetail.GetProperty("package").TryGetProperty("sealedHomeAssessment", out var closed) && closed.ValueKind != JsonValueKind.Null);
+
+        // ADR-095: who may only see TT's own citizens does not find a foreign applicant.
+        var ttAdmin = await TravellerFlow.SignedInAsync(stack, "TT", "admin@tt.vnti.test");
+        var limited = (await ttAdmin.GetFromJsonAsync<JsonElement>("/api/countries/TT/users", ct)).EnumerateArray().First(u => u.GetProperty("email").GetString() == "supervisor2@tt.vnti.test").GetProperty("id").GetGuid();
+        (await ttAdmin.PostAsJsonAsync($"/api/countries/TT/users/{limited}/exceptions", new { permission = "applications.read", grant = false, reason = "Works on own citizens only" }, ct)).EnsureSuccessStatusCode();
+        var citizensOnly = await TravellerFlow.SignedInAsync(stack, "TT", "supervisor2@tt.vnti.test");
+        Assert.Equal(0, (await citizensOnly.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct)).GetArrayLength());
+        Assert.Equal(System.Net.HttpStatusCode.NotFound, (await citizensOnly.GetAsync($"/api/countries/TT/applications/{ttCases[0].GetProperty("id").GetGuid()}", ct)).StatusCode);
+
         await DecideAsync(stack, home, "TT", "Destination", grant: true, ct);
         submission = await PilotStack.WaitForAsync(() => SubmissionAsync(home, ct), s => s.GetProperty("cardReleasedAt").ValueKind != JsonValueKind.Null, "card released after every country decided");
         Assert.Equal("Completed", submission.GetProperty("status").GetString());

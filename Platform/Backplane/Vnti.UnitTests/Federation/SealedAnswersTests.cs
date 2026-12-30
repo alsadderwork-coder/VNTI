@@ -2,6 +2,8 @@ using System.Security.Cryptography;
 using Microsoft.IdentityModel.Tokens;
 using Vnti.Contracts.Credentials;
 using Vnti.Contracts.Federation;
+using Vnti.Core.Services.Messaging;
+using Vnti.Infra.Services.Applications;
 
 namespace Vnti.UnitTests.Federation;
 
@@ -54,6 +56,32 @@ public sealed class SealedAnswersTests
         Assert.ThrowsAny<Exception>(() => SealedAnswers.Open(sealedAnswers, "JM-VISIT", other, publicJwk.Kid));
         Assert.Null(SealedAnswers.KeyIdOf("not-a-jwe"));
     }
+
+    /// <summary>ADR-095: the home country's risk level reaches the destination's officer only; one that cannot be read is left out and never stops the case.</summary>
+    [Fact]
+    public void The_home_countrys_risk_level_opens_only_at_the_destination()
+    {
+        var (key, publicJwk) = AnswerKey();
+        var (other, _) = AnswerKey();
+        var jwk = System.Text.Json.Nodes.JsonNode.Parse($$"""{"kty":"EC","crv":"P-256","x":"{{publicJwk.X}}","y":"{{publicJwk.Y}}","kid":"{{publicJwk.Kid}}"}""")!.AsObject();
+        var package = Package(SealedAnswers.Seal("JM-VISIT", new Dictionary<string, string> { ["homeAssessment"] = """{"country":"JO","state":"level","level":"low","note":"Synthetic note"}""" }, jwk));
+
+        var opened = new NodeAnswerKey(key, publicJwk.Kid).OpenHomeAssessment(package);
+        Assert.Equal(new HomeAssessmentV1("JO", HomeAssessmentV1.Given, "low", "Synthetic note"), opened.HomeAssessment);
+        Assert.Null(opened.SealedHomeAssessment);
+
+        foreach (var node in new[] { new NodeAnswerKey(other, publicJwk.Kid), new NodeAnswerKey(null, null) })
+        {
+            var unread = node.OpenHomeAssessment(package);
+            Assert.Null(unread.HomeAssessment);
+            Assert.Null(unread.SealedHomeAssessment);
+        }
+
+        Assert.Null(new NodeAnswerKey(key, publicJwk.Kid).OpenHomeAssessment(package with { SealedHomeAssessment = "not-a-jwe" }).HomeAssessment);
+    }
+
+    private static SubmissionPackageV1 Package(string closed) => new(Guid.NewGuid(), Guid.NewGuid(), "subject", "JM-VISIT", 1, false,
+        null!, null!, [], new Dictionary<string, string>(), Guid.NewGuid(), [], SealedHomeAssessment: closed);
 
     [Fact]
     public async Task The_app_accepts_an_answer_key_only_from_the_destination_root_it_pins()

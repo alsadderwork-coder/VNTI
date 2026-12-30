@@ -96,6 +96,14 @@ public sealed class ActivityCatalogueTests(PostgresFixture postgres)
             answers = new Dictionary<string, string> { ["countries"] = "JAM, BRB" },
         }, ct);
         Assert.True(answered.IsSuccessStatusCode, await answered.Content.ReadAsStringAsync(ct));
+
+        // ADR-092: the traveller sees "Resubmitted" with the answer to read back, and cannot answer the same question again.
+        var resubmitted = (await home.GetFromJsonAsync<JsonElement>("/api/traveller/applications", ct)).EnumerateArray().Single(d => d.GetProperty("id").GetGuid() == draftId);
+        Assert.Equal("Resubmitted", resubmitted.GetProperty("status").GetString());
+        Assert.Equal("Form filled in.", resubmitted.GetProperty("informationAnswer").GetProperty("response").GetString());
+        var twice = await home.PostAsJsonAsync($"/api/traveller/applications/{draftId}/response", new { informationRequestId = request.GetProperty("id").GetGuid(), response = "Once more." }, ct);
+        Assert.Equal(HttpStatusCode.Conflict, twice.StatusCode);
+        Assert.Contains("already-answered", await twice.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
         var runs = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/workflow/runs", ct), r => r.GetProperty("total").GetInt32() == 1, "TT run");
         var runId = runs.GetProperty("items")[0].GetProperty("id").GetGuid();
         var run = await PilotStack.WaitForAsync(() => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/workflow/runs/{runId}", ct),
