@@ -273,6 +273,7 @@
     </property>
     <property name="ResubmittedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resubmitted_at" />
     <property name="FirstApprover" column="first_approver" />
+    <property name="Renewal" column="renewal" />
   </class>
   <class name="ApplicationEvent" table="application_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -1603,7 +1604,7 @@
       <column name="purpose" unique="false" sql-type="text" />
     </property>
     <property name="StayDays" column="stay_days" />
-    <property name="DepartureAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="departure_at" />
+    <property name="DepartureDate" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="departure_date" />
     <property name="IdentityRechecked" column="identity_rechecked" not-null="true" />
     <property name="DecidedBy">
       <column name="decided_by" unique="false" sql-type="text" />

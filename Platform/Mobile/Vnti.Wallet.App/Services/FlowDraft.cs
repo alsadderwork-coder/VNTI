@@ -8,7 +8,8 @@ namespace Vnti.Wallet.App.Services;
 /// </summary>
 /// <param name="Answers">By service ("JM:CODE") or <see cref="Home"/>, each a question or form field and its value.</param>
 /// <param name="Employer">An employer typed before going back, when it was not complete enough for the profile.</param>
-internal sealed record FlowDraft(IReadOnlyList<string> Countries, Dictionary<string, Dictionary<string, string>> Answers, EmployerDetails? Employer = null)
+/// <param name="Contact">An address and phone typed before going back, in the same way.</param>
+internal sealed record FlowDraft(IReadOnlyList<string> Countries, Dictionary<string, Dictionary<string, string>> Answers, EmployerDetails? Employer = null, ContactDetails? Contact = null)
 {
     /// <summary>The group of the home country's own questions.</summary>
     public const string Home = "home";

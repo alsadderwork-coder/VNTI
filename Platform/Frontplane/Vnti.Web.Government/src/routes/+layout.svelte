@@ -164,7 +164,7 @@
 			labels={{ search: t('shell.search'), searchEmpty: t('shell.searchEmpty'), collapse: t('shell.collapse'), expand: t('shell.expand'), openMenu: t('shell.openMenu'), closeMenu: t('shell.closeMenu'), account: t('ui.account'), main: t('ui.mainNav') }}
 			user={{ name: data.account.displayName, detail: roleLabel }}>
 			{#snippet header()}
-				{#if holds(data.account, P.applicationsRead)}
+				{#if [P.applicationsRead, P.citizensRead, HP.trustStore].some((p) => holds(data.account, p))}
 					<a href="/staff-notifications" class={[buttonClass('ghost', 'sm'), 'relative']} aria-label={data.unreadNotifications ? t('sn.bellUnread', { n: data.unreadNotifications }) : t('sn.bell')} title={t('sn.bell')}>
 						<Bell class="size-4" />
 						{#if data.unreadNotifications}<span class="absolute -top-0.5 -end-0.5 min-w-4 rounded-full bg-destructive px-1 text-[10px] leading-4 font-semibold text-white">{data.unreadNotifications > 99 ? '99+' : data.unreadNotifications}</span>{/if}

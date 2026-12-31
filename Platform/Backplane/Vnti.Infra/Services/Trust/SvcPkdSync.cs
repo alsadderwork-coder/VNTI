@@ -11,6 +11,7 @@ using Vnti.Core.Services;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.Security.Chip;
 using Vnti.Infra.Services.Audit;
+using Vnti.Infra.Settings;
 
 namespace Vnti.Infra.Services.Trust;
 
@@ -40,13 +41,15 @@ public sealed record PkdOverview(IReadOnlyList<PkdSourceView> Sources, IReadOnly
 
 /// <summary>
 /// Brings CSCA certificates and CRLs into the trust store from PKD material (ADR-057): pulled from a configured address
-/// (by hand or on a schedule) or uploaded as a file. Every new CSCA is staged as PendingApproval, so a second
-/// administrator still approves it before Passive Authentication uses it; known certificates are counted, not changed.
+/// (by hand or on a schedule) or uploaded as a file. A new CSCA that a person pulled or
+/// uploaded is in use at once (ADR-097); one that a scheduled pull found is staged as PendingApproval until one person
+/// activates it. The other trust store administrators are told. Known certificates are counted, not changed.
 /// A CRL is applied only to the CSCA that signed it and only when it is newer. Every run is recorded and audited.
 /// </summary>
-public sealed class SvcPkdSync(UnitOfWork home, SvcAudit audit, HttpClient http, PkdOptions options, TimeProvider timeProvider)
+public sealed class SvcPkdSync(UnitOfWork home, SvcAudit audit, HomeSettings settings, HttpClient http, PkdOptions options, TimeProvider timeProvider)
 {
     public const string ClientName = "pkd-sync";
+    public const string ScheduledOrigin = "scheduled";
     public const string ScheduledActor = "pkd-sync (scheduled)";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -113,7 +116,7 @@ public sealed class SvcPkdSync(UnitOfWork home, SvcAudit audit, HttpClient http,
             .ToList();
         foreach (var source in due)
         {
-            await PullAsync(source, "scheduled", ScheduledActor, cancellationToken);
+            await PullAsync(source, ScheduledOrigin, ScheduledActor, cancellationToken);
         }
 
         return due.Count;
@@ -226,6 +229,9 @@ public sealed class SvcPkdSync(UnitOfWork home, SvcAudit audit, HttpClient http,
 
         var known = (await session.Query<TrustAnchor>().Select(a => a.Thumbprint).ToListAsync(cancellationToken)).ToHashSet(StringComparer.Ordinal);
         var now = timeProvider.GetUtcNow();
+        // Nobody looked at what a scheduled pull brings in, so it waits for one person.
+        var waits = run.Origin == ScheduledOrigin;
+        var issuers = new SortedSet<string>(StringComparer.Ordinal);
         run.Certificates = content.Certificates.Count;
         foreach (var found in content.Certificates)
         {
@@ -247,10 +253,21 @@ public sealed class SvcPkdSync(UnitOfWork home, SvcAudit audit, HttpClient http,
                 Guid.CreateVersion7(), found.IssuingCountry, certificate.Subject, thumbprint, Convert.ToBase64String(certificate.RawData),
                 new DateTimeOffset(certificate.NotBefore.ToUniversalTime()), new DateTimeOffset(certificate.NotAfter.ToUniversalTime()),
                 Truncate($"{sourceLabel}; {found.Origin}", 500), run.Actor, now);
+            if (!waits)
+            {
+                anchor.Activate(run.Actor, now);
+            }
+
             await session.SaveAsync(anchor, cancellationToken);
+            issuers.Add(found.IssuingCountry);
             anchors.Add(anchor);
             run.Staged++;
-            await audit.AppendAsync(session, new AuditEntry(run.Actor, "trust-store.csca-imported", AuditOutcomes.Succeeded, TargetType: nameof(TrustAnchor), TargetId: anchor.Id.ToString(), Reason: $"{found.IssuingCountry} {thumbprint} from {run.Label} (PKD {run.Origin})"), cancellationToken);
+            await audit.AppendAsync(session, new AuditEntry(run.Actor, "trust-store.csca-imported", AuditOutcomes.Succeeded, TargetType: nameof(TrustAnchor), TargetId: anchor.Id.ToString(), Reason: $"{found.IssuingCountry} {thumbprint} from {run.Label} (PKD {run.Origin}){(waits ? "; waits" : "; in use")}"), cancellationToken);
+        }
+
+        if (issuers.Count > 0)
+        {
+            await SvcTrustStore.TellOthersAsync(home, settings, waits ? "waiting" : "added", run.Actor, run.Id, run.Staged, [.. issuers], now, cancellationToken);
         }
 
         foreach (var crl in content.Crls)

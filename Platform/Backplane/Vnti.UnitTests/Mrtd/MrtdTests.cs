@@ -151,7 +151,35 @@ public sealed class MrtdTests
         var (key, lds) = SyntheticLds(1_000);
         var chip = new SimulatedPassportChip(key, lds);
         var wrong = new MrzKey(key.DocumentNumber, key.DateOfBirth.AddDays(1), key.DateOfExpiry);
-        await Assert.ThrowsAsync<ChipException>(() => new PassportReader(chip).ReadAsync(wrong, cancellationToken: TestContext.Current.CancellationToken));
+        var refused = await Assert.ThrowsAsync<ChipException>(() => new PassportReader(chip).ReadAsync(wrong, cancellationToken: TestContext.Current.CancellationToken));
+        Assert.Equal(ChipRefusal.Details, refused.Refusal);
+    }
+
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "pace")]
+    public async Task Wrong_details_are_told_apart_from_a_lost_contact(bool bac, string? only)
+    {
+        var (key, lds) = SyntheticLds(1_000);
+        var chip = new SimulatedPassportChip(key, lds, only is null ? new SimulatedAccess(Bac: bac, null, 0) : new SimulatedAccess(Bac: bac));
+        var wrong = new MrzKey(key.DocumentNumber, key.DateOfBirth, key.DateOfExpiry.AddDays(1));
+        var refused = await Assert.ThrowsAsync<ChipException>(() => new PassportReader(chip).ReadAsync(wrong, cancellationToken: TestContext.Current.CancellationToken));
+        var attempt = new ChipAttempt();
+        attempt.Reached(ChipReadPhase.Open);
+        Assert.Equal(ChipProblem.Details, attempt.Problem(refused));
+        Assert.Equal(ChipProblem.DetailsOrContact, attempt.Problem());
+    }
+
+    [Fact]
+    public void A_chip_that_was_found_is_never_reported_as_not_found()
+    {
+        var attempt = new ChipAttempt();
+        Assert.Equal(ChipProblem.NotFound, attempt.Problem());
+        attempt.Reached(ChipReadPhase.Read);
+        // The contact broke and the read started again: the chip had opened, so the details are right.
+        attempt.Reached(ChipReadPhase.Open);
+        Assert.Equal(ChipProblem.ContactLost, attempt.Problem(new ChipException("the response checksum is wrong")));
+        Assert.Equal(ChipProblem.NotPassport, new ChipAttempt().Problem(new ChipException("not a passport") { Refusal = ChipRefusal.NotPassport }));
     }
 
     [Fact]

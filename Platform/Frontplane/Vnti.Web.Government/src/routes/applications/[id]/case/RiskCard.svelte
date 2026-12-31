@@ -5,6 +5,7 @@
 	import type { CaseDetail } from '#lib/types.js';
 	import { page } from '$app/state';
 	import CaseCard from './CaseCard.svelte';
+	import More from './More.svelte';
 
 	let { risk, shared = false, class: className }: { risk: NonNullable<CaseDetail['risk']>; shared?: boolean; class?: string } = $props();
 	const { t, f: fmt } = $derived(i18n(page.data.locale));
@@ -20,21 +21,18 @@
 </script>
 
 <CaseCard id="risk" icon={Gauge} title={t('case.riskLevel')} description={t('case.riskOwnShort')} class={className}>
-	<ul class="flex gap-1.5" aria-label={t('case.riskLevel')}>
-		{#each used as l (l)}<li aria-current={l === risk.level ? 'true' : undefined} class={['flex-1 rounded-lg border px-1 py-1.5 text-center text-sm', l === risk.level ? ['font-semibold', chosen[l]] : 'bg-muted text-muted-foreground']}>{t(`risk.level.${l}`)}</li>{/each}
+	<ul class="flex gap-1" aria-label={t('case.riskLevel')}>
+		{#each used as l (l)}<li aria-current={l === risk.level ? 'true' : undefined} class={['min-w-0 flex-1 rounded-md border px-1 py-1 text-center text-xs', l === risk.level ? ['font-semibold', chosen[l]] : 'bg-muted text-muted-foreground']}>{t(`risk.level.${l}`)}</li>{/each}
 	</ul>
 	{#if grid}
-		<div>
-			<div role="img" aria-label={score} class="grid gap-1.5" style:grid-template-columns={`repeat(${grid.size}, minmax(0, 1fr))`}>
-				{#each [...steps].reverse() as severity (severity)}
-					{#each steps as likelihood (likelihood)}
-						{@const level = grid.cells[(likelihood - 1) * grid.size + severity - 1]}
-						{@const here = likelihood === risk.likelihood && severity === risk.severity}
-						<div title={`${nameOf('likelihood', likelihood)}, ${nameOf('severity', severity)}: ${t(`risk.level.${level}`)}`} class={['flex h-9 items-center justify-center rounded-md', paint[level], here && 'outline-2 outline-offset-1 outline-foreground']}>{#if here}<Check class="size-4" />{/if}</div>
-					{/each}
+		<div role="img" aria-label={score} class="grid gap-1" style:grid-template-columns={`repeat(${grid.size}, minmax(0, 1fr))`}>
+			{#each [...steps].reverse() as severity (severity)}
+				{#each steps as likelihood (likelihood)}
+					{@const level = grid.cells[(likelihood - 1) * grid.size + severity - 1]}
+					{@const here = likelihood === risk.likelihood && severity === risk.severity}
+					<div title={`${nameOf('likelihood', likelihood)}, ${nameOf('severity', severity)}: ${t(`risk.level.${level}`)}`} class={['flex h-5 items-center justify-center rounded', paint[level], here && 'outline-2 outline-foreground']}>{#if here}<Check class="size-3.5" />{/if}</div>
 				{/each}
-			</div>
-			<div class="mt-1.5 flex justify-between gap-3 text-xs text-muted-foreground"><span>{t('case.risk.up')}</span><span>{t('case.risk.right')}</span></div>
+			{/each}
 		</div>
 	{/if}
 	<p class="text-sm">{grid ? `${nameOf('likelihood', risk.likelihood)}, ${nameOf('severity', risk.severity)}` : score}</p>
@@ -43,5 +41,8 @@
 			{#each risk.matched as m (m.id)}<li><span class="font-medium">{m.name}</span> <span class="text-xs text-muted-foreground">({t(`risk.${m.axis === 'cell' ? 'score' : m.axis}` as never)} {m.score})</span><div class="text-xs text-muted-foreground">{m.explanation}</div></li>{/each}
 		</ul>
 	{:else}<p class="text-sm text-muted-foreground">{t('case.riskNone')}</p>{/if}
-	<p class="text-xs text-muted-foreground">{#if risk.matrix}{t('case.riskMatrix')} <code dir="ltr">{risk.matrix}</code>{/if}{`${risk.matrix ? ', ' : ''}${fmt.dateTime(risk.assessedAt)}. ${t('case.riskOwn')}${shared ? ` ${t('case.riskShared')}` : ''}`}</p>
+	<More label={t('case.risk.about')}>
+		{#if grid}<p>{t('case.risk.up')}. {t('case.risk.right')}.</p>{/if}
+		<p>{#if risk.matrix}{t('case.riskMatrix')} <code dir="ltr">{risk.matrix}</code>{/if}{`${risk.matrix ? ', ' : ''}${fmt.dateTime(risk.assessedAt)}. ${t('case.riskOwn')}${shared ? ` ${t('case.riskShared')}` : ''}`}</p>
+	</More>
 </CaseCard>

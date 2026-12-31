@@ -21,7 +21,7 @@ public static class Permissions
     public const string DuplicateReview = "dedup.review";
     public const string TrustStoreManage = "trust-store.manage";
 
-    /// <summary>ADR-057: pull CSCA material from PKD sources or upload PKD files. Stages certificates; approving them needs <see cref="TrustStoreManage"/>.</summary>
+    /// <summary>ADR-057: pull CSCA material from PKD sources or upload PKD files. What a person brings in is in use at once (ADR-097); activating what a scheduled pull found needs <see cref="TrustStoreManage"/>.</summary>
     public const string TrustStoreSync = "trust-store.sync";
     public const string DataRequestsDecide = "data-requests.decide";
 
@@ -240,7 +240,7 @@ public static class PermissionCatalogue
         new(Permissions.ProfilesDuplicates, "profiles", "Review possible duplicates and identity continuity", "مراجعة التكرار واستمرارية الهوية", true, false, false),
         new(Permissions.ProfilesDataRequests, "profiles", "Decide travellers' data requests", "البت في طلبات بيانات المسافرين", true, false, false),
         new(Permissions.ProfilesTrustStore, "profiles", "Manage the CSCA trust store", "إدارة مخزن شهادات CSCA", true, false, false),
-        new(Permissions.ProfilesPkdSync, "profiles", "Pull and upload PKD certificates (approval still needs the trust store permission)", "سحب ورفع شهادات PKD (الاعتماد يتطلب صلاحية مخزن الثقة)", true, false, false),
+        new(Permissions.ProfilesPkdSync, "profiles", "Pull and upload PKD certificates (used at once, without a second person)", "سحب ورفع شهادات PKD (تُستخدم فورًا دون شخص ثانٍ)", true, false, false),
         new(Permissions.ProfilesAudit, "profiles", "Read the citizen profile audit chains", "قراءة سلاسل تدقيق الملفات", true, false, false),
         new(Permissions.ProfilesTrips, "profiles", "See this country's travellers' trip clearance requests (status only, audited)", "عرض طلبات تصاريح رحلات مسافري الدولة (الحالة فقط، مع التدقيق)", true, false, false),
         new(Permissions.ProfilesIntegrations, "profiles", "See the profile service adapters", "عرض محولات خدمة الملفات", true, false, false),

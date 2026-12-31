@@ -96,6 +96,9 @@ public class DestinationApplication : ISearchable
     /// <summary>ADR-095: other countries wait for this country's decision; null for applications from before.</summary>
     public virtual bool? FirstApprover { get; set; }
 
+    /// <summary>ADR-097: it renews an earlier approval of this country; null for applications from before.</summary>
+    public virtual bool? Renewal { get; set; }
+
     protected DestinationApplication()
     {
     }

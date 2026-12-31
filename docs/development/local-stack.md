@@ -249,7 +249,7 @@ The file holds real personal data in plain text. Git and the Docker build ignore
 
 ## PKD certificates (ADR-057)
 
-In a government portal, Citizen profiles, PKD certificates (permission `profiles.pkd-sync`, profile administrators): add a source (`http://simulators/pkd/v1/masterlist.ml` in the development stack), press Pull now, or upload a master list, LDIF, PEM or DER file. New CSCAs wait under Trust store for a second administrator. A stack created before ADR-057 needs `docker compose up devsetup` (adds `TrustStore__Pkd__AllowedHosts__0=simulators` and `TrustStore__Pkd__AllowHttp=true` to the home env files), `docker compose up migrator` (Home 0013) and a restart of the home containers.
+In a government portal, Citizen profiles, PKD certificates (permission `profiles.pkd-sync`, profile administrators): add a source (`http://simulators/pkd/v1/masterlist.ml` in the development stack), press Pull now, or upload a master list, LDIF, PEM or DER file. What you pull or upload is in use at once; what a scheduled pull finds waits under Trust store until one person puts it in use (ADR-097). A stack created before ADR-057 needs `docker compose up devsetup` (adds `TrustStore__Pkd__AllowedHosts__0=simulators` and `TrustStore__Pkd__AllowHttp=true` to the home env files), `docker compose up migrator` (Home 0013) and a restart of the home containers.
 
 ## Documents in RustFS (ADR-058)
 
@@ -270,7 +270,7 @@ For a Jordanian passport (the simulated member country Jordan):
 For a passport of another country:
 
 1. Get the issuing country's CSCA certificate (and its current CRL) from the official source you have, for example that country's ICAO PKD or master list.
-2. Government portal of the country you registered with (JM: http://localhost:3001, TT: 3002), Citizen profiles, Trust store: as an administrator, import the CSCA for the issuing country (alpha-3 code); sign in as the second administrator to approve it (dual control). Then import the CRL for that anchor. Passive Authentication is inconclusive without a current CRL.
+2. Government portal of the country you registered with (JM: http://localhost:3001, TT: 3002), Citizen profiles, Trust store: as an administrator, import the CSCA for the issuing country (alpha-3 code), compare the fingerprint and confirm; it is in use at once (ADR-097). Then import the CRL for that anchor. Passive Authentication is inconclusive without a current CRL.
 3. Continue as in steps 3 to 5 above, with that home service.
 
 Known limits: Chip Authentication and Active Authentication are not implemented, so a cloned chip is not detected (Passive Authentication proves the data, not the chip); BAC-only and PACE (generic mapping on the standard elliptic curves) chips are supported, PACE integrated or chip authentication mapping are not.
@@ -283,7 +283,7 @@ To register the same person again you need no reset: sign out in the app, then d
 docker compose -f Platform/Cloud/docker-compose.yml --profile "*" down -v --remove-orphans   # stops and deletes the databases
 ```
 
-`--profile "*"` also stops the services that start only with a profile, such as the Face API. Left running, the Face API answers every face check with an error, because it creates the tables of its database only when it starts; its ping page still says OK. `docker compose -f Platform/Cloud/docker-compose.yml --profile kyc restart face-api` repairs that.
+`--profile "*"` also stops the services that start only with a profile, such as the Face API. Left running, the Face API answers every face check with an error, because it creates the tables of its database only when it starts; its ping page still says OK. `docker compose -f Platform/Cloud/docker-compose.yml --profile kyc restart face-api` repairs that. Restart it also after an update that changes `Platform/Cloud/kyc/setup.sh`: the Face API reads its settings only when it starts. Since 31 December 2026 a face check may take 300 seconds on a busy laptop before the service gives up (120 before).
 
 Keep `Platform/Cloud/secrets/` unless you also delete the databases: new field keys make stored data unreadable. `down -v` also deletes the RustFS volume with the documents (ADR-058). To regenerate everything, run `down -v` and delete `Platform/Cloud/secrets/`.
 

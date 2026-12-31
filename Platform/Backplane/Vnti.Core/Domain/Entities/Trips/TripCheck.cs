@@ -28,7 +28,7 @@ public class TripCheck
     /// <summary>ADR-063 (walkthrough item 14): the purpose code, stay and departure the traveller declared, and the identity re-check.</summary>
     public virtual string? Purpose { get; set; }
     public virtual int? StayDays { get; set; }
-    public virtual DateTimeOffset? DepartureAt { get; set; }
+    public virtual DateOnly? DepartureDate { get; set; }
     public virtual bool IdentityRechecked { get; set; }
 
     /// <summary>ADR-063: the officer who decided a trip held for review (auto-clear off), and the note to the traveller.</summary>

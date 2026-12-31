@@ -90,13 +90,33 @@ public sealed class WorkflowLibraryTests(PostgresFixture postgres)
         // ADR-092: a reason and a claim, nothing else; the run goes through its checks again and comes back to the officer.
         Task<HttpResponseMessage> AgainAsync(string reason) => officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/run-again", new { reason }, ct);
         Assert.Contains("claim-first", await (await AgainAsync("The register was down")).Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
-        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/open", null, ct)).EnsureSuccessStatusCode();
+        // ADR-097: opening claims for a supervisor too, and leaving the page without doing anything frees the case at once.
+        var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
+        async Task<JsonElement> OpenAsync(HttpClient who)
+        {
+            var response = await who.PostAsync($"/api/countries/JM/applications/{caseId}/open", null, ct);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync(ct));
+            return await response.Content.ReadFromJsonAsync<JsonElement>(ct);
+        }
+
+        async Task LeaveAsync(HttpClient who, JsonElement claim) => (await who.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/leave", new { activeAt = claim.GetProperty("activeAt").GetDateTimeOffset() }, ct)).EnsureSuccessStatusCode();
+        var first = await OpenAsync(supervisor);
+        Assert.Equal("mine", first.GetProperty("state").GetString());
+        Assert.Equal("other", (await OpenAsync(officer)).GetProperty("state").GetString());
+        var second = await OpenAsync(supervisor); // the same case in a second tab: closing the first one keeps it
+        await LeaveAsync(supervisor, first);
+        Assert.Equal("other", (await OpenAsync(officer)).GetProperty("state").GetString());
+        await LeaveAsync(supervisor, second);
+        var mine = await OpenAsync(officer);
+        Assert.Equal("mine", mine.GetProperty("state").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await AgainAsync(" ")).StatusCode);
         (await AgainAsync("The register was down")).EnsureSuccessStatusCode();
         var detail = await PilotStack.WaitForAsync(
             () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct),
             d => d.GetProperty("checks").GetArrayLength() > before && d.GetProperty("summary").GetProperty("status").GetString() == "UnderReview" && d.GetProperty("summary").GetProperty("openTaskId").ValueKind == JsonValueKind.String,
             "run back at the officer with new results");
+        await LeaveAsync(officer, detail.GetProperty("claim")); // worked on: leaving the page does not let go of it
+        detail = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
         Assert.Equal("mine", detail.GetProperty("claim").GetProperty("state").GetString()); // the officer keeps the case
 
         var decided = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct);

@@ -50,7 +50,7 @@ public sealed class EntryRightTests(PostgresFixture postgres)
         Assert.Equal(["tourist-30", "business-multi"], option.GetProperty("entryTypes").EnumerateArray().Select(e => e.GetProperty("code").GetString()).ToArray());
         var departure = DateTimeOffset.UtcNow.AddHours(3);
         Task<HttpResponseMessage> AddAsync(string? entryType, string? face = null) => home.PostAsJsonAsync("/api/traveller/trips",
-            new { draftId, mode = "air", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 7, faceToken = face ?? $"face-{Guid.NewGuid():N}", entryType, passportConfirmed = true }, ct);
+            new { draftId, mode = "air", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureDate = DateOnly.FromDateTime(departure.UtcDateTime), purpose = "business", stayDays = 7, faceToken = face ?? $"face-{Guid.NewGuid():N}", entryType, passportConfirmed = true }, ct);
         async Task<JsonElement> AddedAsync(string? entryType)
         {
             var response = await AddAsync(entryType);

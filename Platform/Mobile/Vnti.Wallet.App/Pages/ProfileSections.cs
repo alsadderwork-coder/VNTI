@@ -77,9 +77,10 @@ internal sealed class AddressFields
     private readonly ChoiceBox _country;
     private readonly PhoneBox _phone;
 
-    public AddressFields(ProfileView profile, bool required)
+    /// <param name="typed">What was typed before and is not in the profile yet.</param>
+    public AddressFields(ProfileView profile, bool required, ContactDetails? typed = null)
     {
-        var c = profile.Contact;
+        var c = typed ?? profile.Contact;
         _line1 = new Entry { Text = c?.AddressLine1, MaxLength = 120 };
         _line2 = new Entry { Text = c?.AddressLine2, MaxLength = 120 };
         _city = new Entry { Text = c?.City, MaxLength = 80 };
@@ -109,29 +110,34 @@ internal sealed class AddressFields
     private static string? Text(Entry entry) => string.IsNullOrWhiteSpace(entry.Text) ? null : entry.Text.Trim();
 }
 
-/// <summary>Address and phone (ADR-051 decision 6), sent only to a country whose service asks for them.</summary>
+/// <summary>Address and phone (ADR-051 decision 6), sent to the home country and to a country whose service asks for them (ADR-097).</summary>
 internal sealed class ContactSection : ContentView
 {
     private readonly bool _had;
     private readonly AddressFields _fields;
 
-    public ContactSection(ProfileView profile)
+    public ContactSection(ProfileView profile, string lead, bool required = false, ContactDetails? typed = null)
     {
         _had = profile.Contact is not null;
-        _fields = new AddressFields(profile, required: false);
-        Content = Ui.Card([Ui.SectionTitle(L.T("profile.contact.title")), Ui.Note(L.T("profile.contact.lead")), .. _fields.All]);
+        _fields = new AddressFields(profile, required, typed);
+        Content = Ui.Card([Ui.SectionTitle(L.T("profile.contact.title")), Ui.Note(lead), .. _fields.All]);
     }
 
     public FormField Phone => _fields.Phone;
 
+    public IReadOnlyList<FormField> Fields => _fields.All;
+
+    /// <summary>The fields as typed, complete or not; null when all are empty.</summary>
+    public ContactDetails? Typed => _fields.Value is var c && c == new ContactDetails(null, null, null, null, null, null, null) ? null : c;
+
+    public bool IsComplete => Typed is { AddressLine1: not null, City: not null, Country: not null, Phone: not null };
+
     /// <summary>Saves what is filled in; all fields empty removes what was kept.</summary>
     public async Task SaveAsync(HomeApi api)
     {
-        var contact = _fields.Value;
-        var empty = contact == new ContactDetails(null, null, null, null, null, null, null);
-        if (!empty || _had)
+        if (Typed is not null || _had)
         {
-            await api.SaveContactAsync(empty ? null : contact, CancellationToken.None);
+            await api.SaveContactAsync(Typed, CancellationToken.None);
         }
     }
 }

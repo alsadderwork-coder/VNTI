@@ -458,9 +458,9 @@ internal static class Ui
         {
             await page.DisplayAlertAsync(L.T("app.notCompleted"), $"{e.Message} ({e.Code})", L.T("app.ok"));
         }
-        catch (Vnti.Mrtd.ChipException e)
+        catch (Vnti.Mrtd.ChipException)
         {
-            await page.DisplayAlertAsync(L.T("profile.passport.chip"), $"{L.T("app.chip.notRead")}\n\n{e.Message}", L.T("app.ok"));
+            await page.DisplayAlertAsync(L.T("profile.passport.chip"), L.T("app.chip.notRead"), L.T("app.ok"));
         }
         catch (IdentityCaptureException e)
         {
@@ -490,6 +490,12 @@ internal static class Ui
         }
         catch (TaskCanceledException)
         {
+        }
+        catch (Exception e)
+        {
+            // Nobody expected it: a button never closes the app (ADR-097). The kind of error goes to the phone's log.
+            Console.WriteLine($"VNTI unexpected: {e.GetType().FullName}: {e.StackTrace}");
+            await page.DisplayAlertAsync(L.T("app.error.failed"), L.T("app.error.unexpected"), L.T("app.ok"));
         }
         finally
         {

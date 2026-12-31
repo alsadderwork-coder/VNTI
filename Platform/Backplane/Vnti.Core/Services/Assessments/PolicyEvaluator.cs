@@ -81,8 +81,10 @@ public static class PolicyEvaluator
         return evidence.Outcome switch
         {
             // FR-BIO-007: low quality goes to a human or a retry, never straight to a failure.
-            "Passed" when rule.MinQuality is { } minQuality && (evidence.Quality ?? 0m) < minQuality =>
-                (FindingOutcome.ReviewRequired, $"{rule.Evidence} capture quality {evidence.Quality?.ToString(CultureInfo.InvariantCulture) ?? "not reported"} is below the required {minQuality}", reference),
+            "Passed" when rule.MinQuality is { } required && evidence.Quality is null =>
+                (FindingOutcome.ReviewRequired, string.Create(CultureInfo.InvariantCulture, $"the provider did not report the {rule.Evidence} capture quality; the rule asks for at least {required}"), reference),
+            "Passed" when rule.MinQuality is { } minQuality && evidence.Quality < minQuality =>
+                (FindingOutcome.ReviewRequired, string.Create(CultureInfo.InvariantCulture, $"{rule.Evidence} capture quality {evidence.Quality} is below the required {minQuality}"), reference),
             "Passed" when rule.MinConfidence is { } min && (evidence.Confidence ?? 0m) < min =>
                 (FindingOutcome.ReviewRequired, $"{rule.Evidence} passed with confidence {evidence.Confidence} below the required {min}", reference),
             "Passed" => (FindingOutcome.Satisfied, $"{rule.Evidence} passed", reference),

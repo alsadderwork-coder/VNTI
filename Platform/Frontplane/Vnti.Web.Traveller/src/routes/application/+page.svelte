@@ -27,6 +27,7 @@
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
 	import { documentTypes, pagePortrait, underReview } from '#lib/profile/documents.js';
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
+	import ContactFields from '#lib/profile/ContactFields.svelte';
 	import { text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { CatalogueItem } from '#lib/types.js';
@@ -53,7 +54,6 @@
 	const docTypes = $derived(documentTypes([...data.homeAsking, ...data.offered], asking));
 	// The list follows the uploads on this page: a document leaves it as soon as it is there (Ahmad 24 December 2026).
 	const missingDocs = $derived(data.missingDocs.filter((m) => !uploads.some((u) => u.requirementCode === m.requirement.code)));
-	const employerNeeded = $derived(chosenItems.some((i) => i.publication.identity?.employer));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 	const fa = $derived(data.firstApproval);
 	const portrait = $derived(pagePortrait(data.profile));
@@ -153,12 +153,21 @@
 
 		<!-- The questions and the form each chosen country asks; kept until the application is submitted. -->
 		<form id="step" method="POST" action="?/answers" class="grid gap-4" use:enhance={keepTyped}>
-			{#if employerNeeded}
+			{#if data.asks.employer}
 				<Card>
-					<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle><CardDescription>{t('flow.employer.lead')}</CardDescription></CardHeader>
+					<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle><CardDescription>{fa?.kind === 'home' ? t('flow.employer.home', { country: country(fa.country ?? '') }) : t('flow.employer.lead')}</CardDescription></CardHeader>
 					<CardContent>
 						{#if form?.section === 'employer' && 'error' in form && form.error}<Alert variant="destructive" formError class="mb-3">{form.error}</Alert>{/if}
-						<EmployerFields employer={data.employer} locale={data.locale} required={chosenItems.some((i) => i.publication.identity?.employerRequired)} />
+						<EmployerFields employer={data.employer} locale={data.locale} required={data.asks.employerRequired} />
+					</CardContent>
+				</Card>
+			{/if}
+			{#if data.asks.contact}
+				<Card>
+					<CardHeader><CardTitle>{t('profile.contact.title')}</CardTitle><CardDescription>{fa?.kind === 'home' ? t('flow.contact.home', { country: country(fa.country ?? '') }) : t('flow.contact.lead')}</CardDescription></CardHeader>
+					<CardContent class="grid gap-4 sm:grid-cols-2">
+						{#if form?.section === 'contact' && 'error' in form && form.error}<Alert variant="destructive" formError class="sm:col-span-2">{form.error}</Alert>{/if}
+						<ContactFields contact={data.contact} had={!!data.profile.contact} locale={data.locale} nationality={data.nationality} homeNationality={data.homeNationality} required={data.asks.contactRequired} />
 					</CardContent>
 				</Card>
 			{/if}

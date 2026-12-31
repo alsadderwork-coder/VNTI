@@ -33,10 +33,10 @@ namespace Vnti.Infra.Services.Trips;
 /// ADR-093: <paramref name="PassportConfirmed"/> is the box "I will travel with this passport"; without it no trip is taken.
 /// </summary>
 public sealed record TripInput(Guid DraftId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null, string? PortraitDg2 = null, string? EntryType = null, bool PassportConfirmed = false);
+    DateOnly? DepartureDate = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null, string? PortraitDg2 = null, string? EntryType = null, bool PassportConfirmed = false);
 
 public sealed record TripView(Guid Id, Guid DraftId, string Destination, string? ApplicationNumber, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference, string Status, IReadOnlyList<string> Reasons, DateTimeOffset? CheckedAt, DateTimeOffset CreatedAt,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, TravellerEntryRightView? EntryRight = null);
+    DateOnly? DepartureDate = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, TravellerEntryRightView? EntryRight = null);
 
 /// <summary>What the trip clearance form offers for one granted authorisation: the destination's window, purposes and longest stay.</summary>
 /// ADR-074: with the entry types the destination offers the traveller's nationality (none when it needs none), the entry
@@ -67,6 +67,13 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
 
     /// <summary>The arrival may be at most this many days after the departure (long routes, connections).</summary>
     public const int MaxDaysInTransit = 3;
+
+    /// <summary>Hours the calendar of the easternmost and the westernmost places is ahead of and behind UTC.</summary>
+    private const int FurthestAhead = 14;
+    private const int FurthestBehind = 12;
+
+    /// <summary>The earliest day that is still "today" somewhere: a departure is over only when its day is over everywhere.</summary>
+    private static DateOnly EarliestToday(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime.AddHours(-FurthestBehind));
 
     public async Task<IReadOnlyList<TripView>> ListAsync(Guid accountId, CancellationToken cancellationToken)
     {
@@ -159,31 +166,31 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
 
         var now = timeProvider.GetUtcNow();
         var today = DateOnly.FromDateTime(now.UtcDateTime);
-        if (input.ArrivalDate < today || input.ArrivalDate > today.AddDays(MaxDaysAhead))
+        // The days are those of the traveller's own calendar, which may be a day before or after this one (ADR-097).
+        var earliest = EarliestToday(now);
+        // ADR-063: clearance opens the destination's window before departure, never earlier, and never after the day of departure.
+        var (window, _, purposes) = await FormChoicesAsync(draft, cancellationToken);
+        if (input.DepartureDate is not { } departure)
+        {
+            throw ServiceProblemException.Invalid("departureDate", "the departure date is required");
+        }
+
+        if (departure < earliest)
+        {
+            throw ServiceProblemException.Invalid("departureDate", "the departure is in the past");
+        }
+
+        if (input.ArrivalDate < earliest || input.ArrivalDate > today.AddDays(MaxDaysAhead))
         {
             throw ServiceProblemException.Invalid("arrivalDate", $"the arrival date is between today and {MaxDaysAhead} days ahead");
         }
 
-        // ADR-063: clearance opens the destination's window before departure, never earlier, and never after departure.
-        var (window, _, purposes) = await FormChoicesAsync(draft, cancellationToken);
-        if (input.DepartureAt is not { } departure)
+        if (departure > DateOnly.FromDateTime(now.UtcDateTime.AddHours(window + FurthestAhead)))
         {
-            throw ServiceProblemException.Invalid("departureAt", "the departure date and time are required");
+            throw ServiceProblemException.Invalid("departureDate", $"the departure must be within {WindowText(window)} from now for {draft.Destination}; add this trip from {departure.AddDays(-window / 24):yyyy-MM-dd}");
         }
 
-        departure = departure.ToUniversalTime();
-        if (departure < now)
-        {
-            throw ServiceProblemException.Invalid("departureAt", "the departure is in the past");
-        }
-
-        if (departure > now.AddHours(window))
-        {
-            throw ServiceProblemException.Invalid("departureAt", $"the departure must be within {WindowText(window)} from now for {draft.Destination}; add this trip from {departure.AddHours(-window):yyyy-MM-dd HH:mm} UTC");
-        }
-
-        var departureDay = DateOnly.FromDateTime(departure.UtcDateTime);
-        if (input.ArrivalDate < departureDay.AddDays(-1) || input.ArrivalDate > departureDay.AddDays(MaxDaysInTransit))
+        if (input.ArrivalDate < departure.AddDays(-1) || input.ArrivalDate > departure.AddDays(MaxDaysInTransit))
         {
             throw ServiceProblemException.Invalid("arrivalDate", $"the arrival date is within {MaxDaysInTransit} days of the departure");
         }
@@ -232,7 +239,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         }
 
         var trip = TravellerTrip.Create(Guid.CreateVersion7(), traveller.Id, draft.Id, draft.Destination, mode, carrier, service, input.ArrivalDate, booking, now);
-        trip.DepartureAt = departure;
+        trip.DepartureDate = departure;
         trip.Purpose = purpose;
         trip.StayDays = stay;
         trip.IdentityRechecked = true;
@@ -264,11 +271,11 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
     /// </summary>
     private Task SendForClearanceAsync(TravellerTrip trip, AttachmentV1? photo, DateTimeOffset now, CancellationToken cancellationToken) =>
         vault.Session.EnqueueAsync(Deployments.Node(trip.Destination), MessageTypes.TripDeclared, MessagePurposes.PreTravelCheck, trip.DraftId.ToString(),
-            new TripDeclaredV1(trip.DraftId, trip.Id, trip.Mode, trip.Carrier, trip.ServiceNumber, trip.ArrivalDate, trip.DepartureAt, trip.Purpose, trip.StayDays, trip.IdentityRechecked, photo, trip.PassportConfirmedAt), now, cancellationToken);
+            new TripDeclaredV1(trip.DraftId, trip.Id, trip.Mode, trip.Carrier, trip.ServiceNumber, trip.ArrivalDate, trip.DepartureDate, trip.Purpose, trip.StayDays, trip.IdentityRechecked, photo, trip.PassportConfirmedAt), now, cancellationToken);
 
     /// <summary>
     /// ADR-087: the destination reported the entry right a trip waits for. Issued: the trip goes for clearance with the
-    /// selfie of its own check, unless its departure passed. Refused, or no longer usable: the trip ends with that reason.
+    /// selfie of its own check, unless its day of departure passed. Refused, or no longer usable: the trip ends with that reason.
     /// </summary>
     public async Task FollowEntryRightAsync(Guid entryRightId, CancellationToken cancellationToken)
     {
@@ -293,7 +300,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             {
                 await EndWaitingAsync(trip, TripChecks.EntryRightRefused, now, cancellationToken);
             }
-            else if (trip.DepartureAt < now)
+            else if (trip.DepartureDate < EarliestToday(now))
             {
                 await EndWaitingAsync(trip, TripChecks.EntryRightLate, now, cancellationToken);
             }
@@ -307,12 +314,13 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         }
     }
 
-    /// <summary>ADR-087: ends the trips whose departure passed while they waited for an entry right. Run by the home jobs worker; returns the number ended.</summary>
+    /// <summary>ADR-087: ends the trips whose day of departure passed while they waited for an entry right. Run by the home jobs worker; returns the number ended.</summary>
     public async Task<int> EndLateTripsAsync(CancellationToken cancellationToken)
     {
         var session = vault.Session;
         var now = timeProvider.GetUtcNow();
-        var late = await session.Query<TravellerTrip>().Where(t => t.Status == TripStatus.WaitingEntryRight && t.DepartureAt < now).OrderBy(t => t.DepartureAt).Select(t => t.Id).Take(200).ToListAsync(cancellationToken);
+        var earliest = EarliestToday(now);
+        var late = await session.Query<TravellerTrip>().Where(t => t.Status == TripStatus.WaitingEntryRight && t.DepartureDate < earliest).OrderBy(t => t.DepartureDate).Select(t => t.Id).Take(200).ToListAsync(cancellationToken);
         var ended = 0;
         foreach (var id in late)
         {
@@ -531,5 +539,5 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
 
     private static TripView View(TravellerTrip t, string? applicationNumber, TravellerEntryRightView? right = null) => new(t.Id, t.DraftId, t.Destination, applicationNumber, t.Mode, t.Carrier, t.ServiceNumber, t.ArrivalDate, t.BookingReference,
         t.Status switch { TripStatus.Clear => TripChecks.Clear, TripStatus.ActionNeeded => TripChecks.ActionNeeded, TripStatus.WaitingEntryRight => TripChecks.WaitingEntryRight, TripStatus.Cancelled => "cancelled", _ => "checking" },
-        string.IsNullOrEmpty(t.Reasons) ? [] : t.Reasons.Split(','), t.CheckedAt, t.CreatedAt, t.DepartureAt, t.Purpose, t.StayDays, t.IdentityRechecked, right);
+        string.IsNullOrEmpty(t.Reasons) ? [] : t.Reasons.Split(','), t.CheckedAt, t.CreatedAt, t.DepartureDate, t.Purpose, t.StayDays, t.IdentityRechecked, right);
 }

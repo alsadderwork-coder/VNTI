@@ -21,8 +21,6 @@ public sealed class ChipVerificationTests(PostgresFixture postgres)
 
         var admin = stack.Client("home");
         PilotStack.UseToken(admin, await PilotStack.SignInAsync(admin, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
-        var admin2 = stack.Client("home");
-        PilotStack.UseToken(admin2, await PilotStack.SignInAsync(admin2, "/auth/v1/platform/login", "admin2@platform.vnti.test", PilotStack.Password));
 
         var seeded = await admin.GetFromJsonAsync<JsonElement>("/api/platform/trust-anchors", ct);
         Assert.Contains(seeded.EnumerateArray(), a => a.GetProperty("issuingCountry").GetString() == "JOR" && a.GetProperty("status").GetString() == "Active" && a.GetProperty("crlNextUpdate").ValueKind != JsonValueKind.Null);
@@ -31,12 +29,16 @@ public sealed class ChipVerificationTests(PostgresFixture postgres)
         var request = new CertificateRequest("CN=Synthetic test CSCA KEN, C=ZZ", key, HashAlgorithmName.SHA256);
         request.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, true, 0, true));
         using var csca = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(10));
-        var imported = await (await admin.PostAsJsonAsync("/api/platform/trust-anchors", new { issuingCountry = "KEN", certificate = Convert.ToBase64String(csca.RawData), source = "test: supplied by a participating government" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal("PendingApproval", imported.GetProperty("status").GetString());
-        var id = imported.GetProperty("id").GetGuid();
-        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsync($"/api/platform/trust-anchors/{id}/approve", null, ct)).StatusCode);
-        var approved = await (await admin2.PostAsync($"/api/platform/trust-anchors/{id}/approve", null, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
-        Assert.Equal("Active", approved.GetProperty("status").GetString());
+        var body = new { issuingCountry = "KEN", certificate = Convert.ToBase64String(csca.RawData), source = "test: supplied by a participating government" };
+
+        // ADR-097: the person sees what the certificate says first, then one person puts it in use.
+        var check = await (await admin.PostAsJsonAsync("/api/platform/trust-anchors/check", body, ct)).EnsureSuccessStatusCode().Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal(Convert.ToHexString(SHA256.HashData(csca.RawData)), check.GetProperty("thumbprint").GetString(), ignoreCase: true);
+        Assert.DoesNotContain((await admin.GetFromJsonAsync<JsonElement>("/api/platform/trust-anchors", ct)).EnumerateArray(), a => a.GetProperty("issuingCountry").GetString() == "KEN");
+        var imported = await (await admin.PostAsJsonAsync("/api/platform/trust-anchors", body, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        Assert.Equal("Active", imported.GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/platform/trust-anchors", body, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsync($"/api/platform/trust-anchors/{imported.GetProperty("id").GetGuid()}/approve", null, ct)).StatusCode);
 
         var reviewer = stack.Client("home");
         PilotStack.UseToken(reviewer, await PilotStack.SignInAsync(reviewer, "/auth/v1/platform/login", "reviewer@platform.vnti.test", PilotStack.Password));

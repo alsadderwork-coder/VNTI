@@ -85,6 +85,9 @@ public static class MessageTypes
     /// <summary>A country's node to its own home service: what it granted another member, without secrets (ADR-047).</summary>
     public const string CountryGrantChanged = "Integration.CountryGrantChanged.v1";
 
+    /// <summary>A home service to its own country's node: the CSCA trust store changed, so its other administrators are told (ADR-097).</summary>
+    public const string TrustStoreChanged = "TrustStore.Changed.v1";
+
     /// <summary>A home service to its own country's node: the current grant token for another member (ADR-047). Answered at once, never queued.</summary>
     public const string PeerTokenRequest = "Integration.PeerTokenRequest.v1";
 }
@@ -105,7 +108,16 @@ public static class MessagePurposes
 
     /// <summary>ADR-047: which member country may send what, between a country's own node and home service.</summary>
     public const string CountryAccess = "country-access";
+
+    /// <summary>ADR-097: what changed in the country's own CSCA trust store.</summary>
+    public const string TrustStoreMaintenance = "trust-store-maintenance";
 }
+
+/// <summary>Home service to its own node (ADR-097).</summary>
+/// <param name="Change">added: in use at once; waiting: found by a scheduled pull, one person activates them.</param>
+/// <param name="Actor">Who did it; the person is not told about their own work.</param>
+/// <param name="Issuers">The issuing states of the certificates, three-letter codes.</param>
+public sealed record TrustStoreChangedV1(string Change, string Actor, int Certificates, IReadOnlyList<string> Issuers, DateTimeOffset ChangedAt);
 
 /// <summary>Node to its own home service (ADR-047). <paramref name="Revision"/> grows with every change; an older one is ignored.</summary>
 public sealed record CountryGrantChangedV1(string MemberCountry, string ClientId, string Status, IReadOnlyList<string> Permissions, IReadOnlyList<string> Networks, int Revision, DateTimeOffset ChangedAt);
@@ -349,13 +361,13 @@ public sealed record HomeAssessmentV1(string Country, string State, string? Leve
 public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTimeOffset EnteredAt);
 
 /// <summary>Home to destination node (ADR-041 decision 2): a trip the traveller declared; no booking data beyond this.</summary>
-/// <param name="DepartureAt">ADR-063 (walkthrough item 14): when the traveller leaves; clearance opens within the destination's window.</param>
+/// <param name="DepartureDate">ADR-063, ADR-097: the day the traveller leaves, as in their own calendar; clearance opens within the destination's window.</param>
 /// <param name="Purpose">ADR-063: the purpose code from the destination's purpose lookup, asked per trip, not at pre-clearance.</param>
 /// <param name="StayDays">ADR-063: the stay the traveller declares for this trip.</param>
 /// <param name="IdentityRechecked">ADR-063: the home service re-checked liveness and face match against the profile for this trip.</param>
 /// <param name="Photo">ADR-076: the selfie of that re-check, for the destination's officers.</param>
 public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, AttachmentV1? Photo = null,
+    DateOnly? DepartureDate = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, AttachmentV1? Photo = null,
     DateTimeOffset? PassportConfirmedAt = null);
 
 /// <summary>Destination node to home (ADR-041 decision 6): clear or actionNeeded, with reason codes. Never a guarantee of entry.</summary>

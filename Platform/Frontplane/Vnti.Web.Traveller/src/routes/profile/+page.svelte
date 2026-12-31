@@ -18,7 +18,7 @@
 	import Select from '@vnti/ui/select.svelte';
 	import CountrySelect from '@vnti/ui/country-select.svelte';
 	import { alpha2Of, worldCountryOptions } from '@vnti/ui/countries';
-	import PhoneField from '#lib/profile/PhoneField.svelte';
+	import ContactFields from '#lib/profile/ContactFields.svelte';
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
 	import ProfileDocuments from '#lib/profile/ProfileDocuments.svelte';
 	import PersonalCard from '#lib/profile/PersonalCard.svelte';
@@ -105,7 +105,7 @@
 		</Card>
 
 
-		<!-- ADR-051 decision 6: address and phone, sent only to a country whose service asks for them. -->
+		<!-- ADR-051 decision 6: address and phone, sent to the home country and to a country whose service asks for them (ADR-097). -->
 		<Card>
 			<CardHeader icon={MapPin}>
 				<CardTitle>{t('profile.contact.title')}</CardTitle>
@@ -113,16 +113,7 @@
 			</CardHeader>
 			<CardContent class="grid gap-4 sm:grid-cols-2">
 				{#if form?.section === 'contact' && form?.error}<Alert variant="destructive" formError class="sm:col-span-2">{form.error}</Alert>{/if}
-				<input type="hidden" name="contactHad" value={profile.contact ? '1' : ''} />
-				<Label class="sm:col-span-2">{t('profile.contact.line1')}<Input name="addressLine1" maxlength={120} autocomplete="address-line1" value={profile.contact?.addressLine1 ?? ''} /></Label>
-				<Label class="sm:col-span-2">{t('profile.contact.line2')}<Input name="addressLine2" maxlength={120} autocomplete="address-line2" value={profile.contact?.addressLine2 ?? ''} /></Label>
-				<Label>{t('profile.contact.city')}<Input name="city" maxlength={80} autocomplete="address-level2" value={profile.contact?.city ?? ''} /></Label>
-				<Label>{t('profile.contact.region')}<Input name="region" maxlength={80} autocomplete="address-level1" value={profile.contact?.region ?? ''} /></Label>
-				<Label>{t('profile.contact.postalCode')}<Input name="postalCode" maxlength={20} dir="ltr" autocomplete="postal-code" value={profile.contact?.postalCode ?? ''} /></Label>
-				<Label>{t('profile.contact.country')}<CountrySelect name="country" value={profile.contact?.country ?? ''} options={world} scopeLabel={scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
-				<div class="sm:col-span-2">
-					<PhoneField name="phone" value={profile.contact?.phone ?? ''} defaultCountry={alpha2Of(profile.contact?.country ?? nationality) ?? alpha2Of(data.homeNationality)} locale={data.locale} codeLabel={t('phone.code')} numberLabel={t('phone.number')} invalidText={(country) => t('phone.invalid', { country })} />
-				</div>
+				<ContactFields contact={profile.contact} had={!!profile.contact} locale={data.locale} {nationality} homeNationality={data.homeNationality} />
 			</CardContent>
 		</Card>
 

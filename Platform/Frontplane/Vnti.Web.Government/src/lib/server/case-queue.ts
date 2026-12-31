@@ -14,7 +14,7 @@ export type CaseKind = 'citizens' | 'foreign';
 const readOf = { citizens: P.citizensRead, foreign: P.applicationsRead };
 /** Statuses the portal shows that are not a step of the case (ADR-092, ADR-094). */
 const shown = ['Resubmitted', 'AwaitingSupervisor', 'Suspended', 'Revoked'];
-const passThrough = ['status', 'view', 'number', 'passport', 'name', 'nationality', 'risk', 'overdue', 'expedited', 'sort', 'dir'];
+const passThrough = ['status', 'view', 'number', 'passport', 'name', 'nationality', 'type', 'risk', 'overdue', 'expedited', 'sort', 'dir'];
 
 type Event = { locals: App.Locals; cookies: Cookies; url: URL };
 

@@ -27,6 +27,14 @@ internal static class TravellerFlow
         (await home.PutAsJsonAsync("/api/traveller/profile/personal", new { declaresLatestVisit = true, givenNames, surname, dateOfBirth = "1991-03-03", nationality }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/documents", new { documentType = "P", issuingCountry = nationality, number = passport, expiresOn = "2034-01-01" }, ct)).EnsureSuccessStatusCode();
         (await home.PostAsJsonAsync("/api/traveller/profile/verify-identity", new { faceToken = $"face-{Guid.NewGuid():N}" }, ct)).EnsureSuccessStatusCode();
+        await StateWorkAndContactAsync(home, ct);
+    }
+
+    /// <summary>ADR-097: what a home country needs of its own citizen before it approves.</summary>
+    public static async Task StateWorkAndContactAsync(HttpClient home, CancellationToken ct)
+    {
+        (await home.PutAsJsonAsync("/api/traveller/profile/employer", new { employer = new { organisation = "Synthetic Trading Co", role = "2", country = "JAM", status = "employed" } }, ct)).EnsureSuccessStatusCode();
+        (await home.PutAsJsonAsync("/api/traveller/profile/contact", new { contact = new { addressLine1 = "1 Sample Street", city = "Sample City", country = "JAM", phone = "+18765550100" } }, ct)).EnsureSuccessStatusCode();
     }
 
     /// <summary>ADR-086: the identity check a new application or a renewal needs first; before it, the service refuses.</summary>

@@ -50,6 +50,8 @@
 	// ADR-093: the trip is asked for with the passport of the approval, which must last until the arrival.
 	let arrival = $state('');
 	const passport = $derived(option?.passport ?? null);
+	let confirmed = $state(false);
+	let noPhoto = $state(false);
 	const expiresBefore = $derived(!!passport && !!arrival && passport.expiresOn < arrival);
 	/** No officer decided before the day of arrival: said as such, never as a refusal. */
 	const unanswered = (trip: (typeof data.trips)[number]) => trip.status === 'checking' && trip.arrivalDate < today;
@@ -57,7 +59,8 @@
 	const windowHours = $derived(option?.windowHours ?? 168);
 	const windowText = $derived(windowHours % 24 ? t('trips.windowHours', { count: windowHours }) : t('trips.windowDays', { count: windowHours / 24 }));
 	let opened = $state(0);
-	const local = (at: number) => new Date(at - Number(tzOffset) * 60_000).toISOString().slice(0, 16);
+	// The day in the traveller's own calendar.
+	const local = (at: number) => new Date(at - Number(tzOffset) * 60_000).toISOString().slice(0, 10);
 	const icons = { air: Plane, sea: Ship, land: Car } as const;
 	const checking = $derived(data.trips.some((trip) => (trip.status === 'checking' && !unanswered(trip)) || trip.status === 'waitingEntryRight'));
 	const waitingHere = $derived(data.trips.some((trip) => trip.status === 'waitingEntryRight' && trip.draftId === option?.draftId));
@@ -84,7 +87,7 @@
 	let tripForm = $state<HTMLFormElement>();
 	function keep() {
 		if (!tripForm) return;
-		const values = [...new FormData(tripForm)].filter(([name, value]) => typeof value === 'string' && name !== 'faceToken' && name !== 'tzOffset');
+		const values = [...new FormData(tripForm)].filter(([name, value]) => typeof value === 'string' && name !== 'faceToken');
 		sessionStorage.setItem(kept, JSON.stringify(Object.fromEntries(values)));
 	}
 	async function resume() {
@@ -103,6 +106,8 @@
 			}
 		}
 		arrival = values.arrivalDate ?? '';
+		confirmed = values.passportConfirmed === 'on';
+		await tick();
 		if (data.capture) tripForm.requestSubmit();
 	}
 	// The check did not pass: the reference is used up, so the page asks for a new check with the details still filled in.
@@ -128,7 +133,7 @@
 
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 
-	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_22rem]">
+	<div class="grid gap-4 lg:grid-cols-[minmax(0,1fr)_26rem]">
 		<section class="grid content-start gap-3" aria-label={t('trips.title')}>
 			{#each data.trips as trip, i (trip.id)}
 				{@const Icon = icons[trip.mode] ?? Plane}
@@ -138,7 +143,7 @@
 							<span class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary"><Icon class="size-5" /></span>
 							<div class="min-w-0 flex-1">
 								<p class="font-semibold">{country(trip.destination)}{trip.serviceNumber ? ` · ${trip.serviceNumber}` : ''}{trip.carrier ? ` · ${trip.carrier}` : ''}</p>
-								<p class="text-sm text-muted-foreground">{trip.departureAt ? `${t('trips.departing', { when: f.dateTime(trip.departureAt) })} · ` : ''}{t('trips.arriving', { when: f.date(trip.arrivalDate) })}{trip.applicationNumber ? ` · ${trip.applicationNumber}` : ''}</p>
+								<p class="text-sm text-muted-foreground">{trip.departureDate ? `${t('trips.departing', { when: f.date(trip.departureDate) })} · ` : ''}{t('trips.arriving', { when: f.date(trip.arrivalDate) })}{trip.applicationNumber ? ` · ${trip.applicationNumber}` : ''}</p>
 								{#if trip.stayDays}<p class="text-xs text-muted-foreground">{t('trips.stayFor', { days: trip.stayDays })}</p>{/if}
 							</div>
 							{#if trip.status === 'clear'}
@@ -234,7 +239,6 @@
 					{:else}
 						<!-- The address keeps the check's reference: a mistake in a detail does not cost the traveller a second check. -->
 						<form method="POST" action={data.capture ? `?/add&draft=${encodeURIComponent(draftId)}&capture=${encodeURIComponent(data.capture)}` : '?/add'} class="grid gap-4" bind:this={tripForm} use:enhance={() => ({ update, result }) => update({ reset: result.type === 'success' }).then(() => (result.type === 'failure' && result.data?.newSelfie && data.capture ? checkAgain(String(result.data.error)) : undefined))}>
-							<input type="hidden" name="tzOffset" value={tzOffset} />
 							{@render details()}
 							{#if data.capture}
 								<input type="hidden" name="faceToken" value={data.capture} />
@@ -273,36 +277,52 @@
 			<p class="text-xs text-muted-foreground">{t('trips.entry.noRefund')}</p>
 		</fieldset>
 	{/if}
-	<Label>{t('trips.purpose')}
-		<Select name="purpose" required>
-			<option value="" disabled selected>{t('trips.purposeChoose')}</option>
-			{#each option?.purposes ?? [] as p (p.code)}<option value={p.code}>{pick(p.label, data.locale) ?? p.code}</option>{/each}
-		</Select>
-	</Label>
-	<Label>{t('trips.mode')}
-		<Select name="mode" required>
-			<option value="air">{t('trips.mode.air')}</option>
-			<option value="sea">{t('trips.mode.sea')}</option>
-			<option value="land">{t('trips.mode.land')}</option>
-		</Select>
-	</Label>
-	<Label>{t('trips.departure')}<Input type="datetime-local" name="departureAt" required min={opened ? local(opened) : undefined} max={opened ? local(opened + windowHours * 3_600_000) : undefined} /></Label>
-	<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={today} required bind:value={arrival} /></Label>
-	{#if passport && expiresBefore}<Alert variant="destructive">{t('trips.passport.expiresBefore', { when: f.date(passport.expiresOn) })}</Alert>{/if}
+	<!-- Two in a row where the card is wide enough for them, else under each other. -->
+	<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] items-end gap-4">
+		<Label>{t('trips.purpose')}
+			<Select name="purpose" required>
+				<option value="" disabled selected>{t('trips.purposeChoose')}</option>
+				{#each option?.purposes ?? [] as p (p.code)}<option value={p.code}>{pick(p.label, data.locale) ?? p.code}</option>{/each}
+			</Select>
+		</Label>
+		<Label>{t('trips.mode')}
+			<Select name="mode" required>
+				<option value="air">{t('trips.mode.air')}</option>
+				<option value="sea">{t('trips.mode.sea')}</option>
+				<option value="land">{t('trips.mode.land')}</option>
+			</Select>
+		</Label>
+	</div>
+	<div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,9.5rem),1fr))] items-end gap-4">
+		<Label>{t('trips.departure')}<Input type="date" name="departureDate" required min={opened ? local(opened) : undefined} max={opened ? local(opened + windowHours * 3_600_000) : undefined} /></Label>
+		<Label>{t('trips.arrival')}<Input type="date" name="arrivalDate" min={opened ? local(opened) : undefined} required bind:value={arrival} /></Label>
+	</div>
 	<Label>{t('trips.stay')}<Input type="number" name="stayDays" min={1} max={option?.maxStayDays || 365} required inputmode="numeric" /></Label>
-	<Label>{t('trips.carrier')}<Input name="carrier" maxlength={40} autocomplete="off" /></Label>
 	<Label>{t('trips.service')}<Input name="serviceNumber" maxlength={12} autocomplete="off" dir="ltr" /></Label>
 	<Label>{t('trips.booking')}<Input name="bookingReference" maxlength={12} autocomplete="off" dir="ltr" /></Label>
 	{#if passport}
-		<!-- ADR-093: filled in and locked; the trip is asked for with this passport and no other. -->
-		<fieldset class="grid gap-3 rounded-xl border p-3 text-sm">
-			<legend class="px-1 font-medium">{t('trips.passport.title')}</legend>
-			<Label>{t('trips.passport.number')}<Input value={passport.number} disabled dir="ltr" /></Label>
-			<Label>{t('field.passportName')}<Input value={passport.fullName} disabled dir="auto" /></Label>
-			<Label>{t('trips.passport.country')}<Input value={name(alpha2Of(passport.issuingCountry) ?? passport.issuingCountry)} disabled /></Label>
-			<Label>{t('trips.passport.expires')}<Input value={f.date(passport.expiresOn)} disabled /></Label>
-			<a class="w-fit text-sm font-medium text-primary hover:underline" href="/profile">{t('trips.passport.changed')}</a>
-			<label class="flex items-start gap-2"><input type="checkbox" name="passportConfirmed" required class="mt-0.5 size-4 shrink-0" /><span>{t('trips.passport.confirm')}</span></label>
-		</fieldset>
+		<!-- ADR-093, ADR-097: filled in and locked, as one card; the trip is asked for with this passport and no other. -->
+		<section aria-labelledby="trip-passport" class={['overflow-hidden rounded-xl border text-sm', expiresBefore ? 'border-destructive' : confirmed && 'border-primary']}>
+			<div class="flex items-center justify-between gap-3 bg-[#0d2b5e] px-4 py-3 text-white">
+				<h3 id="trip-passport" class="font-semibold">{t('trips.passport.title')}</h3>
+				<span class="font-medium">{name(alpha2Of(passport.issuingCountry) ?? passport.issuingCountry)}</span>
+			</div>
+			<div class="flex gap-4 p-4">
+				{#if !noPhoto}<img src="/files/photos/passport" alt={t('profile.photos.passport')} class="h-24 w-19 shrink-0 rounded-lg bg-muted object-cover" onerror={() => (noPhoto = true)} />{/if}
+				<dl class="grid min-w-0 flex-1 content-start gap-2">
+					<div><dt class="text-xs text-muted-foreground">{t('field.passportName')}</dt><dd class="font-semibold break-words"><bdi>{passport.fullName}</bdi></dd></div>
+					<div class="flex flex-wrap gap-x-5 gap-y-2">
+						<div><dt class="text-xs text-muted-foreground">{t('trips.passport.number')}</dt><dd class="font-semibold"><bdi dir="ltr">{passport.number}</bdi></dd></div>
+						<div><dt class="text-xs text-muted-foreground">{t('trips.passport.expires')}</dt><dd class="font-semibold">{f.date(passport.expiresOn)}</dd></div>
+					</div>
+				</dl>
+			</div>
+			{#if expiresBefore}
+				<div class="px-4 pb-4"><Alert variant="destructive">{t('trips.passport.expiresBefore', { when: f.date(passport.expiresOn) })}</Alert></div>
+			{:else}
+				<label class={['flex items-start gap-3 border-t px-4 py-3', confirmed && 'bg-primary/10']}><input type="checkbox" name="passportConfirmed" required bind:checked={confirmed} class="mt-0.5 size-5 shrink-0" /><span>{t('trips.passport.confirm')}</span></label>
+			{/if}
+			<div class="border-t px-4 py-3"><a class="font-medium text-primary hover:underline" href="/profile">{t(expiresBefore ? 'trips.passport.update' : 'trips.passport.changed')}</a></div>
+		</section>
 	{/if}
 {/snippet}

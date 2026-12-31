@@ -15,7 +15,7 @@ namespace Vnti.Api.Main.Controllers.AdminArea;
 [VntiDeployment(VntiHost.Main, StoreKind.Home)]
 public sealed class PlatformTrustAnchorsController : ControllerBase
 {
-    // CSCA trust store (FR-ID-016): import by one administrator, approval by a second.
+    // CSCA trust store (FR-ID-016): one person with the permission imports, and the certificate is in use at once (ADR-097).
     [HttpGet("trust-anchors")]
     [RequiredPermission(Permissions.TrustStoreManage)]
     public async Task<IResult> List([FromServices] SvcTrustStore svc, CancellationToken ct) =>
@@ -27,6 +27,14 @@ public sealed class PlatformTrustAnchorsController : ControllerBase
     {
         var user = User;
         return Results.Ok(await svc.ImportAsync(input.IssuingCountry, input.Certificate, input.Source, user.Subject(), ct));
+    }
+
+    [HttpPost("trust-anchors/check")]
+    [RequiredPermission(Permissions.TrustStoreManage)]
+    public async Task<IResult> Check([FromBody] ImportTrustAnchorRequest input, [FromServices] SvcTrustStore svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.CheckAsync(input.IssuingCountry, input.Certificate, input.Source, user.Subject(), ct));
     }
 
     [HttpPost("trust-anchors/{id:guid}/approve")]

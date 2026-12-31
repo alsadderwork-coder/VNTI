@@ -166,6 +166,18 @@ public sealed class AbtcAlignmentTests(PostgresFixture postgres)
             d => d.Count == 1 && d[0].GetProperty("status").GetString() is "InAssessment" or "UnderReview" or "Granted",
             "renewal in assessment");
         Assert.Equal(draftId, renewal[0].GetProperty("renewsDraftId").GetGuid());
+
+        // ADR-097: officers see and filter new applications and renewals; the renewal's page names the approval before it.
+        var reader = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
+        var newOnes = await reader.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?type=new", ct);
+        Assert.NotEmpty(newOnes.EnumerateArray());
+        Assert.All(newOnes.EnumerateArray(), a => Assert.False(a.GetProperty("renewal").GetBoolean()));
+        var again = Assert.Single((await reader.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?type=renewal", ct)).EnumerateArray());
+        Assert.True(again.GetProperty("renewal").GetBoolean());
+        var earlier = (await reader.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{again.GetProperty("id").GetGuid()}", ct)).GetProperty("earlierApproval");
+        Assert.Contains(newOnes.EnumerateArray(), a => a.GetProperty("id").GetGuid() == earlier.GetProperty("applicationId").GetGuid());
+        Assert.False(string.IsNullOrEmpty(earlier.GetProperty("authorisationNumber").GetString()));
+        Assert.Equal(HttpStatusCode.BadRequest, (await reader.GetAsync("/api/countries/JM/applications?type=other", ct)).StatusCode);
     }
 
     private static async Task PublishAsync(PilotStack stack, string country, string name, Action<JsonObject> change, CancellationToken ct)

@@ -42,6 +42,14 @@ public sealed class PolicyEvaluatorTests
     }
 
     [Fact]
+    public void Quality_the_provider_did_not_report_needs_review_and_says_so()
+    {
+        var rule = new RuleDefinition("face", AssessmentDimension.Biometric, RuleKinds.EvidencePassed, Evidence: "FaceMatch", MinQuality: 0.5m);
+        var finding = PolicyEvaluator.Evaluate([rule], new AssessmentInput(Package(new EvidenceSummary("FaceMatch", "Passed", 0.97m, "p", Now)), [], 90, Now))[0];
+        Assert.Equal((FindingOutcome.ReviewRequired, "the provider did not report the FaceMatch capture quality; the rule asks for at least 0.5"), (finding.Outcome, finding.Explanation));
+    }
+
+    [Fact]
     public void Provider_outside_accepted_locations_or_assurance_needs_review()
     {
         var rule = new RuleDefinition("prov", AssessmentDimension.Identity, RuleKinds.ProviderAccepted, Values: ["TT"], MinAssurance: 2);

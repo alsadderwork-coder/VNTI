@@ -512,6 +512,15 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A502 | Photo on the card | Hidden when none is kept; a new identity check replaces it | ADR-096 decision 8 | A placeholder |
 | A503 | Name at registration | The profile's own rule: letters, no digits | ADR-096 decision 5 | Free text |
 | A504 | Technical name of the service | Not shown on the application page; still in the list of authorisations on the card page | ADR-096 decision 9 | Show it |
+| A505 | Employment and contact required | "Always shown to the home country" read as: the traveller must give them before applying | ADR-097 decision 2 | Show "not given" to the officer |
+| A506 | Type in the lists | Column and filter added; old applications show nothing | ADR-097 decision 6 | Page only |
+| A507 | Countries on an own citizen's page | State derived from this country's decision; what they decide is not shown | ADR-097 decision 7 | Ask each country |
+| A508 | Scheduled PKD pull | Waits for one person | ADR-097 decision 8 | In use at once |
+| A509 | PKD files | In use at once for a holder of the PKD permission, without the comparison page | ADR-097 decision 8 | Only trust store managers |
+| A510 | Who is told of a new certificate | The other holders of the trust store permission, in the portal, no e-mail | ADR-097 decision 8 | E-mail |
+| A511 | Today, for a trip | The day anywhere on earth: a departure is refused only when that day has ended everywhere | ADR-097 decision 9 | The country's own day |
+| A512 | Picture of the page after refused details | Offered after three refusals (agreed by Ahmad 08:44 UTC); the count starts again with the next passport | ADR-097 decision 10 | Another number |
+| A513 | Flight number and booking reference | Stay optional | ADR-097 decision 9 | Required |
 
 ## Open items that need Ahmad or real environments
 
@@ -588,4 +597,5 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O70 | Per member country: does its law allow it to send its risk level about a citizen to another country, and is the traveller's consent enough? Not verified. Until a country has cleared it, that country switches the sending off (ADR-095) | Each government, before real data |
 | O71 | Per country: is there a system that answers whether a person has unpaid fines, and may VNTI ask it? None is confirmed; only the simulator answers (ADR-093) | Each government |
 | O72 | On a real phone: unlock with a fingerprint and with a face, a fingerprint added later, the chip guide and the photo page position (ADR-096) | Ahmad |
+| O73 | On a real phone: the messages after a wrong detail, a lost contact and no chip, and a face check while the face service does not answer (ADR-097) | Ahmad |
 | O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

@@ -8,7 +8,7 @@
 	import { page } from '$app/state';
 	import { duration, twoLetter } from './logic.js';
 
-	let { d, points, actions }: { d: CaseDetail; points: number; actions?: Snippet } = $props();
+	let { d, points, actions }: { d: CaseDetail; points: { href: string }[]; actions?: Snippet } = $props();
 	const { t, country } = $derived(i18n(page.data.locale));
 	const time = $derived.by(() => {
 		const now = Date.now();
@@ -35,7 +35,7 @@
 		<strong><bdi>{p ? `${p.applicant.givenNames} ${p.applicant.surname}` : d.summary.applicantName}</bdi></strong>
 		{#if p}<span class="text-muted-foreground"><bdi dir="ltr" class="font-mono">{p.document.number}</bdi>, {country(twoLetter(p.document.issuingCountry))}</span>{/if}
 		{#if d.risk}<Badge variant={d.risk.level === 'low' ? 'success' : d.risk.level === 'medium' ? 'warning' : 'destructive'}>{t('case.risk', { level: t(`risk.level.${d.risk.level}`) })}</Badge>{/if}
-		{#if points}<Badge variant="warning">{t('case.rules.review', { count: points })}</Badge>{/if}
+		{#if points.length}<a href={points[0].href} title={t('case.toFirst')} class="rounded-full"><Badge variant="warning">{t('case.rules.review', { count: points.length })}</Badge></a>{/if}
 	</div>
 	{#if actions}<div role="toolbar" aria-label={t('case.actionBar')} class="ms-auto flex flex-wrap items-center justify-end gap-2">{@render actions()}</div>{/if}
 </div>

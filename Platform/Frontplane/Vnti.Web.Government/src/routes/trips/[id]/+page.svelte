@@ -61,7 +61,7 @@
 		...(trip.stayDays && p.maxStayDays ? [{ name: 'stay', ok: !has('stay-too-long'), note: t('trip.stayOf', { days: trip.stayDays, max: p.maxStayDays }) }] : [])
 	]);
 	const passportOk = $derived(who?.passportExpiresOn ? who.passportExpiresOn >= trip.arrivalDate : null);
-	const untilArrival = $derived(new Date(trip.departureAt ?? `${trip.arrivalDate}T00:00:00Z`).getTime() - Date.now());
+	const untilArrival = $derived(new Date(`${trip.departureDate ?? trip.arrivalDate}T00:00:00`).getTime() - Date.now());
 	const move = (r: TravelRecord) => `${t(`case.travel.${r.kind}`)} ${f.dateTime(r.at)}${r.place ? `, ${r.place}` : ''}`;
 	let deciding = $state<'clear' | 'action' | null>(null);
 </script>
@@ -96,7 +96,7 @@
 
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
-	{#key trip.id}<ClaimWatch applicationId={p.applicationId} claim={p.claim} auto={!data.supervisor} />{/key}
+	{#key trip.id}<ClaimWatch applicationId={p.applicationId} claim={p.claim} />{/key}
 	{#if p.claim.state === 'other'}<Alert>{t('claim.other', { name: p.claim.holder?.name ?? '' })}</Alert>{/if}
 
 	{#if waiting}
@@ -153,9 +153,9 @@
 			<CaseCard icon={Plane} title={t('trip.travel')} description={t('trip.travel.help')}>
 				<dl class="grid grid-cols-2 gap-3 @lg:grid-cols-3">
 					<Field label={t('trip.by')}>{t(`case.trips.mode.${trip.mode}`)}</Field>
-					<Field label={t('trip.carrier')}><bdi>{trip.carrier ?? '-'}</bdi></Field>
+					{#if trip.carrier}<Field label={t('trip.carrier')}><bdi>{trip.carrier}</bdi></Field>{/if}
 					<Field label={t('trip.service')}><bdi dir="ltr">{trip.serviceNumber ?? '-'}</bdi></Field>
-					<Field label={t('trip.departs')}>{trip.departureAt ? f.dateTime(trip.departureAt) : '-'}</Field>
+					<Field label={t('trip.departs')}>{trip.departureDate ? f.date(trip.departureDate) : '-'}</Field>
 					<Field label={t('trip.arrives')}>{f.date(trip.arrivalDate)}</Field>
 					<Field label={t('trip.leaves')}>{trip.stayDays ? f.date(new Date(Date.parse(trip.arrivalDate) + trip.stayDays * 86_400_000).toISOString().slice(0, 10)) : '-'}</Field>
 				</dl>
@@ -201,11 +201,11 @@
 	{/if}
 
 	<div class="sticky bottom-3 z-10 flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-card/95 px-4 py-3 shadow-md backdrop-blur print:hidden">
-		{#if untilArrival > 0}<div class="flex items-center gap-2"><Clock class="size-4 text-primary" aria-hidden="true" /><div><div class="text-xs text-muted-foreground">{t(trip.departureAt ? 'trip.departsIn' : 'trip.arrivesIn')}</div><div class="text-sm font-semibold">{duration(untilArrival, page.data.locale)}</div></div></div>{/if}
+		{#if untilArrival > 0}<div class="flex items-center gap-2"><Clock class="size-4 text-primary" aria-hidden="true" /><div><div class="text-xs text-muted-foreground">{t(trip.departureDate ? 'trip.departsIn' : 'trip.arrivesIn')}</div><div class="text-sm font-semibold">{duration(untilArrival, page.data.locale)}</div></div></div>{/if}
 		<div class="hidden min-w-0 flex-wrap items-center gap-2 text-sm md:flex"><strong><bdi>{who?.fullName ?? ''}</bdi></strong><span class="font-mono text-muted-foreground">{p.applicationNumber}</span>{#if mine}<Badge variant="success">{t('case.claimedByYou')}</Badge>{/if}{#if findings.length}<Badge variant="warning">{list(findings)}</Badge>{/if}</div>
 		<div role="toolbar" aria-label={t('case.actionBar')} class="ms-auto flex flex-wrap items-center justify-end gap-2">
 			<a class={buttonClass('outline')} href={`/applications/${p.applicationId}`}><FolderOpen class="size-4" />{t('trip.fullCase')}</a>
-			{#if waiting && p.claim.state === 'free' && data.supervisor}<form method="POST" action="?/claim"><input type="hidden" name="applicationId" value={p.applicationId} /><Button type="submit" variant="outline"><Hand />{t('case.claim')}</Button></form>{/if}
+			{#if waiting && p.claim.state === 'free'}<form method="POST" action="?/claim"><input type="hidden" name="applicationId" value={p.applicationId} /><Button type="submit" variant="outline"><Hand />{t('case.claim')}</Button></form>{/if}
 			{#if waiting && mine}
 				<Button variant="outline" onclick={() => (deciding = 'action')}>{t('trips.status.ActionNeeded')}</Button>
 				<Button onclick={() => (deciding = 'clear')}><Check />{t('case.trips.clear')}</Button>

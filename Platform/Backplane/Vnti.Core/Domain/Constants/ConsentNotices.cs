@@ -21,4 +21,10 @@ public static class ConsentNotices
 
     /// <summary>ADR-095 (30 December 2026): the text above, and that the home country's risk level goes to each chosen country with its approval.</summary>
     public const string SubmissionHomeAssessment = "submission-2026-12-30";
+
+    /// <summary>ADR-097 (31 December 2026): the text above, and that one's own country receives the employment, the address and the phone with its approval.</summary>
+    public const string SubmissionHomeDetails = "submission-2026-12-31";
+
+    /// <summary>The text shown today.</summary>
+    public const string Submission = SubmissionHomeDetails;
 }

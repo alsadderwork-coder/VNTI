@@ -294,6 +294,50 @@ internal sealed class DateBox : DatePicker
     public void Set(DateOnly? value) => Date = value?.ToDateTime(TimeOnly.MinValue);
 }
 
+/// <summary>Two views in one row, or under each other when the screen is narrow or the text of the phone is large (ADR-097).</summary>
+internal sealed class SideBySide : Grid
+{
+    private readonly View _second;
+    private readonly double _needs;
+    private bool? _row;
+
+    /// <param name="needs">The width, at the normal text size, from which both fit in one row.</param>
+    public SideBySide(View first, View second, double needs = 270)
+    {
+        _second = second;
+        _needs = needs;
+        ColumnSpacing = 12;
+        RowSpacing = 14;
+        RowDefinitions = [new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Auto)];
+        ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star)];
+        this.Add(first, 0, 0);
+        this.Add(second, 1, 0);
+        SizeChanged += (_, _) => Arrange();
+    }
+
+    private void Arrange()
+    {
+        var row = Width >= _needs * TextScale;
+        if (Width <= 0 || row == _row)
+        {
+            return;
+        }
+
+        _row = row;
+        ColumnDefinitions = row ? [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Star)] : [new ColumnDefinition(GridLength.Star)];
+        this.SetColumn(_second, row ? 1 : 0);
+        this.SetRow(_second, row ? 0 : 1);
+        RowSpacing = row ? 0 : 14;
+    }
+
+    private static double TextScale =>
+#if ANDROID
+        Platform.AppContext.Resources?.Configuration?.FontScale ?? 1;
+#else
+        1;
+#endif
+}
+
 /// <summary>A phone number: the country's calling code from a list and the national number, checked for that country (ADR-063).</summary>
 internal sealed class PhoneBox : VerticalStackLayout
 {

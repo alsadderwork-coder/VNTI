@@ -24,7 +24,7 @@ namespace Vnti.Api.Main.Home;
 /// <summary>
 /// Pilot only: imports the simulator's CSCA certificates and CRLs into the trust store, as a participating government
 /// would supply them (FR-ID-016): the synthetic ones and, ADR-050, those uploaded to the simulated civil register's PKD
-/// page. The two seed actors stand in for the two administrators of dual control. Idempotent; refuses to run in
+/// page. Nobody is told about them. Idempotent; refuses to run in
 /// Production; startup waits for the first import (bounded retries) so the first identity verification already has
 /// trust material, then it looks again every Seed:TrustMaterialRefreshSeconds (default 60, 0 = never) for new
 /// certificates and newer CRLs.
@@ -125,7 +125,7 @@ public sealed partial class PilotTrustStoreSeeder(IServiceScopeFactory scopes, I
         }
     }
 
-    /// <summary>Imports and approves new CSCA certificates, and takes a CRL that is newer than the one held.</summary>
+    /// <summary>Imports new CSCA certificates, and takes a CRL that is newer than the one held.</summary>
     private async Task<int> ImportAsync(IReadOnlyList<Material> material, CancellationToken cancellationToken)
     {
         using var scope = scopes.CreateScope();
@@ -154,8 +154,7 @@ public sealed partial class PilotTrustStoreSeeder(IServiceScopeFactory scopes, I
                 }
                 else
                 {
-                    var anchor = await trustStore.ImportAsync(item.IssuingCountry, item.Certificate, "VNTI pilot simulator (synthetic CSCA, or one uploaded to its PKD page; not a production trust source)", "pilot-seed", cancellationToken);
-                    await trustStore.ApproveAsync(anchor.Id, "pilot-seed-approver", cancellationToken);
+                    var anchor = await trustStore.ImportAsync(item.IssuingCountry, item.Certificate, "VNTI pilot simulator (synthetic CSCA, or one uploaded to its PKD page; not a production trust source)", "pilot-seed", cancellationToken, tellOthers: false);
                     id = anchor.Id;
                     changed++;
                 }

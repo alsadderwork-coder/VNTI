@@ -78,6 +78,7 @@ public sealed class PassportReader(IChipTransport transport, TimeProvider? timeP
 
         progress?.Report(new(ChipReadProgress.Access, 0, 0));
         var paceInfo = await SupportedPaceAsync(cancellationToken);
+        var refusal = ChipRefusal.None;
         if (paceInfo is not null)
         {
             try
@@ -85,9 +86,10 @@ public sealed class PassportReader(IChipTransport transport, TimeProvider? timeP
                 sm = await Pace.RunAsync(transport, key, paceInfo, cancellationToken);
                 protocol = ChipAccessProtocol.Pace;
             }
-            catch (ChipException) when (options.AllowBacFallback)
+            catch (ChipException e) when (options.AllowBacFallback)
             {
                 sm = null;
+                refusal = e.Refusal;
             }
         }
 
@@ -96,10 +98,18 @@ public sealed class PassportReader(IChipTransport transport, TimeProvider? timeP
             var select = await SendAsync(new CommandApdu(0x00, 0xA4, 0x04, 0x0C, LdsFiles.ApplicationId), cancellationToken);
             if (!select.IsSuccess)
             {
-                throw new ChipException("this chip has no ePassport application", select.Sw);
+                // A chip with PACE only ends here after wrong details.
+                throw new ChipException("this chip has no ePassport application", select.Sw) { Refusal = paceInfo is null ? ChipRefusal.NotPassport : refusal };
             }
 
-            sm = await Bac.RunAsync(transport, key, cancellationToken);
+            try
+            {
+                sm = await Bac.RunAsync(transport, key, cancellationToken);
+            }
+            catch (ChipException e) when (refusal is ChipRefusal.Details && e.Refusal is ChipRefusal.None)
+            {
+                throw new ChipException(e.Message, e) { Refusal = refusal };
+            }
         }
         else
         {

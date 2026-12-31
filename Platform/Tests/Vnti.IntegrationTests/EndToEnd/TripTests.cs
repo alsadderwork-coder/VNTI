@@ -22,7 +22,7 @@ public sealed class TripTests(PostgresFixture postgres)
         serviceNumber = service,
         arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime),
         bookingReference = booking,
-        departureAt = departure,
+        departureDate = DateOnly.FromDateTime(departure.UtcDateTime),
         purpose,
         stayDays = stay,
         faceToken = face ?? $"face-{Guid.NewGuid():N}",
@@ -66,8 +66,8 @@ public sealed class TripTests(PostgresFixture postgres)
         }
 
         await Refused(Trip(draftId, "rocket", soon), "mode");
-        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddDays(8)), "departureAt");
-        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(-1)), "departureAt");
+        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddDays(9)), "departureDate");
+        await Refused(Trip(draftId, "air", DateTimeOffset.UtcNow.AddDays(-2)), "departureDate");
         await Refused(Trip(draftId, "air", soon, purpose: "holiday"), "purpose");
         await Refused(Trip(draftId, "air", soon, stay: 0), "stayDays");
         await Refused(Trip(draftId, "air", soon, face: "selfie-nomatch"), "faceToken");

@@ -98,7 +98,7 @@ public sealed class TripsPage : LivePage
         string[] title = [Countries.Name(trip.Destination), .. new[] { trip.ServiceNumber, trip.Carrier }.OfType<string>()];
         string[] when =
         [
-            .. trip.DepartureAt is { } leaves ? [L.T("trips.departing", ("when", L.DateTime(leaves)))] : Array.Empty<string>(),
+            .. trip.DepartureDate is { } leaves ? [L.T("trips.departing", ("when", L.Date(leaves)))] : Array.Empty<string>(),
             L.T("trips.arriving", ("when", L.Date(trip.ArrivalDate))),
             .. trip.ApplicationNumber is { } number ? [number] : Array.Empty<string>(),
         ];
@@ -213,40 +213,31 @@ public sealed class TripsPage : LivePage
         var today = DateOnly.FromDateTime(DateTime.Today);
         var purpose = new ChoiceBox([.. option.Purposes.Select(p => new Choice(p.Code, L.Pick(p.Label, fallback: p.Code)))], placeholder: L.T("trips.purposeChoose"));
         var mode = new ChoiceBox([.. Modes.Select(m => new Choice(m, L.T($"trips.mode.{m}")))], Modes[0]);
-        var day = new DateBox(null, today, DateOnly.FromDateTime(DateTime.Now.AddHours(option.WindowHours)));
-        var time = new TimePicker { Time = null, Format = "HH:mm" };
+        // ADR-097: days only, as in the traveller's own calendar.
+        var last = DateOnly.FromDateTime(DateTime.Now.AddHours(option.WindowHours));
+        var leaving = new DateBox(null, today, last);
         var arrival = new DateBox(null, today, today.AddYears(1));
         var stay = new Entry { Keyboard = Keyboard.Numeric, MaxLength = 3 };
-        var carrier = new Entry { MaxLength = 40 };
         var service = new Entry { MaxLength = 12, FlowDirection = FlowDirection.LeftToRight };
         var booking = new Entry { MaxLength = 12, FlowDirection = FlowDirection.LeftToRight };
-        DateTimeOffset? Departure() => day.Value is { } date && time.Time is { } at ? new DateTimeOffset(DateTime.SpecifyKind(date.ToDateTime(TimeOnly.MinValue) + at, DateTimeKind.Local)) : null;
-        var departure = new FormField(L.T("trips.departure"), new VerticalStackLayout { Spacing = 6, Children = { day, time } }, required: true, () => Departure() switch
+        var departure = FormField.Date(L.T("trips.departure"), leaving);
+        FormField purposes = FormField.Choice(L.T("trips.purpose"), purpose), modes = FormField.Choice(L.T("trips.mode"), mode);
+        var arriving = new FormField(L.T("trips.arrival"), arrival, required: true, () => arrival.Value switch
         {
-            null => L.T("app.rule.departure"),
-            var leaves when leaves < DateTimeOffset.Now || leaves > DateTimeOffset.Now.AddHours(option.WindowHours) => L.T("app.rule.departureWindow", ("when", L.DateTime(DateTimeOffset.Now.AddHours(option.WindowHours)))),
+            null => L.T("app.rule.date"),
+            // ADR-093: the passport must still be valid on the day of arrival.
+            { } day when option.Passport is { } p && p.ExpiresOn < day => L.T("trips.passport.expiresBefore", ("when", L.Date(p.ExpiresOn))),
             _ => null,
         });
         // ADR-074, ADR-087: chosen with the details, paid only after the identity check.
         var (entryField, entryType) = option is { EntryRightReady: false, EntryTypes: { Count: > 0 } types } ? EntryChoice(option, types) : (null, () => null);
-        FormField[] fields =
+        FormField[] rest =
         [
-            .. entryField is null ? Array.Empty<FormField>() : [entryField],
-            FormField.Choice(L.T("trips.purpose"), purpose),
-            FormField.Choice(L.T("trips.mode"), mode),
-            departure,
-            new FormField(L.T("trips.arrival"), arrival, required: true, () => arrival.Value switch
-            {
-                null => L.T("app.rule.date"),
-                // ADR-093: the passport must still be valid on the day of arrival.
-                { } day when option.Passport is { } p && p.ExpiresOn < day => L.T("trips.passport.expiresBefore", ("when", L.Date(p.ExpiresOn))),
-                _ => null,
-            }),
             FormField.Text(L.T("trips.stay"), stay, v => L.Rules.WholeNumber(v, 1, maxStay)),
-            FormField.Text(L.T("trips.carrier"), carrier, required: false),
             FormField.Text(L.T("trips.service"), service, required: false),
             FormField.Text(L.T("trips.booking"), booking, required: false),
         ];
+        FormField[] fields = [.. entryField is null ? Array.Empty<FormField>() : [entryField], purposes, modes, departure, arriving, .. rest];
         var confirmed = new CheckBox();
         var confirm = new FormField(null, Ui.Tick(confirmed, FormField.Caption(L.T("trips.passport.confirm"), required: true)), required: true, () => confirmed.IsChecked ? null : L.T("trips.passport.confirmFirst"));
         var submit = new Button { Text = L.T("trips.submit") };
@@ -260,7 +251,7 @@ public sealed class TripsPage : LivePage
             TripView trip;
             try
             {
-                trip = await _api.AddTripAsync(option.DraftId, mode.Value!, Blank(carrier), Blank(service), arrival.Value!.Value, Blank(booking), Departure()!.Value, purpose.Value!,
+                trip = await _api.AddTripAsync(option.DraftId, mode.Value!, Blank(service), arrival.Value!.Value, Blank(booking), leaving.Value!.Value, purpose.Value!,
                 int.Parse(stay.Text.Trim(), CultureInfo.InvariantCulture), identity.Face, identity.Portrait, entryType(), confirmed.IsChecked, CancellationToken.None);
             }
             catch (HomeException e) when (e.Code is "passport-changed" or "passportConfirmed")
@@ -295,20 +286,68 @@ public sealed class TripsPage : LivePage
             await Ui.ToTopAsync(_list);
         });
         IView[] entryRight = entryField is null ? [] : [Ui.SectionTitle(L.T("trips.entry.title", ("country", Countries.Name(option.Destination)))), Ui.Note(L.T("trips.entry.needed"))];
-        IView[] passport = option.Passport is { } with ? [Passport(with), confirm] : [];
-        return Ui.Card([.. entryRight, .. fields, .. passport, Ui.Note(L.T("trips.identityNote")), submit, Ui.Note(L.T("trips.noAnswerNote"))]);
+        IView[] passport = option.Passport is { } with ? [Passport(with, arrival, confirmed, confirm)] : [];
+        return Ui.Card([.. entryRight, .. entryField is null ? Array.Empty<IView>() : [entryField], new SideBySide(purposes, modes), new SideBySide(departure, arriving), .. rest, .. passport, Ui.Note(L.T("trips.identityNote")), submit, Ui.Note(L.T("trips.noAnswerNote"))]);
     }
 
-    /// <summary>ADR-093: the passport of the approval, filled in and locked; the trip is asked for with this one and no other.</summary>
-    private static VerticalStackLayout Passport(TripPassportView passport) => Ui.Lines(
-    [
-        Ui.SectionTitle(L.T("trips.passport.title")),
-        Ui.Fact(L.T("trips.passport.number"), passport.Number),
-        Ui.Fact(L.T("field.passportName"), passport.FullName),
-        Ui.Fact(L.T("trips.passport.country"), Countries.Name(passport.IssuingCountry)),
-        Ui.Fact(L.T("trips.passport.expires"), L.Date(passport.ExpiresOn)),
-        Ui.Link(L.T("trips.passport.changed"), () => Shell.Current.GoToAsync(AppShell.Profile)),
-    ]);
+    /// <summary>
+    /// ADR-093, ADR-097: the passport of the approval as one card, filled in and locked, with its photo and the confirmation
+    /// in it; the trip is asked for with this one and no other. It says at once when it ends before the arrival.
+    /// </summary>
+    private Border Passport(TripPassportView passport, DateBox arrival, CheckBox confirmed, FormField confirm)
+    {
+        var title = new Label { Text = L.T("trips.passport.title"), FontSize = 17, FontAttributes = FontAttributes.Bold, TextColor = Colors.White };
+        SemanticProperties.SetHeadingLevel(title, SemanticHeadingLevel.Level2);
+        var country = new Label { Text = Countries.Name(passport.IssuingCountry), FontSize = 14, FontAttributes = FontAttributes.Bold, TextColor = Colors.White, VerticalOptions = LayoutOptions.Center };
+        var head = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)], ColumnSpacing = 12, Padding = new Thickness(16, 12), BackgroundColor = Ui.Color("BrandNavy", Colors.Navy) };
+        head.Add(title, 0, 0);
+        head.Add(country, 1, 0);
+
+        static VerticalStackLayout Fact(string label, string value)
+        {
+            var fact = Ui.Fact(label, value);
+            ((Label)fact.Children[1]).FontAttributes = FontAttributes.Bold;
+            return fact;
+        }
+
+        var photo = new Image { Aspect = Aspect.AspectFill };
+        var frame = new Border { WidthRequest = 76, HeightRequest = 96, StrokeThickness = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 }, VerticalOptions = LayoutOptions.Start, IsVisible = false, Content = photo };
+        SemanticProperties.SetDescription(photo, L.T("profile.photos.passport"));
+        var facts = Ui.Lines([Fact(L.T("field.passportName"), passport.FullName), new SideBySide(Fact(L.T("trips.passport.number"), passport.Number), Fact(L.T("trips.passport.expires"), L.Date(passport.ExpiresOn)), 190)]);
+        var who = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 16, Padding = new Thickness(16) };
+        who.Add(frame, 0, 0);
+        who.Add(facts, 1, 0);
+
+        var ends = new ContentView { Padding = new Thickness(16, 0, 16, 16), Content = Ui.Notice(null, L.T("trips.passport.expiresBefore", ("when", L.Date(passport.ExpiresOn))), "Danger") };
+        var agree = new ContentView { Padding = new Thickness(10, 8, 16, 8), Content = confirm };
+        var change = Ui.Link(string.Empty, () => Shell.Current.GoToAsync(AppShell.Profile));
+        change.HorizontalOptions = LayoutOptions.Start;
+        var card = new Border { StrokeThickness = 1, Padding = 0, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 16 }, Content = new VerticalStackLayout { Children = { head, who, ends, agree, change } } }.Themed(VisualElement.BackgroundColorProperty, "Surface");
+        arrival.DateSelected += (_, _) => Mark();
+        confirmed.CheckedChanged += (_, _) => Mark();
+        Mark();
+        _ = ShowPhotoAsync();
+        return card;
+
+        void Mark()
+        {
+            var late = arrival.Value is { } day && passport.ExpiresOn < day;
+            ends.IsVisible = late;
+            agree.IsVisible = !late;
+            change.Text = L.T(late ? "trips.passport.update" : "trips.passport.changed");
+            card.Themed(Border.StrokeProperty, late ? "Danger" : confirmed.IsChecked ? "Success" : "Outline");
+            agree.Themed(VisualElement.BackgroundColorProperty, confirmed.IsChecked ? "SuccessSubtle" : "Surface");
+        }
+
+        async Task ShowPhotoAsync()
+        {
+            if (_passport is { } document && await PassportFace.ReadAsync(_api, document) is { } face)
+            {
+                photo.Source = ImageSource.FromStream(() => new MemoryStream(face));
+                frame.IsVisible = true;
+            }
+        }
+    }
 
     /// <summary>The new selfie, with the photo of the passport's chip it is compared with; a passport without a chip has none (ADR-079).</summary>
     private async Task<(string Face, string? Portrait)?> SelfieAsync()

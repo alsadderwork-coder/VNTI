@@ -3,8 +3,8 @@ namespace Vnti.Core.Domain.Entities;
 
 /// <summary>
 /// A Country Signing CA certificate in the home service trust store (FR-ID-016), supplied by a participating
-/// government or taken from ICAO PKD or Master List material. Records its source, importer and
-/// approver; the latest CRL verified against it is kept with the revoked serial numbers.
+/// government or taken from ICAO PKD or Master List material. Records its source, who imported
+/// it and who activated it; the latest CRL verified against it is kept with the revoked serial numbers.
 /// </summary>
 public class TrustAnchor
 {
@@ -51,4 +51,12 @@ public class TrustAnchor
         ImportedBy = importedBy,
         ImportedAt = now,
     };
+
+    /// <summary>From now on Passive Authentication uses it (ADR-097).</summary>
+    public virtual void Activate(string actor, DateTimeOffset now)
+    {
+        Status = TrustAnchorStatus.Active;
+        ApprovedBy = actor;
+        ApprovedAt = now;
+    }
 }

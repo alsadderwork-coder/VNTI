@@ -147,4 +147,20 @@ public sealed class ChipException : Exception
     }
 
     public ushort Sw { get; }
+
+    /// <summary>What the holder can do about it, when the chip made that clear.</summary>
+    public ChipRefusal Refusal { get; init; }
+}
+
+/// <summary>What a chip said no to.</summary>
+public enum ChipRefusal
+{
+    /// <summary>Not clear, or a fault of the connection.</summary>
+    None,
+
+    /// <summary>The key made from the passport number, the date of birth and the expiry date. The chip does not say which one is wrong.</summary>
+    Details,
+
+    /// <summary>This chip is not that of a passport.</summary>
+    NotPassport,
 }

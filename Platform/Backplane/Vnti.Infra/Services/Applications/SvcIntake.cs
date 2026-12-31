@@ -211,6 +211,7 @@ public sealed class SvcIntake(
             now);
         application.Priority = package.Priority;
         application.HomeDeployment = home;
+        application.Renewal = package.RenewsApplicationNumber is not null;
         application.FirstApprover = package.FirstApproval?.Kind == "primary";
         application.IdentityLookup = SvcOwnHistory.IdentityLookupOf(protector, package.Applicant);
         application.NameLookup = SvcOwnHistory.NameLookupOf(protector, $"{package.Applicant.GivenNames} {package.Applicant.Surname}");

@@ -15,21 +15,18 @@
 	import ActionBar from './case/ActionBar.svelte';
 	import AnswersCard from './case/AnswersCard.svelte';
 	import ApplicantCard from './case/ApplicantCard.svelte';
-	import Attention from './case/Attention.svelte';
+	import ChecksCard from './case/ChecksCard.svelte';
+	import CountriesCard from './case/CountriesCard.svelte';
 	import CaseHeader from './case/CaseHeader.svelte';
 	import DecisionsCard from './case/DecisionsCard.svelte';
-	import DocumentsCard from './case/DocumentsCard.svelte';
 	import EmploymentCard from './case/EmploymentCard.svelte';
 	import FilesCard from './case/FilesCard.svelte';
 	import HistoryCard from './case/HistoryCard.svelte';
-	import IdentityCard from './case/IdentityCard.svelte';
 	import RerunCard from './case/RerunCard.svelte';
 	import HomeAssessmentCard from './case/HomeAssessmentCard.svelte';
 	import RiskCard from './case/RiskCard.svelte';
-	import RulesCard from './case/RulesCard.svelte';
-	import ScreeningCard from './case/ScreeningCard.svelte';
 	import TravelCard from './case/TravelCard.svelte';
-	import { latestChecks, pointsOf, screeningKinds } from './case/logic.js';
+	import { pointsOf } from './case/logic.js';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -78,17 +75,11 @@
 		return text === key ? kind : text;
 	};
 	// ADR-090: a card stands on the page only when it has something to show.
-	const checks = $derived(latestChecks(d));
-	const screening = $derived(checks.filter((c) => screeningKinds.includes(c.checkKind)));
-	// Payment, card, risk and information requests have their own cards; their runs stay in the history.
-	const elsewhere = ['payment', 'cardIssuance', 'riskAssessment', 'requestInformation'];
-	const other = $derived(checks.filter((c) => !screeningKinds.includes(c.checkKind) && !elsewhere.includes(c.checkKind)));
+	const citizen = $derived(s.kind === 'citizens');
 	const answers = $derived(d.answers ?? Object.entries(d.package?.answers ?? {}).map(([id, value]) => ({ id, label: id, value, form: null })));
 	const points = $derived(pointsOf(d, data.trips));
 	const has = $derived({
-		employment: !!d.package?.employer || employerChanged || !!d.previousEmployers?.length,
-		identity: !!d.package?.evidence.length || other.length > 0,
-		screening: screening.length > 0 || d.screeningHits.length > 0,
+		employment: (citizen && !!d.package) || !!d.package?.employer || employerChanged || !!d.previousEmployers?.length,
 		answers: answers.length > 0 || d.informationRequests.length > 0,
 		files: !!d.attachments?.length || !!d.package?.withheldAttachments?.length || !!d.package?.financial,
 		travel: data.trips.length > 0 || !!data.travel?.journeys.length
@@ -100,51 +91,40 @@
 
 	{#if form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
-	{#key s.id}<ClaimWatch applicationId={s.id} claim={d.claim} auto={!supervisor} />{/key}
-	{#if canClaim && supervisor}<Alert>{t('case.claimFirst')}</Alert>{/if}
+	{#key s.id}<ClaimWatch applicationId={s.id} claim={d.claim} />{/key}
+	{#if canClaim}<Alert>{t('case.claimFirst')}</Alert>{/if}
 	{#if d.claim?.state === 'other'}<Alert>{t('claim.other', { name: d.claim.holder?.name ?? '' })}</Alert>{/if}
 	{#if data.workflow?.checkingAgain}<Alert>{t('case.rerun.running')}</Alert>{/if}
 	{#if d.retention?.contentRedactedAt}
 		<Alert title={t('case.redacted.title')}>{t('case.redacted.text', { when: fmt.dateTime(d.retention.contentRedactedAt) })}</Alert>
 	{/if}
-	<Attention {d} {points} {ruleName} {checkName} />
 
-	<!-- ADR-090: three columns on a wide screen, two with the last column as a row below on a laptop, one on a phone. The
-	     width that counts is the page's own, whether the menu is open or not. Cards grow so that the columns end together. -->
-	<div class="grid grid-cols-[minmax(0,1fr)] gap-4 @4xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)] @7xl:grid-cols-[minmax(18rem,1fr)_minmax(0,2.4fr)_minmax(20rem,1.05fr)]">
+	<!-- ADR-097: a wide column of full-width cards, each only as tall as what it shows, and a narrow one for the risk level,
+	     the decision and the history. On a narrower page the second comes under the first. What counts is the page's own width,
+	     whether the menu is open or not. -->
+	<div class="grid grid-cols-[minmax(0,1fr)] gap-4 @5xl:grid-cols-[minmax(0,1fr)_19rem]">
 		<div class="flex min-w-0 flex-col gap-4">
-			<ApplicantCard {d} {fileOf} class="grow" />
-			{#if d.package}<DocumentsCard p={d.package} class="grow" />{/if}
-			{#if has.employment}<EmploymentCard {d} changed={employerChanged} class="grow" />{/if}
-		</div>
-		<div class="flex min-w-0 flex-col gap-4">
+			<ApplicantCard {d} {fileOf} />
 			<RerunCard {d} running={!!data.workflow?.checkingAgain} {checkName} />
-			{#if d.findings.length}<RulesCard {d} {ruleName} />{/if}
-			<!-- Two columns that fill on their own, so that a short card leaves no gap beside a long one. -->
-			<div class="flex grow flex-wrap gap-4">
-				{#if has.identity || has.answers}
-					<div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-4">
-						{#if has.identity}<IdentityCard {d} checks={other} {checkName} class="grow" />{/if}
-						{#if has.answers}<AnswersCard {d} {answers} class="grow" />{/if}
-					</div>
-				{/if}
-				{#if has.screening || has.files}
-					<div class="flex min-w-0 flex-[1_1_20rem] flex-col gap-4">
-						{#if has.screening}<ScreeningCard {d} checks={screening} {checkName} {mine} {nm} onresolve={(h) => (resolving = h)} class="grow" />{/if}
-						{#if has.files}<FilesCard {d} {fileOf} class="grow" />{/if}
-					</div>
-				{/if}
+			{#if d.package || d.checks.length || d.findings.length}<ChecksCard {d} {ruleName} {checkName} {mine} {nm} onresolve={(h) => (resolving = h)} />{/if}
+			{#if has.answers}<AnswersCard {d} {answers} />{/if}
+			{#if has.employment}<EmploymentCard {d} changed={employerChanged} />{/if}
+			{#if has.files}<FilesCard {d} {fileOf} />{/if}
+			{#if has.travel}<TravelCard {d} trips={data.trips} travel={data.travel} {fileOf} />{/if}
+		</div>
+		<div class="flex min-w-0 flex-col gap-4 @3xl:grid @3xl:grid-cols-2 @3xl:items-start @5xl:flex @5xl:items-stretch">
+			<div class="grid min-w-0 gap-4 empty:hidden">
+				{#if d.risk}<RiskCard risk={d.risk} shared={!!d.tellsOtherCountries} />{/if}
+				{#if d.package?.homeAssessment}<HomeAssessmentCard a={d.package.homeAssessment} />{/if}
+				{#if citizen && d.submission?.waitingDestinations.length}<CountriesCard {d} />{/if}
+			</div>
+			<DecisionsCard {d} {nm} {decidable} reasons={data.approvalReasons} />
+			<!-- The history takes the height that is left beside the first column, at least a few entries, and never more than it has. -->
+			<div class="relative min-w-0 @3xl:col-span-2 @5xl:min-h-80 @5xl:flex-1">
+				<HistoryCard {d} {nm} {mine} countryRequests={data.crossBorder.length} class="flex max-h-[32rem] flex-col @5xl:absolute @5xl:inset-x-0 @5xl:top-0 @5xl:max-h-full print:static print:max-h-none" />
 			</div>
 		</div>
-		<div class="flex min-w-0 flex-col gap-4 @4xl:col-span-2 @4xl:flex-row @7xl:col-span-1 @7xl:flex-col">
-			{#if d.risk}<RiskCard risk={d.risk} shared={!!d.tellsOtherCountries} class="@4xl:flex-[1_1_0] @7xl:flex-none" />{/if}
-			{#if d.package?.homeAssessment}<HomeAssessmentCard a={d.package.homeAssessment} class="@4xl:flex-[1_1_0] @7xl:flex-none" />{/if}
-			<DecisionsCard {d} {nm} {decidable} reasons={data.approvalReasons} class="@4xl:flex-[1_1_0] @7xl:flex-none" />
-			<HistoryCard {d} {nm} {mine} countryRequests={data.crossBorder.length} class="@4xl:flex-[1_1_0] @7xl:flex-auto" />
-		</div>
 	</div>
-
-	{#if has.travel}<TravelCard {d} trips={data.trips} travel={data.travel} {fileOf} />{/if}
 
 	{#snippet actions()}
 		{#if canReassign}<Button variant="outline" onclick={() => (reassigning = true)}>{t('case.reassign')}</Button>{/if}
@@ -152,7 +132,7 @@
 		{#if canClaim}<form method="POST" action="?/claim"><Button type="submit" variant={available.length ? 'outline' : 'default'}><Hand />{t('case.claim')}</Button></form>{/if}
 		{#if available.length}<Button onclick={() => (acting = true)}><Gavel />{t('case.action.title')}</Button>{/if}
 	{/snippet}
-	<ActionBar {d} points={points.length} actions={canClaim || available.length || canRelease || canReassign ? actions : undefined} />
+	<ActionBar {d} {points} actions={canClaim || available.length || canRelease || canReassign ? actions : undefined} />
 </div>
 
 <ActionDialog bind:open={acting} {available} detail={d} forms={data.rfiForms} documents={data.rfiDocuments} />

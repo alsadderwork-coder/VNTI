@@ -50,7 +50,7 @@ public sealed class ProfilePage : LivePage
         var personal = new PersonalSection(profile);
         var passport = new PassportSection(this, _api, _reader, _scanner, profile, personal, LoadAgainAsync, history: true);
         var names = new NamesSection(this, profile.Names ?? []);
-        var contact = new ContactSection(profile);
+        var contact = new ContactSection(profile, L.T("profile.contact.lead"));
         var work = new EmployerSection(employer, employer is not null, L.T("profile.employer.lead"));
         var funds = new FinancialSection(this, _api, await financial);
         var save = new Button { Text = L.T("profile.save") };

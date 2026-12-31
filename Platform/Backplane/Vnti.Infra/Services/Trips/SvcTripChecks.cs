@@ -32,7 +32,7 @@ using Vnti.Infra.Settings;
 namespace Vnti.Infra.Services.Trips;
 
 public sealed record TripCheckView(Guid Id, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string Status, IReadOnlyList<string> Reasons, DateTimeOffset RequestedAt, DateTimeOffset? CompletedAt,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, string? DecidedBy = null,
+    DateOnly? DepartureDate = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, string? DecidedBy = null,
     string? DecisionNote = null, DateTimeOffset? PassportConfirmedAt = null, TripFinesView? Fines = null);
 
 /// <summary>ADR-093: what this country's own system answered about unpaid fines (none, unpaid, not-checked). VNTI keeps this answer only and collects nothing.</summary>
@@ -78,7 +78,7 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
 
         var mode = WorkflowFacts.TripModes.Contains(trip.Mode) ? trip.Mode : "air";
         var check = TripCheck.Create(Guid.CreateVersion7(), application.Id, trip.TripId, mode, Trim(trip.Carrier, 40), Trim(trip.ServiceNumber, 12), trip.ArrivalDate, timeProvider.GetUtcNow());
-        check.DepartureAt = trip.DepartureAt;
+        check.DepartureDate = trip.DepartureDate;
         check.Purpose = Trim(trip.Purpose, 40);
         check.StayDays = trip.StayDays is >= 1 and <= 365 ? trip.StayDays : null;
         check.IdentityRechecked = trip.IdentityRechecked;
@@ -583,7 +583,7 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
     internal static IReadOnlyList<string> ReasonsOf(TripCheck c) => string.IsNullOrEmpty(c.Reasons) ? [] : c.Reasons.Split(',');
 
     internal static TripCheckView View(TripCheck c) => new(c.Id, c.Mode, c.Carrier, c.ServiceNumber, c.ArrivalDate, c.Status.ToString(), ReasonsOf(c), c.RequestedAt, c.CompletedAt,
-        c.DepartureAt, c.Purpose, c.StayDays, c.IdentityRechecked, c.DecidedBy, c.DecisionNote, c.PassportConfirmedAt,
+        c.DepartureDate, c.Purpose, c.StayDays, c.IdentityRechecked, c.DecidedBy, c.DecisionNote, c.PassportConfirmedAt,
         c.FinesResult is null ? null : new TripFinesView(c.FinesResult, c.FinesAmount, c.FinesCurrency, c.FinesReference, c.FinesCheckedAt));
 
     private static string? Trim(string? value, int max) => string.IsNullOrWhiteSpace(value) ? null : value.Trim().Length > max ? value.Trim()[..max] : value.Trim();
