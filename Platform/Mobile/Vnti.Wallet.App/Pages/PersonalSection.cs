@@ -23,7 +23,7 @@ internal sealed class PersonalSection : ContentView
         var own = members.FirstOrDefault(m => m.Country == AppSettings.HomeCountry)?.Nationality;
         var passport = ApplicationRules.Passport(profile);
         var read = profile.Personal is not null && passport is { ChipRead: true };
-        _name = new Entry { Text = profile.Personal?.Name, IsReadOnly = read && !passport!.NameShortened, IsTextPredictionEnabled = false, IsSpellCheckEnabled = false };
+        _name = new Entry { Text = profile.Personal?.Name ?? profile.RegisteredName, IsReadOnly = read && !passport!.NameShortened, IsTextPredictionEnabled = false, IsSpellCheckEnabled = false };
         _birth = new DateBox(profile.Personal?.DateOfBirth, new DateOnly(1900, 1, 1), DateOnly.FromDateTime(DateTime.Today)) { IsEnabled = !read };
         // A member's citizen holds the profile with their own country, so other members' nationalities are not offered.
         _nationality = (profile.RegisteredNationality ?? (read ? profile.Personal!.Nationality : null)) is { } known

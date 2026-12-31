@@ -271,6 +271,8 @@
     <property name="MemberShare">
       <column name="member_share" unique="false" sql-type="numeric(18,4)" />
     </property>
+    <property name="ResubmittedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="resubmitted_at" />
+    <property name="FirstApprover" column="first_approver" />
   </class>
   <class name="ApplicationEvent" table="application_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -317,6 +319,9 @@
       <column name="stage" not-null="true" unique="false" sql-type="text" />
     </property>
     <property name="DecidedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="decided_at" not-null="true" />
+    <property name="NoteForCountries">
+      <column name="note_for_countries" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="InformationRequest" table="information_request">
     <id name="Id" column="id" type="Guid">
@@ -448,6 +453,10 @@
     <property name="WorkflowJson">
       <column name="workflow_json" unique="false" sql-type="text" />
     </property>
+    <property name="ChecksAgain" column="checks_again" not-null="true" />
+    <property name="TripWorkflowJson">
+      <column name="trip_workflow_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="WorkflowStepLog" table="workflow_step_log" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -489,6 +498,7 @@
     </property>
     <property name="ClaimedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="claimed_at" />
     <property name="LastActivityAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="last_activity_at" />
+    <property name="OpenedOnly" column="opened_only" not-null="true" />
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="CompletedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="completed_at" />
     <property name="DueAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="due_at" />
@@ -663,16 +673,20 @@
       <column name="status_note" unique="false" sql-type="text" />
     </property>
     <property name="SuspendedUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="suspended_until" />
-    <property name="RevocationRequestedBy">
-      <column name="revocation_requested_by" unique="false" sql-type="text" />
+    <property name="PendingAction">
+      <column name="pending_action" unique="false" sql-type="text" />
     </property>
-    <property name="RevocationRequestedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="revocation_requested_at" />
-    <property name="RevocationReasonCode">
-      <column name="revocation_reason_code" unique="false" sql-type="text" />
+    <property name="PendingBy">
+      <column name="pending_by" unique="false" sql-type="text" />
     </property>
-    <property name="RevocationNote">
-      <column name="revocation_note" unique="false" sql-type="text" />
+    <property name="PendingAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="pending_at" />
+    <property name="PendingReasonCode">
+      <column name="pending_reason_code" unique="false" sql-type="text" />
     </property>
+    <property name="PendingNote">
+      <column name="pending_note" unique="false" sql-type="text" />
+    </property>
+    <property name="PendingUntil" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="pending_until" />
   </class>
   <class name="AuthorisationStatusEvent" table="authorisation_status_event" mutable="false">
     <id name="Id" column="id" type="Guid">
@@ -1594,6 +1608,23 @@
     <property name="DecidedBy">
       <column name="decided_by" unique="false" sql-type="text" />
     </property>
+    <property name="DecisionNote">
+      <column name="decision_note" unique="false" sql-type="text" />
+    </property>
+    <property name="PassportConfirmedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="passport_confirmed_at" />
+    <property name="FinesResult">
+      <column name="fines_result" unique="false" sql-type="text" />
+    </property>
+    <property name="FinesAmount">
+      <column name="fines_amount" unique="false" sql-type="numeric(18,4)" />
+    </property>
+    <property name="FinesCurrency">
+      <column name="fines_currency" unique="false" sql-type="text" />
+    </property>
+    <property name="FinesReference">
+      <column name="fines_reference" unique="false" sql-type="text" />
+    </property>
+    <property name="FinesCheckedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="fines_checked_at" />
   </class>
   <class name="EntryRight" table="entry_right">
     <id name="Id" column="id" type="Guid">
@@ -1707,6 +1738,9 @@
     </property>
     <property name="CreatedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="created_at" not-null="true" />
     <property name="ReadAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="read_at" />
+    <property name="Code">
+      <column name="code" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="CountryLookup" table="country_lookup">
     <id name="Id" column="id" type="Guid">

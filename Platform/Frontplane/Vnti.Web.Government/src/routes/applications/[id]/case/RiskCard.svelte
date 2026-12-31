@@ -1,4 +1,4 @@
-<!-- ADR-049, ADR-090: this country's own risk level and the cell of the matrix it was read from. Never sent to another country. -->
+<!-- ADR-049, ADR-090: this country's own risk level and the cell of the matrix it was read from. ADR-095: only the level goes to other countries, when the country says so. -->
 <script lang="ts">
 	import { Check, Gauge } from '@lucide/svelte';
 	import { i18n } from '#lib/i18n.js';
@@ -6,7 +6,7 @@
 	import { page } from '$app/state';
 	import CaseCard from './CaseCard.svelte';
 
-	let { risk, class: className }: { risk: NonNullable<CaseDetail['risk']>; class?: string } = $props();
+	let { risk, shared = false, class: className }: { risk: NonNullable<CaseDetail['risk']>; shared?: boolean; class?: string } = $props();
 	const { t, f: fmt } = $derived(i18n(page.data.locale));
 	const levels = ['low', 'medium', 'high', 'critical'] as const;
 	const paint: Record<string, string> = { low: 'bg-success/20', medium: 'bg-warning/25', high: 'bg-destructive/25', critical: 'bg-destructive/50' };
@@ -43,5 +43,5 @@
 			{#each risk.matched as m (m.id)}<li><span class="font-medium">{m.name}</span> <span class="text-xs text-muted-foreground">({t(`risk.${m.axis === 'cell' ? 'score' : m.axis}` as never)} {m.score})</span><div class="text-xs text-muted-foreground">{m.explanation}</div></li>{/each}
 		</ul>
 	{:else}<p class="text-sm text-muted-foreground">{t('case.riskNone')}</p>{/if}
-	<p class="text-xs text-muted-foreground">{#if risk.matrix}{t('case.riskMatrix')} <code dir="ltr">{risk.matrix}</code>{/if}{`${risk.matrix ? ', ' : ''}${fmt.dateTime(risk.assessedAt)}. ${t('case.riskOwn')}`}</p>
+	<p class="text-xs text-muted-foreground">{#if risk.matrix}{t('case.riskMatrix')} <code dir="ltr">{risk.matrix}</code>{/if}{`${risk.matrix ? ', ' : ''}${fmt.dateTime(risk.assessedAt)}. ${t('case.riskOwn')}${shared ? ` ${t('case.riskShared')}` : ''}`}</p>
 </CaseCard>

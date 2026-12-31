@@ -55,7 +55,7 @@ public sealed record NodeReport(
 /// this node's store, so every figure is country-scoped by construction. Counts only: no traveller
 /// data leaves this report.
 /// </summary>
-public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvider)
+public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvider, CaseAccess access)
 {
     private static readonly bool[] Tiers = [false, true];
 
@@ -66,17 +66,21 @@ public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvi
         var start = from ?? end.AddDays(-30);
         var session = unitOfWork.Session;
 
-        var received = await session.Query<DestinationApplication>()
+        var received = await access.Counted(session.Query<DestinationApplication>())
             .Where(a => a.ReceivedAt >= start && a.ReceivedAt < end && !a.Discarded)
             .Select(a => new { a.Status, a.ProductCode, a.ReceivedAt, a.DecidedAt, a.DecisionDueAt, a.Expedited })
             .ToListAsync(cancellationToken);
 
-        var openOverdue = await session.Query<DestinationApplication>()
+        var openOverdue = await access.Counted(session.Query<DestinationApplication>())
             .Where(a => a.DecidedAt == null && a.DecisionDueAt != null && a.DecisionDueAt < now)
             .Select(a => a.Expedited)
             .ToListAsync(cancellationToken);
 
+        // ADR-095: a person who works on one kind of case counts only that kind.
+        var all = access.CountsAll;
+        var counted = access.Counted(session.Query<DestinationApplication>());
         var decisions = await session.Query<Decision>()
+            .Where(d => all || counted.Any(a => a.Id == d.ApplicationId))
             .Where(d => d.DecidedAt >= start && d.DecidedAt < end)
             .Select(d => new { d.Outcome, d.Automated })
             .ToListAsync(cancellationToken);
@@ -87,20 +91,23 @@ public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvi
             .ToList();
 
         var openTasks = await session.Query<ReviewTask>()
+            .Where(t => all || counted.Any(a => a.Id == t.ApplicationId))
             .Where(t => (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed))
             .Select(t => new { t.Status, t.CreatedAt })
             .ToListAsync(cancellationToken);
         var oldest = openTasks.Count == 0 ? (DateTimeOffset?)null : openTasks.Min(t => t.CreatedAt);
 
-        var inAssessment = await session.Query<DestinationApplication>()
+        var inAssessment = await access.Counted(session.Query<DestinationApplication>())
             .CountAsync(a => a.Status == ApplicationStatus.InAssessment, cancellationToken);
 
         var payments = await session.Query<PaymentOrder>()
+            .Where(p => all || counted.Any(a => a.Id == p.ApplicationId))
             .Where(p => p.CreatedAt >= start && p.CreatedAt < end)
             .Select(p => p.Status)
             .ToListAsync(cancellationToken);
 
         var credentials = await session.Query<Authorisation>()
+            .Where(c => all || counted.Any(a => a.Id == c.ApplicationId))
             .Select(a => new { a.Status, a.ValidUntil })
             .ToListAsync(cancellationToken);
 

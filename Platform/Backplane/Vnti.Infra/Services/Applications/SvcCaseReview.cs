@@ -33,7 +33,8 @@ using Vnti.Infra.Storage;
 
 namespace Vnti.Infra.Services.Applications;
 
-public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null, Identity.StaffRef? Claimant = null);
+public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null, Identity.StaffRef? Claimant = null,
+    DateTimeOffset? ResubmittedAt = null, AuthorisationStatus? ApprovalStatus = null, string? PendingAction = null, string? Kind = null, bool FirstApprover = false);
 
 /// <summary>A finding; <paramref name="Kind"/> and <paramref name="Subject"/> (evidence or check) let the portal name the rule in plain language (OP item 12).</summary>
 public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef, string? Kind = null, string? Subject = null);
@@ -52,7 +53,7 @@ public sealed record RequestView(Guid Id, string Question, InformationRequestSta
 /// <summary>O37: one answer to an information request's form, as the officer reads it.</summary>
 public sealed record RequestAnswerView(string Field, string Label, string Value);
 
-public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt, DecisionStage Stage, string? TravellerNote = null);
+public sealed record DecisionView(DecisionOutcome Outcome, bool Automated, string DecidedBy, string ReasonCode, string? ReasonText, int ProductVersionNumber, DateTimeOffset DecidedAt, DecisionStage Stage, string? TravellerNote = null, string? NoteForCountries = null);
 
 public sealed record PaymentView(decimal Amount, string Currency, PaymentStatus Status, DateTimeOffset? CompletedAt);
 
@@ -86,7 +87,11 @@ public sealed record CaseDetail(
     bool Claimable = false,
     IReadOnlyList<AuthorisationStatusView>? AuthorisationHistory = null,
     IReadOnlyList<PreviousEmployer>? PreviousEmployers = null,
-    Guid? WorkflowRunId = null);
+    Guid? WorkflowRunId = null,
+    CaseClaimView? Claim = null,
+    ApprovalActionsView? ApprovalActions = null,
+    string? PreselectedGrantReason = null,
+    bool TellsOtherCountries = false);
 
 /// <summary>ADR-090: one status change of the case's authorisation: who, when and why.</summary>
 public sealed record AuthorisationStatusView(AuthorisationStatus Status, string Actor, string? Reason, DateTimeOffset OccurredAt);
@@ -123,7 +128,8 @@ public sealed record CaseRetentionView(bool LegalHold, string? LegalHoldReason, 
 /// <param name="ReasonCode">ADR-063 (walkthrough item 13): a code from the country's decision reason list for this outcome.</param>
 /// <param name="ReasonText">The officer's internal note; it stays at the destination.</param>
 /// <param name="TravellerNote">Optional free text the traveller reads with the reason, when the country allows it.</param>
-public sealed record DecisionInput(DecisionOutcome Outcome, string ReasonCode, string? ReasonText, string? TravellerNote = null);
+/// <param name="NoteForCountries">ADR-095: with a home approval only, an optional note to the officers of the other countries; the traveller never sees it.</param>
+public sealed record DecisionInput(DecisionOutcome Outcome, string ReasonCode, string? ReasonText, string? TravellerNote = null, string? NoteForCountries = null);
 
 /// <summary>
 /// Officer case work (FR-OFF, FR-DEC): queue, case view with per-dimension findings and provenance,
@@ -141,7 +147,9 @@ public sealed partial class SvcCaseReview(
     SvcOwnHistory history,
     Identity.SvcStaffDirectory staff,
     Workflow.SvcCountryForms forms,
-    Workflow.SvcCountryLookups lookups)
+    Workflow.SvcCountryLookups lookups,
+    CaseAccess access,
+    Notifications.SvcStaffNotifications staffNotifications)
 {
     public const int MaxRfiDays = 30;
     public const int MaxTravellerNote = 1000;
@@ -188,9 +196,10 @@ public sealed partial class SvcCaseReview(
             events.Select(e => new EventView(e.FromStatus, e.ToStatus, e.Actor, e.Reason, e.OccurredAt)).ToList(),
             log.Select(l => new StepLogView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToList(),
             requests.Select(RequestViewOf).ToList(),
-            decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage, decision.TravellerNote),
+            decision is null ? null : new DecisionView(decision.Outcome, decision.Automated, decision.DecidedBy, decision.ReasonCode, decision.ReasonText, decision.ProductVersionNumber, decision.DecidedAt, decision.Stage, decision.TravellerNote, decision.NoteForCountries),
             payment is null ? null : new PaymentView(payment.Amount, payment.Currency, payment.Status, payment.CompletedAt),
-            authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation), authorisation.FastTrack),
+            authorisation is null ? null : new AuthorisationView(authorisation.Id, authorisation.AuthorisationNumber, authorisation.ApplicationId, application.ApplicationNumber, authorisation.ProductCode, authorisation.Status, authorisation.ValidFrom, authorisation.ValidUntil, authorisation.IssuedAt, BorderSyncView.Of(authorisation), authorisation.FastTrack,
+                StatusReasonCode: authorisation.StatusReasonCode, StatusNote: authorisation.StatusNote, SuspendedUntil: authorisation.SuspendedUntil),
             hits.Select(h => new ScreeningHitView(h.Id, h.Source, h.SourceKind, h.ListVersion, h.MatchType, h.Confidence, h.MatchAttributes, h.ObservedAt, h.Status, h.ResolvedBy, h.Resolution, h.ResolvedAt, h.MatchedName)).ToList(),
             new CaseRetentionView(application.LegalHold, application.LegalHoldReason, application.ContentRedactedAt),
             waits.Select(w => new WaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.CreatedAt)).ToList(),
@@ -216,7 +225,11 @@ public sealed partial class SvcCaseReview(
                 && (tasks.Count > 0 ? await MayTakeAnyAsync(tasks, actor, role, cancellationToken) : instance is not null && await MayControlAsync(application, cancellationToken)),
             statusChanges.Select(e => new AuthorisationStatusView(e.Status, e.Actor, e.Reason, e.OccurredAt)).ToList(),
             caseStatus.PreviousEmployers(application),
-            instance?.Id);
+            instance?.Id,
+            await ClaimViewAsync(application, tasks, actor, role, cancellationToken),
+            authorisation is null ? null : await authorisations.ActionsAsync(authorisation, application.Nationality, actor, cancellationToken),
+            GrantReasons.Preselected(countrySettings.CaseHandling ?? new Settings.CaseHandlingSettings(), checks, findings, hits),
+            await TellsOtherCountriesAsync(application, cancellationToken));
     }
 
     /// <summary>OP item 12: the pinned version's rules by id, so findings can be named in plain language. An unreadable definition gives none.</summary>
@@ -357,8 +370,19 @@ public sealed partial class SvcCaseReview(
             throw ServiceProblemException.Invalid("traveller-note-too-long", $"the note to the traveller is at most {MaxTravellerNote} characters");
         }
 
+        var countriesNote = input.Outcome != DecisionOutcome.Grant || string.IsNullOrWhiteSpace(input.NoteForCountries) ? null : input.NoteForCountries.Trim();
+        if (countriesNote is { Length: > MaxTravellerNote })
+        {
+            throw ServiceProblemException.Invalid("countries-note-too-long", $"the note for other countries is at most {MaxTravellerNote} characters");
+        }
+
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
+        if (countriesNote is not null && !(await TellsOtherCountriesAsync(application, cancellationToken)))
+        {
+            throw ServiceProblemException.Invalid("countries-note-not-allowed", "only a home approval carries a note for other countries, when this country shares its assessment");
+        }
+
         var reconsideration = application.Status == ApplicationStatus.UnderReconsideration;
         if (application.Status != ApplicationStatus.UnderReview && !reconsideration && !(application.Status == ApplicationStatus.InformationRequested && input.Outcome == DecisionOutcome.Refuse))
         {
@@ -398,6 +422,7 @@ public sealed partial class SvcCaseReview(
         var stage = reconsideration ? DecisionStage.Reconsideration : DecisionStage.Initial;
         var decision = Decision.Create(Guid.CreateVersion7(), applicationId, input.Outcome, automated: false, actor, input.ReasonCode, input.ReasonText, application.ProductVersionNumber, now, stage);
         decision.TravellerNote = travellerNote;
+        decision.NoteForCountries = countriesNote;
         await session.SaveAsync(decision, cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "application.decided", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{stage} {input.Outcome}: {input.ReasonCode}"), cancellationToken);
         if (!reconsideration)
@@ -408,7 +433,7 @@ public sealed partial class SvcCaseReview(
         if (input.Outcome == DecisionOutcome.Grant)
         {
             var product = await session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken);
-            await authorisations.GrantAsync(application, ProductDefinition.Parse(product.DefinitionJson), caseStatus.ReadPackage(application), actor, input.ReasonCode, cancellationToken, travellerNote);
+            await authorisations.GrantAsync(application, ProductDefinition.Parse(product.DefinitionJson), caseStatus.ReadPackage(application), actor, input.ReasonCode, cancellationToken, travellerNote, countriesNote);
             return;
         }
 
@@ -427,6 +452,12 @@ public sealed partial class SvcCaseReview(
             ReasonLabel: shown ? reason.Label : null,
             TravellerNote: travellerNote));
     }
+
+    /// <summary>ADR-095: whether an approval of this case tells the other countries this country's risk level (and an optional note).</summary>
+    private async Task<bool> TellsOtherCountriesAsync(DestinationApplication application, CancellationToken cancellationToken) =>
+        ((await settings.GetAsync(cancellationToken)).Body.Applications ?? new Settings.ApplicationPreferences()).SendRiskLevel
+        && await unitOfWork.Session.GetAsync<ProductVersion>(application.ProductVersionId, cancellationToken) is { } product
+        && ProductDefinition.Parse(product.DefinitionJson).Kind == ProductKinds.HomeApproval;
 
     /// <summary>
     /// The traveller asks for reconsideration of a refusal (FR-APP-014). Offered only when the
@@ -555,6 +586,9 @@ public sealed partial class SvcCaseReview(
         await audit.AppendAsync(session, new AuditEntry("applicant", "information.answered", problems.Count == 0 ? AuditOutcomes.Succeeded : AuditOutcomes.Failed, application.CountryCode,
             TargetType: nameof(InformationRequest), TargetId: request.Id.ToString(),
             Reason: problems.Count == 0 ? $"{files.Count} document(s), {formAnswers.Count} form answer(s)" : string.Join("; ", problems)), cancellationToken);
+        // ADR-092: "Resubmitted" until this country decides or asks again; the officer who asked hears of it.
+        application.ResubmittedAt = now;
+        await staffNotifications.TellAsync(application, request.RequestedBy, "information-answered", $"The traveller answered your question on {application.ApplicationNumber}", cancellationToken);
         if (await workflow.WaitsForInformationAsync(application.Id, cancellationToken))
         {
             // OP item 28: the run asked (a Document or Additional information activity); it continues from there.
@@ -604,23 +638,15 @@ public sealed partial class SvcCaseReview(
         : throw ServiceProblemException.Conflict("no-task", "this application has no open review task");
 
     private CaseSummary Summarise(DestinationApplication a, ReviewTask? task, string? claimedBy) =>
-        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, claimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel);
+        new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, claimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel,
+            ResubmittedAt: ShownStatuses.Answered.Contains(a.Status) ? a.ResubmittedAt : null, Kind: access.KindOf(a.Nationality), FirstApprover: a.FirstApprover == true && !access.IsCitizen(a.Nationality));
 
     /// <summary>O37: an information request as the officer reads it, with the documents asked for and the labelled form answers.</summary>
     private static RequestView RequestViewOf(InformationRequest r)
     {
         var form = InformationRequests.Form(r);
         var answers = InformationRequests.Answers(r);
-        IReadOnlyList<RequestAnswerView>? labelled = null;
-        if (form is not null && answers is { Count: > 0 })
-        {
-            labelled = form.Layout.Questions(form.DefaultLanguage).Where(q => answers.ContainsKey(q.Id)).Select(q =>
-            {
-                var value = answers[q.Id];
-                var option = q.Kind == QuestionDefinition.Choice && q.Lookup is { } lookup ? form.Lookups?.GetValueOrDefault(lookup)?.FirstOrDefault(o => o.Code == value) : null;
-                return new RequestAnswerView(q.Id, q.Label, option?.Label.For(form.DefaultLanguage) ?? value);
-            }).ToList();
-        }
+        var labelled = form is not null && answers is { Count: > 0 } ? InformationReplies.Labelled(form, answers).Select(a => new RequestAnswerView(a.Field, a.Label, a.Value)).ToList() : null;
 
         return new RequestView(r.Id, r.Question, r.Status, r.RequestedAt, r.RespondBy, r.Response, r.RespondedAt, InformationRequests.Documents(r), form?.Name?.For(form.DefaultLanguage) ?? form?.Code, labelled);
     }

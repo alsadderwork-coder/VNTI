@@ -22,6 +22,8 @@ export interface ApiOptions {
 	baseUrl: string;
 	refreshPath: string;
 	secureCookies: boolean;
+	/** ADR-096: the sign-in ends with the browser, unless the person chose "Remember me" (30 days since the last use). */
+	remember?: boolean;
 }
 
 export interface TokenResponse {
@@ -45,21 +47,27 @@ export class ApiError extends Error {
 const ACCESS = 'vnti_at';
 const REFRESH = 'vnti_rt';
 const ACCOUNT = 'vnti_who';
+const KEEP = 'vnti_keep';
+const KEPT_FOR = 30 * 24 * 3600;
 const RENEWAL_KEPT_MS = 30_000;
 
 export function createApi(options: ApiOptions) {
-	const cookieOptions = (maxAge: number) => ({ path: '/', httpOnly: true, sameSite: 'lax' as const, secure: options.secureCookies, maxAge });
+	const cookieOptions = (maxAge?: number) => ({ path: '/', httpOnly: true, sameSite: 'lax' as const, secure: options.secureCookies, maxAge });
 
-	function store(cookies: Cookies, tokens: TokenResponse) {
+	/** `remember` is given at sign-in only; a renewal keeps what was chosen then. */
+	function store(cookies: Cookies, tokens: TokenResponse, remember = cookies.get(KEEP) === '1') {
+		const lasting = cookieOptions(!options.remember ? 12 * 3600 : remember ? KEPT_FOR : undefined);
+		if (options.remember && remember) cookies.set(KEEP, '1', lasting);
+		else cookies.delete(KEEP, { path: '/' });
 		cookies.set(ACCESS, tokens.accessToken, cookieOptions(tokens.expiresIn));
-		cookies.set(REFRESH, tokens.refreshToken, cookieOptions(12 * 3600));
+		cookies.set(REFRESH, tokens.refreshToken, lasting);
 		if (tokens.account) {
-			cookies.set(ACCOUNT, Buffer.from(JSON.stringify(tokens.account)).toString('base64url'), cookieOptions(12 * 3600));
+			cookies.set(ACCOUNT, Buffer.from(JSON.stringify(tokens.account)).toString('base64url'), lasting);
 		}
 	}
 
 	function clear(cookies: Cookies) {
-		for (const name of [ACCESS, REFRESH, ACCOUNT]) cookies.delete(name, { path: '/' });
+		for (const name of [ACCESS, REFRESH, ACCOUNT, KEEP]) cookies.delete(name, { path: '/' });
 	}
 
 	function account(cookies: Cookies): TokenResponse['account'] | null {

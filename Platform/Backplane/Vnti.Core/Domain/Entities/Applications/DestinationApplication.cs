@@ -90,6 +90,12 @@ public class DestinationApplication : ISearchable
     /// <summary>The part of the payment collected for other countries, in this country's currency.</summary>
     public virtual decimal? MemberShare { get; set; }
 
+    /// <summary>ADR-092: when the traveller answered the latest question; null again after a decision or a new question. Shown as "Resubmitted".</summary>
+    public virtual DateTimeOffset? ResubmittedAt { get; set; }
+
+    /// <summary>ADR-095: other countries wait for this country's decision; null for applications from before.</summary>
+    public virtual bool? FirstApprover { get; set; }
+
     protected DestinationApplication()
     {
     }

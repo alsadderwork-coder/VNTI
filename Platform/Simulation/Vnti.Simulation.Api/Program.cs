@@ -427,6 +427,9 @@ app.MapPost("/national/v1/{country}/free-movement", (string country, NationalCas
     state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.FreeMovement(country, request)));
 app.MapPost("/national/v1/{country}/arrival-card", (string country, NationalCaseRequest request, SimulatorState state) =>
     state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.ArrivalCard(country, request)));
+// ADR-093: unpaid fines, asked when a trip arrives if the country's settings say so.
+app.MapPost("/national/v1/{country}/fines/unpaid", (string country, NationalFinesRequest request, SimulatorState state) =>
+    state.IsDown("national") ? Results.StatusCode(503) : Results.Ok(NationalRegister.UnpaidFines(country, request)));
 
 // Destination identity provider (ADR-034): sessions for first-time visitors, results signed to the node.
 app.MapPost("/identity/v1/{country}/sessions", (string country, IdentitySessionStart request, SimulatorState state, SimulatorOptions settings) =>

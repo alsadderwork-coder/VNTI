@@ -63,7 +63,7 @@ public sealed class TripsPage : LivePage
     private void Show(IReadOnlyList<TripView> trips, IReadOnlyList<TripClearanceOption> options)
     {
         _trips = trips;
-        Watch(trips.Any(t => t.Status is "checking" or "waitingEntryRight"));
+        Watch(trips.Any(t => (t.Status == "checking" && !Unanswered(t)) || t.Status == "waitingEntryRight"));
         var state = JsonSerializer.Serialize(new { trips, options, confirming = trips.Select(t => t.EntryRight).OfType<TravellerEntryRight>().Where(IsConfirming).Select(r => r.Id) });
         if (state == _shown)
         {
@@ -104,7 +104,7 @@ public sealed class TripsPage : LivePage
         ];
         List<IView> rows =
         [
-            Ui.TitleWithChip(string.Join(" · ", title), L.T($"trips.status.{trip.Status switch { "clear" => "clear", "actionNeeded" or "waitingEntryRight" => trip.Status, _ => "checking" }}"), Ui.ToneOf(trip.Status)),
+            Ui.TitleWithChip(string.Join(" · ", title), L.T($"trips.status.{trip.Status switch { "clear" or "actionNeeded" or "waitingEntryRight" => trip.Status, _ => Unanswered(trip) ? "noAnswer" : "checking" }}"), Ui.ToneOf(trip.Status)),
             Ui.Note(string.Join(" · ", when)),
             Ui.Note(trip.StayDays is { } days ? L.T("trips.stayFor", ("days", days)) : string.Empty),
         ];
@@ -112,12 +112,15 @@ public sealed class TripsPage : LivePage
         {
             rows.Add(Ui.Note(L.T("trips.clearNote")));
         }
+        else if (Unanswered(trip))
+        {
+            rows.Add(Ui.Note(L.T("trips.noAnswerNote")));
+        }
         else if (trip.Status == "actionNeeded")
         {
             IReadOnlyList<string> reasons = trip.Reasons.Count > 0 ? trip.Reasons : ["other"];
             rows.Add(Ui.Notice(null, string.Join("\n", reasons.Select(r => L.T(L.Texts.Has($"trips.reason.{r}") ? $"trips.reason.{r}" : "trips.reason.other"))), "Danger"));
         }
-
         else if (trip is { Status: "waitingEntryRight", EntryRight: { } right })
         {
             rows.AddRange(Waiting(trip, right));
@@ -166,6 +169,8 @@ public sealed class TripsPage : LivePage
         }
     }
 
+    private static bool Unanswered(TripView trip) => ApplicationRules.Unanswered(trip, DateOnly.FromDateTime(DateTime.Today));
+
     private bool IsWaitingHere(TripView trip) => trip.Status == "waitingEntryRight" && trip.DraftId == Option?.DraftId;
 
     private void ShowForm()
@@ -191,6 +196,13 @@ public sealed class TripsPage : LivePage
             Ui.Note(L.T("trips.window", ("window", window))),
             FormField.Choice(L.T("trips.application"), application),
             _entry));
+        if (option.Passport is { Replaced: true })
+        {
+            _form.Children.Add(Ui.Notice(null, L.T("trips.passport.replaced"), "Danger"));
+            _form.Children.Add(Ui.Pressed(new Button { Text = L.T("trips.passport.toApplications") }, () => Shell.Current.GoToAsync(AppShell.Applications)));
+            return;
+        }
+
         // One trip at a time waits for the entry right of a country.
         _form.Children.Add(_trips.Any(IsWaitingHere) ? Ui.Notice(null, L.T("trips.waiting.other")) : TripForm(option));
     }
@@ -223,22 +235,45 @@ public sealed class TripsPage : LivePage
             FormField.Choice(L.T("trips.purpose"), purpose),
             FormField.Choice(L.T("trips.mode"), mode),
             departure,
-            FormField.Date(L.T("trips.arrival"), arrival),
+            new FormField(L.T("trips.arrival"), arrival, required: true, () => arrival.Value switch
+            {
+                null => L.T("app.rule.date"),
+                // ADR-093: the passport must still be valid on the day of arrival.
+                { } day when option.Passport is { } p && p.ExpiresOn < day => L.T("trips.passport.expiresBefore", ("when", L.Date(p.ExpiresOn))),
+                _ => null,
+            }),
             FormField.Text(L.T("trips.stay"), stay, v => L.Rules.WholeNumber(v, 1, maxStay)),
             FormField.Text(L.T("trips.carrier"), carrier, required: false),
             FormField.Text(L.T("trips.service"), service, required: false),
             FormField.Text(L.T("trips.booking"), booking, required: false),
         ];
+        var confirmed = new CheckBox();
+        var confirm = new FormField(null, Ui.Tick(confirmed, FormField.Caption(L.T("trips.passport.confirm"), required: true)), required: true, () => confirmed.IsChecked ? null : L.T("trips.passport.confirmFirst"));
         var submit = new Button { Text = L.T("trips.submit") };
         submit.Clicked += async (_, _) => await Ui.RunAsync(this, submit, async () =>
         {
-            if (!await FormField.CheckAsync(fields) || await SelfieAsync() is not { } identity)
+            if (!await FormField.CheckAsync(option.Passport is null ? fields : [.. fields, confirm]) || await SelfieAsync() is not { } identity)
             {
                 return;
             }
 
-            var trip = await _api.AddTripAsync(option.DraftId, mode.Value!, Blank(carrier), Blank(service), arrival.Value!.Value, Blank(booking), Departure()!.Value, purpose.Value!,
-                int.Parse(stay.Text.Trim(), CultureInfo.InvariantCulture), identity.Face, identity.Portrait, entryType(), CancellationToken.None);
+            TripView trip;
+            try
+            {
+                trip = await _api.AddTripAsync(option.DraftId, mode.Value!, Blank(carrier), Blank(service), arrival.Value!.Value, Blank(booking), Departure()!.Value, purpose.Value!,
+                int.Parse(stay.Text.Trim(), CultureInfo.InvariantCulture), identity.Face, identity.Portrait, entryType(), confirmed.IsChecked, CancellationToken.None);
+            }
+            catch (HomeException e) when (e.Code is "passport-changed" or "passportConfirmed")
+            {
+                await DisplayAlertAsync(L.T("app.notCompleted"), L.T(e.Code == "passport-changed" ? "trips.passport.replaced" : "trips.passport.confirmFirst"), L.T("app.ok"));
+                if (e.Code == "passport-changed")
+                {
+                    await LoadAgainAsync();
+                }
+
+                return;
+            }
+
             if (trip.Status == "waitingEntryRight")
             {
                 Ui.Toast(L.T("trips.addedWaiting"));
@@ -260,8 +295,20 @@ public sealed class TripsPage : LivePage
             await Ui.ToTopAsync(_list);
         });
         IView[] entryRight = entryField is null ? [] : [Ui.SectionTitle(L.T("trips.entry.title", ("country", Countries.Name(option.Destination)))), Ui.Note(L.T("trips.entry.needed"))];
-        return Ui.Card([.. entryRight, .. fields, Ui.Note(L.T("trips.identityNote")), submit, Ui.Note(L.T("trips.noAnswerNote"))]);
+        IView[] passport = option.Passport is { } with ? [Passport(with), confirm] : [];
+        return Ui.Card([.. entryRight, .. fields, .. passport, Ui.Note(L.T("trips.identityNote")), submit, Ui.Note(L.T("trips.noAnswerNote"))]);
     }
+
+    /// <summary>ADR-093: the passport of the approval, filled in and locked; the trip is asked for with this one and no other.</summary>
+    private static VerticalStackLayout Passport(TripPassportView passport) => Ui.Lines(
+    [
+        Ui.SectionTitle(L.T("trips.passport.title")),
+        Ui.Fact(L.T("trips.passport.number"), passport.Number),
+        Ui.Fact(L.T("field.passportName"), passport.FullName),
+        Ui.Fact(L.T("trips.passport.country"), Countries.Name(passport.IssuingCountry)),
+        Ui.Fact(L.T("trips.passport.expires"), L.Date(passport.ExpiresOn)),
+        Ui.Link(L.T("trips.passport.changed"), () => Shell.Current.GoToAsync(AppShell.Profile)),
+    ]);
 
     /// <summary>The new selfie, with the photo of the passport's chip it is compared with; a passport without a chip has none (ADR-079).</summary>
     private async Task<(string Face, string? Portrait)?> SelfieAsync()

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { KeyRound, Plane, ScanLine } from '@lucide/svelte';
+	import { KeyRound, ScanLine } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
 	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
@@ -49,24 +49,6 @@
 				</div>
 				<Label>{t('ver.jwk')}<Textarea name="publicJwk" required class="font-mono text-xs" /></Label>
 				<div><Button type="submit">{t('ver.submit')}</Button></div>
-			</form>
-		</CardContent>
-	</Card>
-	<Card>
-		<CardHeader icon={Plane}><CardTitle>{t('carrier.title')}</CardTitle><CardDescription>{t('carrier.description')}</CardDescription></CardHeader>
-		<CardContent class="grid gap-4">
-			{#if data.carrierPolicy.current}
-				{@const cp = data.carrierPolicy.current}
-				<p class="text-sm">{t('carrier.current', { version: cp.version, target: cp.availabilityTargetPercent, fallback: t(`carrier.fallback.${cp.fallback}`), by: cp.createdBy, when: fmt.dateTime(cp.createdAt) })}</p>
-			{/if}
-			<form method="POST" action="?/carrierPolicy" class="grid gap-4">
-				<div class="grid gap-4 sm:grid-cols-2">
-					<Label>{t('carrier.target')}<Input name="availabilityTargetPercent" type="number" step="0.01" min={data.carrierPolicy.minimumAvailabilityPercent} max="100" required value={String(data.carrierPolicy.current?.availabilityTargetPercent ?? data.carrierPolicy.minimumAvailabilityPercent)} /></Label>
-					<Label>{t('carrier.fallback')}<Select name="fallback" value={data.carrierPolicy.current?.fallback}>{#each data.carrierPolicy.fallbacks as fb (fb)}<option value={fb}>{t(`carrier.fallback.${fb}`)}</option>{/each}</Select></Label>
-				</div>
-				<Label>{t('carrier.instructions')}<Textarea name="instructions" required maxlength={2000} value={data.carrierPolicy.current?.instructions ?? ''} dir="auto" /></Label>
-				<Label>{t('carrier.contact')}<Input name="contact" maxlength={300} value={data.carrierPolicy.current?.contact ?? ''} dir="auto" /></Label>
-				<div><Button type="submit">{t('carrier.save')}</Button></div>
 			</form>
 		</CardContent>
 	</Card>

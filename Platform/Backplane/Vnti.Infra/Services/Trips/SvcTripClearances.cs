@@ -26,19 +26,26 @@ public static class TripClearanceStates
 
     /// <summary>ADR-087: only in the list of the country's own travellers; the destination does not have the trip yet.</summary>
     public const string WaitingEntryRight = "WaitingEntryRight";
-    public static readonly IReadOnlyList<string> All = [Checking, Clear, ActionNeeded, NoAnswerInTime, WaitingEntryRight];
 
-    public static string Of(TripCheckStatus status, DateOnly arrival, DateOnly today) => status switch
+    /// <summary>ADR-093: only in the destination's list: an officer must decide this trip before it arrives.</summary>
+    public const string NeedsOfficer = "NeedsOfficer";
+
+    /// <summary>ADR-093: the passport was replaced after the traveller asked; clearance must be asked again.</summary>
+    public const string PassportChanged = "PassportChanged";
+    public static readonly IReadOnlyList<string> All = [Checking, Clear, ActionNeeded, NoAnswerInTime, WaitingEntryRight, NeedsOfficer, PassportChanged];
+
+    public static string Of(TripCheckStatus status, DateOnly arrival, DateOnly today, string? reasons = null) => status switch
     {
         TripCheckStatus.Clear => Clear,
-        TripCheckStatus.ActionNeeded => ActionNeeded,
+        TripCheckStatus.ActionNeeded => reasons == TripChecks.DocumentReplaced ? PassportChanged : ActionNeeded,
+        TripCheckStatus.AwaitingOfficer when arrival >= today => NeedsOfficer,
         _ => arrival < today ? NoAnswerInTime : Checking,
     };
 
-    public static string Of(TripStatus status, DateOnly arrival, DateOnly today) => status switch
+    public static string Of(TripStatus status, DateOnly arrival, DateOnly today, string? reasons = null) => status switch
     {
         TripStatus.Clear => Clear,
-        TripStatus.ActionNeeded => ActionNeeded,
+        TripStatus.ActionNeeded => reasons == TripChecks.DocumentReplaced ? PassportChanged : ActionNeeded,
         TripStatus.WaitingEntryRight => WaitingEntryRight,
         _ => arrival < today ? NoAnswerInTime : Checking,
     };
@@ -58,9 +65,10 @@ public sealed record ArrivingTripView(Guid Id, Guid ApplicationId, string Applic
 
 /// <summary>
 /// OP item 16 (BRD-002): every trip clearance asked of this country. Each destination sees only trips to itself (its own
-/// trip checks); the request date range is the country's local days. Every listing is audited.
+/// trip checks). ADR-093: searched by arrival day, the nearest first; the trips an officer must decide come before all others,
+/// whatever the days say. Only trips of cases the person may see (ADR-095). Every listing is audited.
 /// </summary>
-public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, Settings.CountrySettingsCache settings, TimeProvider timeProvider)
+public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseStatus caseStatus, Settings.CountrySettingsCache settings, TimeProvider timeProvider, CaseAccess access)
 {
     public const int MaxPageSize = 100;
 
@@ -69,29 +77,38 @@ public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, Svc
         TripClearanceStates.Require(status);
         var zone = ((await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings()).Zone;
         var now = timeProvider.GetUtcNow();
-        var range = DateRange.Parse(from, to, zone, now);
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).Date);
+        var (first, last) = DateRange.Arrivals(from, to, today);
         var session = unitOfWork.Session;
         var query = session.Query<TripCheck>();
-        if (range is not null)
+        if (!access.SeesAll)
         {
-            query = query.Where(c => c.RequestedAt >= range.From && c.RequestedAt < range.To);
+            var visible = access.Visible(session.Query<DestinationApplication>());
+            query = query.Where(c => visible.Any(a => a.Id == c.ApplicationId));
         }
 
+        // The ones that wait for a decision are never hidden by the days or lost behind a page.
+        var waitingFirst = string.IsNullOrEmpty(status) || status == TripClearanceStates.NeedsOfficer;
+        query = waitingFirst
+            ? query.Where(c => (c.ArrivalDate >= first && c.ArrivalDate <= last) || (c.Status == TripCheckStatus.AwaitingOfficer && c.ArrivalDate >= today))
+            : query.Where(c => c.ArrivalDate >= first && c.ArrivalDate <= last);
         query = status switch
         {
             TripClearanceStates.WaitingEntryRight => query.Where(_ => false),
+            TripClearanceStates.NeedsOfficer => query.Where(c => c.Status == TripCheckStatus.AwaitingOfficer && c.ArrivalDate >= today),
             TripClearanceStates.Clear => query.Where(c => c.Status == TripCheckStatus.Clear),
-            TripClearanceStates.ActionNeeded => query.Where(c => c.Status == TripCheckStatus.ActionNeeded),
+            TripClearanceStates.PassportChanged => query.Where(c => c.Status == TripCheckStatus.ActionNeeded && c.Reasons == TripChecks.DocumentReplaced),
+            TripClearanceStates.ActionNeeded => query.Where(c => c.Status == TripCheckStatus.ActionNeeded && (c.Reasons == null || c.Reasons != TripChecks.DocumentReplaced)),
             TripClearanceStates.NoAnswerInTime => query.Where(c => c.Status != TripCheckStatus.Clear && c.Status != TripCheckStatus.ActionNeeded && c.ArrivalDate < today),
-            TripClearanceStates.Checking => query.Where(c => c.Status != TripCheckStatus.Clear && c.Status != TripCheckStatus.ActionNeeded && c.ArrivalDate >= today),
+            TripClearanceStates.Checking => query.Where(c => (c.Status == TripCheckStatus.Queued || c.Status == TripCheckStatus.Running) && c.ArrivalDate >= today),
             _ => query,
         };
 
         size = Math.Clamp(size, 1, MaxPageSize);
         page = Math.Max(1, page);
         var total = await query.CountAsync(cancellationToken);
-        var rows = await query.OrderByDescending(c => c.RequestedAt).Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
+        var rows = await query.OrderBy(c => c.Status == TripCheckStatus.AwaitingOfficer && c.ArrivalDate >= today ? 0 : 1).ThenBy(c => c.ArrivalDate >= today ? 0 : 1).ThenBy(c => c.ArrivalDate).ThenBy(c => c.RequestedAt)
+            .Skip((page - 1) * size).Take(size).ToListAsync(cancellationToken);
         var ids = rows.Select(r => r.ApplicationId).Distinct().ToList();
         var applications = ids.Count == 0 ? [] : await session.Query<DestinationApplication>().Where(a => ids.Contains(a.Id)).ToListAsync(cancellationToken);
         var byId = applications.ToDictionary(a => a.Id);
@@ -100,13 +117,13 @@ public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, Svc
             .Where(p => ids.Contains(p.ApplicationId) && p.RequirementCode.StartsWith("face:") && (p.ContentProtected != null || p.ContentKey != null))
             .Select(p => new { p.Id, p.ApplicationId, p.RequirementCode }).ToListAsync(cancellationToken));
         await audit.AppendAsync(session, new AuditEntry(actor, "trip-clearances.listed", AuditOutcomes.Succeeded, TargetType: nameof(TripCheck),
-            Reason: $"{rows.Count} of {total}; status {status ?? "any"}; {from ?? "-"} to {to ?? "-"}", Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
+            Reason: $"{rows.Count} of {total}; status {status ?? "any"}; arrivals {first:yyyy-MM-dd} to {last:yyyy-MM-dd}", Purpose: MessagePurposes.ApplicationProcessing), cancellationToken);
         return (rows.Select(r =>
         {
             var a = byId.GetValueOrDefault(r.ApplicationId);
             var name = a is null || a.ContentRedactedAt is not null ? string.Empty : caseStatus.ApplicantName(a);
             return new ArrivingTripView(r.Id, r.ApplicationId, a?.ApplicationNumber ?? string.Empty, name, a?.Nationality ?? string.Empty, r.ArrivalDate, r.DepartureAt,
-                r.Mode, r.Carrier, r.ServiceNumber, r.Purpose, r.StayDays, TripClearanceStates.Of(r.Status, r.ArrivalDate, today), r.Status == TripCheckStatus.AwaitingOfficer, r.RequestedAt,
+                r.Mode, r.Carrier, r.ServiceNumber, r.Purpose, r.StayDays, TripClearanceStates.Of(r.Status, r.ArrivalDate, today, r.Reasons), r.Status == TripCheckStatus.AwaitingOfficer && r.ArrivalDate >= today, r.RequestedAt,
                 (pictures.FirstOrDefault(p => p.RequirementCode == FacePhotos.Trip(r.Id)) ?? pictures.FirstOrDefault(p => p.ApplicationId == r.ApplicationId && p.RequirementCode == FacePhotos.Live))?.Id);
         }).ToList(), total);
     }

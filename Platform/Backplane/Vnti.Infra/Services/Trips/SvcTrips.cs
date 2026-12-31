@@ -30,9 +30,10 @@ namespace Vnti.Infra.Services.Trips;
 /// booking reference stays in this service. <paramref name="FaceToken"/> is a new capture for the identity re-check;
 /// ADR-075: with a real capture, <paramref name="PortraitDg2"/> is the passport chip's DG2 (base64), compared and not stored.
 /// ADR-087: <paramref name="EntryType"/> is the entry right to buy, needed only when the nationality needs one and none is held.
+/// ADR-093: <paramref name="PassportConfirmed"/> is the box "I will travel with this passport"; without it no trip is taken.
 /// </summary>
 public sealed record TripInput(Guid DraftId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference,
-    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null, string? PortraitDg2 = null, string? EntryType = null);
+    DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, string? FaceToken = null, string? PortraitDg2 = null, string? EntryType = null, bool PassportConfirmed = false);
 
 public sealed record TripView(Guid Id, Guid DraftId, string Destination, string? ApplicationNumber, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate, string? BookingReference, string Status, IReadOnlyList<string> Reasons, DateTimeOffset? CheckedAt, DateTimeOffset CreatedAt,
     DateTimeOffset? DepartureAt = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, TravellerEntryRightView? EntryRight = null);
@@ -41,7 +42,11 @@ public sealed record TripView(Guid Id, Guid DraftId, string Destination, string?
 /// ADR-074: with the entry types the destination offers the traveller's nationality (none when it needs none), the entry
 /// rights already asked for, and whether a usable one is held.
 public sealed record TripClearanceOption(Guid DraftId, string Destination, string? ApplicationNumber, int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes,
-    IReadOnlyList<EntryTypeOffer>? EntryTypes = null, IReadOnlyList<TravellerEntryRightView>? EntryRights = null, bool EntryRightReady = true);
+    IReadOnlyList<EntryTypeOffer>? EntryTypes = null, IReadOnlyList<TravellerEntryRightView>? EntryRights = null, bool EntryRightReady = true, TripPassportView? Passport = null);
+
+/// <summary>ADR-093: the passport the approval is linked to, shown on the trip form filled in and locked.</summary>
+/// <param name="Replaced">The profile holds a newer passport: the approval must be linked to it first.</param>
+public sealed record TripPassportView(string Number, string FullName, string IssuingCountry, DateOnly ExpiresOn, bool Replaced);
 
 /// <summary>
 /// Trips the traveller declares in the app or portal, and the home service's side of the pre-travel check (ADR-041):
@@ -85,10 +90,21 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             var (window, maxStay, purposes) = await FormChoicesAsync(draft, cancellationToken);
             var offers = await entryRights.OffersAsync(draft, traveller.Nationality, cancellationToken);
             var ready = offers.Count == 0 || await entryRights.SatisfiedAsync(draft, traveller.Nationality, cancellationToken);
-            options.Add(new TripClearanceOption(draft.Id, draft.Destination, draft.ApplicationNumber, window, maxStay, purposes, offers, await entryRights.ForDraftAsync(draft.Id, cancellationToken), ready));
+            options.Add(new TripClearanceOption(draft.Id, draft.Destination, draft.ApplicationNumber, window, maxStay, purposes, offers, await entryRights.ForDraftAsync(draft.Id, cancellationToken), ready, await PassportAsync(traveller, draft, cancellationToken)));
         }
 
         return options;
+    }
+
+    private async Task<TripPassportView?> PassportAsync(Traveller traveller, DestinationDraft draft, CancellationToken cancellationToken)
+    {
+        if (await vault.Session.GetAsync<TravelDocument>(draft.DocumentId, cancellationToken) is not { } document)
+        {
+            return null;
+        }
+
+        var personal = profiles.ReadPersonal(traveller)!;
+        return new TripPassportView(profiles.DecryptNumber(document), $"{personal.GivenNames} {personal.Surname}".Trim(), document.IssuingCountry, document.ExpiresOn, document.Status is DocumentStatus.Superseded or DocumentStatus.Cancelled);
     }
 
     private async Task<(int WindowHours, int MaxStayDays, IReadOnlyList<LookupOption> Purposes)> FormChoicesAsync(DestinationDraft draft, CancellationToken cancellationToken)
@@ -172,6 +188,23 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             throw ServiceProblemException.Invalid("arrivalDate", $"the arrival date is within {MaxDaysInTransit} days of the departure");
         }
 
+        // ADR-093: the trip is asked for with the passport of the approval, and the traveller says so.
+        var passport = await PassportAsync(traveller, draft, cancellationToken);
+        if (passport is null or { Replaced: true })
+        {
+            throw ServiceProblemException.Conflict("passport-changed", $"your passport changed since {draft.Destination} approved you; the approval must be linked to the new passport first");
+        }
+
+        if (passport.ExpiresOn < input.ArrivalDate)
+        {
+            throw ServiceProblemException.Invalid("passport-expires", $"this passport expires on {passport.ExpiresOn:yyyy-MM-dd}, before you arrive; renew it and update your profile first");
+        }
+
+        if (!input.PassportConfirmed)
+        {
+            throw ServiceProblemException.Invalid("passportConfirmed", "confirm that you will travel with this passport");
+        }
+
         var purpose = (input.Purpose ?? string.Empty).Trim();
         if (purposes.Count > 0 ? !purposes.Any(p => p.Code == purpose) : purpose.Length is 0 or > 40)
         {
@@ -203,6 +236,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         trip.Purpose = purpose;
         trip.StayDays = stay;
         trip.IdentityRechecked = true;
+        trip.PassportConfirmedAt = now;
         TravellerEntryRight? right = null;
         if (needsRight)
         {
@@ -230,7 +264,7 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
     /// </summary>
     private Task SendForClearanceAsync(TravellerTrip trip, AttachmentV1? photo, DateTimeOffset now, CancellationToken cancellationToken) =>
         vault.Session.EnqueueAsync(Deployments.Node(trip.Destination), MessageTypes.TripDeclared, MessagePurposes.PreTravelCheck, trip.DraftId.ToString(),
-            new TripDeclaredV1(trip.DraftId, trip.Id, trip.Mode, trip.Carrier, trip.ServiceNumber, trip.ArrivalDate, trip.DepartureAt, trip.Purpose, trip.StayDays, trip.IdentityRechecked, photo), now, cancellationToken);
+            new TripDeclaredV1(trip.DraftId, trip.Id, trip.Mode, trip.Carrier, trip.ServiceNumber, trip.ArrivalDate, trip.DepartureAt, trip.Purpose, trip.StayDays, trip.IdentityRechecked, photo, trip.PassportConfirmedAt), now, cancellationToken);
 
     /// <summary>
     /// ADR-087: the destination reported the entry right a trip waits for. Issued: the trip goes for clearance with the
@@ -392,6 +426,13 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
         trip.CheckedAt = result.CheckedAt;
         trip.UpdatedAt = timeProvider.GetUtcNow();
 
+        await vaultAudit.AppendAsync(session, new AuditEntry(sender, "trip.answered", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Reason: result.Result, Purpose: MessagePurposes.PreTravelCheck, CorrelationId: trip.DraftId.ToString()), cancellationToken);
+        if (result.Reasons.Count > 0 && result.Reasons.All(TripChecks.FollowsApproval))
+        {
+            // The message about the approval itself already says what happened to its trips.
+            return;
+        }
+
         var traveller = await session.GetAsync<Traveller>(trip.TravellerId, cancellationToken);
         var arabic = traveller.PreferredLanguage == "ar";
         var (subject, body) = trip.Status == TripStatus.Clear
@@ -402,7 +443,6 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
                 ? ($"إجراء مطلوب قبل رحلتك إلى {trip.Destination}", "يلزم إجراء قبل رحلتك. افتح «رحلاتي» لمعرفة السبب.")
                 : ($"Action needed before your trip to {trip.Destination}", "Something needs your attention before this trip. Open My trips to see what.");
         await session.EnqueueAsync(OutboxMessage.LocalRecipient, MessageTypes.NotifyTraveller, MessagePurposes.TravellerNotification, trip.Id.ToString(), new NotifyTravellerV1(traveller.AccountId, subject, body), timeProvider.GetUtcNow(), cancellationToken);
-        await vaultAudit.AppendAsync(session, new AuditEntry(sender, "trip.answered", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Reason: result.Result, Purpose: MessagePurposes.PreTravelCheck, CorrelationId: trip.DraftId.ToString()), cancellationToken);
     }
 
     /// <summary>

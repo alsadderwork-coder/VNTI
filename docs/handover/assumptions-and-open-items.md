@@ -194,7 +194,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A184 | Single payment, currencies | The collector converts each destination's total at its own published rate (units of its currency per unit of the other) and rounds to 2 decimals. A destination without a rate is paid separately. The destination's ledger records the amount in its own currency as collected by the member | Ahmad's card 08:43 UTC; the rates are a country decision | `FeeCalculator.Convert`, `SvcFeeLedger.CollectedByMemberAsync` |
 | A185 | Refund of the collected share | Withdrawn by ADR-084 (Ahmad 29 December 2026): nothing is refunded | | |
 | A186 | Risk matrix defaults | Bands: medium from 5, high from 10, critical from 17, on likelihood times severity (each 1 to 5, 1 when nothing matches); at most 50 criteria; conditions on intake facts, not on `http.*` or `risk.*` | After AMAN's matrix; country-tunable | `RiskMatrixSettings` |
-| A187 | Risk level visibility | Stored on the case and shown to that country's officers only; never in a federation message, the traveller's view or another country's case | ADR-049 decision 5; ADR-008 per-dimension findings unchanged | `SvcRiskAssessment` |
+| A187 | Risk level visibility | (Changed by ADR-095, 30 December 2026: the home country's level goes to the chosen countries.) Stored on the case and shown to that country's officers only; never in a federation message, the traveller's view or another country's case | ADR-049 decision 5; ADR-008 per-dimension findings unchanged | `SvcRiskAssessment` |
 | A188 | Workflow variant choice | Chosen once, from the applicant's nationality when the case starts, and stored on the instance; a later product version does not move a running case. At most 10 variants per product | ADR-049 decision 6 | `ProductDefinition.VariantFor`, `WorkflowInstance.Variant` |
 | A189 | Card release (the `cardIssue` preference is removed, ADR-082) | The home service releases the card when every application of the submission is final (granted, refused, not accepted, not sent, withdrawn or expired). Printing follows the home country's `cardIssue` preference; with `onRequest` the traveller asks with the existing reprint request. Grants of a submission still open are not on the combined card | ADR-049 decision 8 | `SvcCards.ReleaseAsync` |
 | A190 | Merged documents | Merged by requirement code: required if any service requires it, formats the intersection, size the smallest. When the services share no format, each keeps its own upload. A shared upload is copied to each application that asks for that code and removed from the shared list after submission | ADR-049 decision 3 | `SvcAttachments.Merge`, `TakeForAsync` |
@@ -484,6 +484,34 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A474 | Case history | The whole list in its card, which scrolls | ADR-090 decision 1 | "View all" page |
 | A475 | Earlier employers | At most 20 kept per case | ADR-090 decision 6 | Another number |
 | A476 | Order of the cards | Country rules stand above the identity checks, so that no gap is left on a wide screen | ADR-090 decision 1 | The order of the drawing |
+| A477 | Supervisors and opening | They open without claiming and keep the button | ADR-092 decision 1 | Claim for everybody |
+| A478 | Old claim periods | The untouched default of 8 hours becomes 30 minutes; chosen hours stay | ADR-092 decision 2 | 30 minutes for all |
+| A479 | Who runs checks again | Every role that decides cases | ADR-092 decision 5 | Supervisors only |
+| A480 | Grant reason | Not chosen when a check failed or is missing, a rule is not met or a hit is open; second standard reason "Approved after officer review" | ADR-092 decision 8 | Always chosen |
+| A481 | Read-back of an answer | Names of the requested documents, not of the files | ADR-092 decision 7 | Keep the file names |
+| A482 | Unresolved after a second failure | The check shows as not completed and the officer decides by hand | ADR-092 decision 5 | Block the decision |
+| A483 | A trip without a valid approval | Answered at once, without an officer | ADR-093 decision 1 | Send it to an officer too |
+| A484 | A trip past its arrival day | Leaves the queue and can no longer be decided | ADR-093 decision 1 | Decide afterwards |
+| A485 | Fines "Not checked" | Does not hold a trip | ADR-093 decision 4 | Hold it |
+| A486 | Expiry before the arrival day, passport replaced after the clearance | The form stops; the clearance is taken away | ADR-093 decisions 5 and 6 | Warn only |
+| A487 | What the traveller reads with "action needed" | The codes of the findings, not the officer's text | ADR-093 | A note to the traveller |
+| A488 | Default of the Trips list | Today to one month ahead, this page only | ADR-093 decision 3 | Other lists too |
+| A489 | Trips already running at the update | Keep the path they started with | ADR-093 decision 7 | Restart them |
+| A490 | Officer's defaults after an approval | Suspend at once, no reinstatement, revocation by request | ADR-094 decision 3 | Another default |
+| A491 | Own request | A supervisor may confirm it only where they could act alone today | ADR-094 decision 4 | Never |
+| A492 | How long the traveller reads the message | "Valid again" for 14 days; suspended and revoked while that is the status; no "read" button | ADR-094 decision 5 | A read button |
+| A493 | After a reinstatement | Coming trips are checked again by themselves | ADR-094 decision 6 | The traveller asks again |
+| A494 | When the home risk level is sent | Only with the home country's approval of its own citizen; no later change is sent | ADR-095 decision 4 | Send later changes |
+| A495 | Note for other countries | Same length as the note to the traveller | ADR-095 decision 4 | Another length |
+| A496 | Full-text search | Only for people who may see both kinds | ADR-095 decision 2 | Index the kind |
+| A497 | Unknown addresses | 5 tries a minute from one internet address | ADR-096 decision 2 | Another number |
+| A498 | Unlock | Android 11 or newer; a sign-in with another account turns it off; links opened while locked wait | ADR-096 decision 4 | Older Android with an extra package |
+| A499 | Without "Remember me" | 12 hours, also with the unlock on | ADR-096 decision 3 | The unlock implies Remember me |
+| A500 | Chip guide | Opens by itself once per phone; second button of the message after a failed read | ADR-096 decision 6 | Only the button |
+| A501 | Last position | The open photo page, after the cover positions | ADR-096 decision 6 | Cover only |
+| A502 | Photo on the card | Hidden when none is kept; a new identity check replaces it | ADR-096 decision 8 | A placeholder |
+| A503 | Name at registration | The profile's own rule: letters, no digits | ADR-096 decision 5 | Free text |
+| A504 | Technical name of the service | Not shown on the application page; still in the list of authorisations on the card page | ADR-096 decision 9 | Show it |
 
 ## Open items that need Ahmad or real environments
 
@@ -557,4 +585,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O69 | LAST STEP before a real deployment: remove the test data page that deletes travellers (Ahmad, 30 December 2026: "it will be removed later"). Delete `TestData.cs` and its two calls and the tile in `Program.cs` (`Vnti.Simulation.Api`), the `AWSSDK.S3` reference there, the `Simulator__TestData__*` lines in `docker-compose.yml` and `docker-compose.hosted.yml`, `TestDataPageTests.cs`, and its lines in local-stack.md (ADR-091). It is on only on a local stack; the simulators themselves are never deployed | Before a real deployment |
 | O67 | The findings of 29 December on a real phone: sign out icon, calendar, a new application with chip and face, a trip with a paid entry right | Ahmad |
 | O68 | Per country: does the law oblige it to give the traveller the reason of a refusal, and does it limit how long cases and travel records may be kept? Not verified; VNTI shows reasons by default and keeps everything (ADR-089) | Each government, before real data |
+| O70 | Per member country: does its law allow it to send its risk level about a citizen to another country, and is the traveller's consent enough? Not verified. Until a country has cleared it, that country switches the sending off (ADR-095) | Each government, before real data |
+| O71 | Per country: is there a system that answers whether a person has unpaid fines, and may VNTI ask it? None is confirmed; only the simulator answers (ADR-093) | Each government |
+| O72 | On a real phone: unlock with a fingerprint and with a face, a fingerprint added later, the chip guide and the photo page position (ADR-096) | Ahmad |
 | O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

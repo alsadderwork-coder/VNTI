@@ -22,7 +22,10 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	// ADR-051: one application per traveller, shown with its countries; older closed ones stay listed.
 	// An unpaid one is a draft and does not count yet (ADR-083).
 	const open = !!current && current.subStatus !== 'Draft';
-	return { submissions, open, canAdd: open && addableServices(catalogue, countries, firstApproval, current).length > 0, discarded: url.searchParams.has('discarded') };
+	const left = open ? addableServices(catalogue, countries, firstApproval, current).length : 0;
+	// ADR-096: "Add a country" stands on the open application; without a list of countries nothing is claimed about them.
+	const more = !open || catalogue.length === 0 ? null : left > 0 ? ('add' as const) : ('all' as const);
+	return { submissions, openId: open ? current.id : null, more, discarded: url.searchParams.has('discarded') };
 };
 
 export const actions: Actions = {

@@ -66,7 +66,7 @@ public sealed class RealFaceCaptureTests(PostgresFixture postgres)
         var departure = DateTimeOffset.UtcNow.AddHours(3);
         async Task<HttpResponseMessage> TripAsync(string who, string? portrait) => await home.PostAsJsonAsync("/api/traveller/trips", new
         {
-            draftId, mode = "air", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 5,
+            draftId, mode = "air", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 5, passportConfirmed = true,
             faceToken = api.Capture((await OpenAsync(home, ct)).GetProperty("tag").GetString()!, who), portraitDg2 = portrait,
         }, ct);
 

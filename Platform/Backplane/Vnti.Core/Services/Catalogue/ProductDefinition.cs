@@ -79,6 +79,15 @@ public sealed record ProductDefinition(
     public WorkflowDefinition WorkflowFor(string? variant, string? instanceWorkflowJson) =>
         instanceWorkflowJson is { Length: > 0 } json ? JsonSerializer.Deserialize<WorkflowDefinition>(json, JsonOptions) ?? WorkflowFor(variant) : WorkflowFor(variant);
 
+    /// <summary>ADR-093: what the instance runs now: the trip workflow chosen in Country settings while a trip is checked, else its own.</summary>
+    public WorkflowDefinition WorkflowFor(Domain.Entities.WorkflowInstance instance)
+    {
+        ArgumentNullException.ThrowIfNull(instance);
+        return instance is { TripCheckId: not null, TripWorkflowJson: { Length: > 0 } json } && JsonSerializer.Deserialize<WorkflowDefinition>(json, JsonOptions) is { } trip
+            ? trip
+            : WorkflowFor(instance.Variant, instance.WorkflowJson);
+    }
+
     /// <summary>The default workflow and every variant, each with its label for messages.</summary>
     public IEnumerable<(string Label, WorkflowDefinition Workflow)> AllWorkflows() =>
         new[] { ("workflow", Workflow) }.Concat((NationalityWorkflows ?? []).Select(v => ($"workflow '{v.Name}'", v.Workflow)));
@@ -893,7 +902,8 @@ public sealed record WorkflowStep(
     IReadOnlyList<WorkflowStep>? Inline = null,
     string? RiskMatrix = null,
     int? RiskMatrixVersion = null,
-    Assessments.RiskMatrixSettings? RiskSnapshot = null)
+    Assessments.RiskMatrixSettings? RiskSnapshot = null,
+    bool FirstCheck = false)
 {
     /// <summary>The activity this step runs: the activity name, or the check of a legacy externalCheck step.</summary>
     public string? ActivityName => Type == StepTypes.ExternalCheck ? Check : Activity;
@@ -944,6 +954,7 @@ public static class WorkflowIssueCodes
     public const string NoHumanTask = "noHumanTask";
     public const string Unreachable = "unreachable";
     public const string TripPath = "tripPath";
+    public const string FirstCheck = "firstCheck";
 }
 
 /// <summary>
@@ -1166,6 +1177,16 @@ public sealed record WorkflowDefinition(IReadOnlyList<WorkflowStep> Steps, strin
                     }
                 }
             }
+        }
+
+        var marked = Steps.Where(s => s.FirstCheck).ToList();
+        if (marked.Count > 1)
+        {
+            Add(WorkflowIssueCodes.FirstCheck, marked[1].Id, "only one step can be the first check");
+        }
+        else if (marked.Count == 1 && issues.Count == 0 && !WorkflowRerun.CanStartAt(this, marked[0].Id))
+        {
+            Add(WorkflowIssueCodes.FirstCheck, marked[0].Id, $"step '{marked[0].Id}' cannot be the first check: it is a check on the application's own path, outside a parallel step");
         }
 
         if (issues.Count == 0 && HasCycle())

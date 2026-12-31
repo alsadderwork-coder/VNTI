@@ -74,7 +74,7 @@ public sealed class SvcNotificationTemplates(UnitOfWork unitOfWork, SvcAudit aud
     {
         var current = await CurrentAsync(cancellationToken);
         return current
-            .Where(t => t.EventKey == status || t.EventKey == NotificationTemplateRules.DefaultEvent)
+            .Where(t => t.EventKey == status || (t.EventKey == NotificationTemplateRules.DefaultEvent && !NotificationTemplateRules.OwnText.Contains(status)))
             .GroupBy(t => (t.Language, t.Channel))
             .Select(g => g.OrderBy(t => t.EventKey == status ? 0 : 1).First())
             .Select(t => new RenderedNotice(t.Language, t.Channel, NotificationTemplateRules.Render(t.Subject, values), NotificationTemplateRules.Render(t.Body, values), t.TemplateVersion))

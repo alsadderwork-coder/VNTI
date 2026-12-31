@@ -165,7 +165,7 @@ public sealed class ServiceDetailPage : ContentPage
         ? Ui.Pressed(new Button { Text = L.T("svc.apply") }, async () =>
         {
             await Navigation.PopAsync(animated: false);
-            await shell.GoToAsync(shell.Applied ? AppShell.Apply : AppShell.Flow);
+            await (shell.Applied ? shell.AddCountryAsync() : shell.GoToAsync(AppShell.Flow));
         })
         : Ui.Pressed(new Button { Text = L.T("svc.registerToApply") }, () => Navigation.PopToRootAsync());
 

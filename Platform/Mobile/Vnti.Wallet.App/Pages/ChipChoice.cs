@@ -43,6 +43,44 @@ internal static class PassportArt
         return print;
     }
 
+    /// <summary>The page with the photo and the two printed lines, of nobody.</summary>
+    /// <param name="marked">Marks the two lines, where the three details are.</param>
+    public static Border PhotoPage(double size = 1, bool marked = false)
+    {
+        static BoxView Bar(double width, double height, string tone) => new BoxView { WidthRequest = width, HeightRequest = height, CornerRadius = 3, HorizontalOptions = LayoutOptions.Start }.Themed(BoxView.ColorProperty, tone);
+        var top = new HorizontalStackLayout
+        {
+            Spacing = 12 * size,
+            Children =
+            {
+                Bar(40 * size, 52 * size, "Muted"),
+                new VerticalStackLayout { Spacing = 7 * size, VerticalOptions = LayoutOptions.Center, Children = { Bar(52 * size, 5 * size, "Outline"), Bar(70 * size, 5 * size, "Outline"), Bar(60 * size, 5 * size, "Outline"), Bar(40 * size, 5 * size, "Outline") } },
+            },
+        };
+        static Label Line(string text, double size) => new Label { Text = text, FontFamily = "monospace", FontSize = 6.6 * size, FontAutoScalingEnabled = false, LineBreakMode = LineBreakMode.NoWrap }.Themed(Label.TextColorProperty, "OnSurface");
+        var lines = new Border
+        {
+            StrokeThickness = marked ? 2 : 0,
+            Stroke = Ui.Color("BrandGold", Colors.Gold),
+            Padding = new Thickness(4 * size),
+            StrokeShape = new RoundRectangle { CornerRadius = 5 },
+            Content = new VerticalStackLayout { Spacing = 2 * size, Children = { Line("P<UTOTRAVELLER<<SAMPLE<<<<<<<<<<", size), Line("X12345678<UTO9001011<3001012<<<<", size) } },
+        }.Themed(VisualElement.BackgroundColorProperty, marked ? "WarningSubtle" : "Surface");
+        return new Border
+        {
+            WidthRequest = 176 * size,
+            HeightRequest = 126 * size,
+            Padding = new Thickness(10 * size),
+            StrokeThickness = 1,
+            InputTransparent = true,
+            FlowDirection = FlowDirection.LeftToRight,
+            StrokeShape = new RoundRectangle { CornerRadius = 8 },
+            HorizontalOptions = LayoutOptions.Center,
+            VerticalOptions = LayoutOptions.Center,
+            Content = new VerticalStackLayout { Spacing = 10 * size, VerticalOptions = LayoutOptions.Center, Children = { top, lines } },
+        }.Themed(VisualElement.BackgroundColorProperty, "Surface").Themed(Border.StrokeProperty, "Muted");
+    }
+
     public static Border Cover(View print, double size = 1) => new()
     {
         WidthRequest = 126 * size,

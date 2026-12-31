@@ -10,13 +10,13 @@ namespace Vnti.IntegrationTests.EndToEnd;
 
 /// <summary>
 /// Officer portal plan items 20 to 24 (BRD-002): the traveller sees Suspended apart from Revoked; reasons come from the
-/// country lookup; a suspension may end by itself; a revocation needs a second supervisor; the list searches exactly and
+/// country lookup; a suspension may end by itself; an officer's revocation waits for a supervisor (ADR-094); the list searches exactly and
 /// shows the traveller's name and passport. Synthetic data only.
 /// </summary>
 public sealed class AuthorisationControlTests(PostgresFixture postgres)
 {
     [Fact]
-    public async Task Suspension_ends_by_itself_and_revocation_needs_a_second_supervisor()
+    public async Task Suspension_ends_by_itself_and_an_officers_revocation_waits_for_a_supervisor()
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
@@ -70,25 +70,37 @@ public sealed class AuthorisationControlTests(PostgresFixture postgres)
         Assert.Equal("Active", row.GetProperty("status").GetString());
         Assert.Equal("suspension-ended", row.GetProperty("statusReasonCode").GetString());
 
-        // Item 21: a revocation waits for a second supervisor; the requester cannot approve it.
-        var requested = await supervisor.PostAsJsonAsync($"{path}/status", new { status = "Revoked", reasonCode = "conditions-breached" }, ct);
-        Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
-        row = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/authorisations?pendingRevocation=true", ct)).EnumerateArray().Single();
-        Assert.Equal("Active", row.GetProperty("status").GetString());
-        Assert.Equal("conditions-breached", row.GetProperty("pendingRevocation").GetProperty("reasonCode").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await second.PostAsJsonAsync($"{path}/status", new { status = "Revoked", reasonCode = "conditions-breached" }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await supervisor.PostAsync($"{path}/revocation/approve", null, ct)).StatusCode);
+        // ADR-094: an officer suspends at once, may not reinstate, and an officer's revocation waits for a supervisor.
+        var officer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
+        Assert.Equal(HttpStatusCode.OK, (await officer.PostAsJsonAsync($"{path}/status", new { status = "Suspended", reasonCode = "new-information" }, ct)).StatusCode);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Suspended", ct);
+        Assert.Equal(HttpStatusCode.Forbidden, (await officer.PostAsJsonAsync($"{path}/status", new { status = "Active", reasonCode = "issue-resolved" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await supervisor.PostAsJsonAsync($"{path}/status", new { status = "Active", reasonCode = "issue-resolved" }, ct)).StatusCode);
+        await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct);
 
-        // Declined, then asked again and approved by the second supervisor.
-        (await second.PostAsJsonAsync($"{path}/revocation/cancel", new { note = "Not enough evidence yet." }, ct)).EnsureSuccessStatusCode();
-        Assert.Empty((await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/authorisations?pendingRevocation=true", ct)).EnumerateArray());
-        Assert.Equal(HttpStatusCode.Accepted, (await supervisor.PostAsJsonAsync($"{path}/status", new { status = "Revoked", reasonCode = "conditions-breached", note = "Confirmed by liaison." }, ct)).StatusCode);
-        (await second.PostAsync($"{path}/revocation/approve", null, ct)).EnsureSuccessStatusCode();
+        var requested = await officer.PostAsJsonAsync($"{path}/status", new { status = "Revoked", reasonCode = "conditions-breached" }, ct);
+        Assert.Equal(HttpStatusCode.Accepted, requested.StatusCode);
+        row = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/authorisations?pending=true", ct)).EnumerateArray().Single();
+        Assert.Equal("Active", row.GetProperty("status").GetString());
+        var caseId = row.GetProperty("applicationId").GetGuid();
+        async Task<JsonElement> ActionsAsync(HttpClient who) => (await who.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{caseId}", ct)).GetProperty("approvalActions");
+        Assert.Equal("conditions-breached", (await ActionsAsync(supervisor)).GetProperty("pending").GetProperty("reasonCode").GetString());
+        Assert.True((await ActionsAsync(supervisor)).GetProperty("canApprove").GetBoolean());
+        Assert.False((await ActionsAsync(officer)).GetProperty("canApprove").GetBoolean());
+        Assert.Equal(HttpStatusCode.Conflict, (await supervisor.PostAsJsonAsync($"{path}/status", new { status = "Revoked", reasonCode = "conditions-breached" }, ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await officer.PostAsync($"{path}/request/approve", null, ct)).StatusCode);
+        Assert.Single((await TravellerFlow.WaitForStatusAsync(home, "TT", "Granted", ct))); // nothing reached the traveller
+
+        // Declined, then asked again and approved by a supervisor.
+        (await second.PostAsJsonAsync($"{path}/request/cancel", new { note = "Not enough evidence yet." }, ct)).EnsureSuccessStatusCode();
+        Assert.Empty((await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/TT/authorisations?pending=true", ct)).EnumerateArray());
+        Assert.Equal(HttpStatusCode.Accepted, (await officer.PostAsJsonAsync($"{path}/status", new { status = "Revoked", reasonCode = "conditions-breached", note = "Confirmed by liaison." }, ct)).StatusCode);
+        (await second.PostAsync($"{path}/request/approve", null, ct)).EnsureSuccessStatusCode();
         await TravellerFlow.WaitForStatusAsync(home, "TT", "Revoked", ct);
         row = (await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/TT/authorisations?passport={passport}", ct)).EnumerateArray().Single();
         Assert.Equal("Revoked", row.GetProperty("status").GetString());
-        Assert.Equal(JsonValueKind.Null, row.GetProperty("pendingRevocation").ValueKind);
         Assert.Equal(HttpStatusCode.Conflict, (await supervisor.PostAsJsonAsync($"{path}/status", new { status = "Active", reasonCode = "issue-resolved" }, ct)).StatusCode);
+        Assert.Empty((await ActionsAsync(supervisor)).GetProperty("actions").EnumerateArray());
     }
 
     private static async Task ExecuteAsync(PilotStack stack, string node, string sql, CancellationToken ct)

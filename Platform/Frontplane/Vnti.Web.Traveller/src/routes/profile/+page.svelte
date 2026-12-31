@@ -25,6 +25,7 @@
 	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import OtherDocumentsCard from '#lib/profile/OtherDocumentsCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
+	import TravellerCard from '#lib/ui/TravellerCard.svelte';
 	import { differing, documentTypes, passportReady, underReview } from '#lib/profile/documents.js';
 	import { statusVariant } from '#lib/index.js';
 	import { i18n } from '#lib/i18n.js';
@@ -65,6 +66,10 @@
 	<PageHeader title={t('profile.title')} subtitle={t('profile.lead')} icon={UserRound}>
 		{#snippet badges()}<Badge variant={statusVariant(profile.status) as never}>{status(profile.status)}</Badge>{/snippet}
 	</PageHeader>
+
+	{#if data.card}
+		<a href="/card" aria-label={t('card.open')} class="mx-auto block w-full max-w-sm rounded-[1.35rem] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"><TravellerCard card={data.card} locale={data.locale} /></a>
+	{/if}
 
 	{#if underReview(profile)}
 		<Alert title={t('profile.underReview.title')}>{t(profile.status === 'DocumentReview' ? 'profile.underReview.document' : 'profile.underReview.body')}</Alert>

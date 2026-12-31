@@ -134,7 +134,7 @@ public sealed class CountryPackTests
         Assert.Null(definition.VariantFor("HTI"));
         // ADR-069: the Jamaican variant runs the CARICOM matrix; the main workflow chooses CARICOM, NON-MEMBER or STANDARD by nationality.
         Assert.Contains(definition.WorkflowFor("Jamaican citizens").Steps, s => s.Activity == WorkflowActivities.RiskAssessment && s.RiskMatrix == "CARICOM");
-        Assert.Equal(["CARICOM", "NON-MEMBER", "STANDARD"], definition.WorkflowFor(null).Steps.Where(s => s.Activity == WorkflowActivities.RiskAssessment).Select(s => s.RiskMatrix!).Order(StringComparer.Ordinal));
+        Assert.Equal(["CARICOM", "NON-MEMBER", "STANDARD"], definition.WorkflowFor((string?)null).Steps.Where(s => s.Activity == WorkflowActivities.RiskAssessment).Select(s => s.RiskMatrix!).Order(StringComparer.Ordinal));
     }
 
     [Theory]

@@ -13,6 +13,9 @@
 		/** ADR-041: this step is where a declared trip reopens the run. */
 		trip?: boolean;
 		tripLabel?: string;
+		/** ADR-092: the checks run again from here. */
+		firstCheck?: boolean;
+		firstCheckLabel?: string;
 		issues: number;
 		/** Dry run or recorded run: what the step did, shown as a badge; dimmed when the run never got here. */
 		run?: { outcome: string; order: number } | null;
@@ -56,6 +59,9 @@
 	</div>
 	{#if data.trip}
 		<span class="absolute -top-2.5 start-2 rounded-full bg-primary px-2 py-0.5 text-[10px] font-medium text-primary-foreground shadow-soft">{data.tripLabel}</span>
+	{/if}
+	{#if data.firstCheck}
+		<span class="absolute -top-2.5 end-2 rounded-full border bg-card px-2 py-0.5 text-[10px] font-medium shadow-soft">{data.firstCheckLabel}</span>
 	{/if}
 	{#if data.run}
 		<span class="absolute -top-2.5 end-2 rounded-full bg-foreground px-2 py-0.5 text-[10px] font-medium text-background shadow-soft animate-pop">{data.run.order}. {data.run.outcome}</span>

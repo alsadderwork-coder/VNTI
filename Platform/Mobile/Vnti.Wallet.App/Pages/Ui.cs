@@ -101,7 +101,7 @@ internal static class Ui
             Padding = new Thickness(10, 5),
             Margin = new Thickness(0, 0, 6, 6),
             StrokeShape = new RoundRectangle { CornerRadius = 999 },
-            Content = new Label { Text = text, FontSize = 12, FontAttributes = FontAttributes.Bold }.Themed(Label.TextColorProperty, fg),
+            Content = new Label { Text = text, FontSize = 12, FontAttributes = FontAttributes.Bold, HorizontalTextAlignment = TextAlignment.Center, VerticalTextAlignment = TextAlignment.Center }.Themed(Label.TextColorProperty, fg),
         }.Themed(VisualElement.BackgroundColorProperty, bg);
     }
 
@@ -287,7 +287,10 @@ internal static class Ui
     {
         var grid = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)], ColumnSpacing = 8 };
         grid.Add(new Label { Text = title, FontAttributes = FontAttributes.Bold, FontSize = 16, VerticalOptions = LayoutOptions.Center }, 0, 0);
-        grid.Add(Chip(chip, tone), 1, 0);
+        var label = Chip(chip, tone);
+        label.Margin = 0;
+        label.VerticalOptions = LayoutOptions.Center;
+        grid.Add(label, 1, 0);
         return grid;
     }
 
@@ -319,6 +322,18 @@ internal static class Ui
     /// <summary>A scrolling page. The grid keeps it clear of the system bars and of the keyboard.</summary>
     public static View Page(params IView[] children) =>
         new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = Stack(children) }, Ribbon() } };
+
+    /// <summary>A scrolling page without the country's header, for one shown over the app.</summary>
+    public static View Plain(params IView[] children)
+    {
+        var stack = new VerticalStackLayout { Padding = new Thickness(20, 12, 20, 28), Spacing = 14 };
+        foreach (var child in children)
+        {
+            stack.Children.Add(child);
+        }
+
+        return new Grid { SafeAreaEdges = SafeAreaEdges.All, Children = { new ScrollView { Content = stack }, Ribbon() } };
+    }
 
     /// <summary>A thin line in the flag colours of the country, along the top of a page (ADR-077). Decorative.</summary>
     public static ContentView Ribbon()

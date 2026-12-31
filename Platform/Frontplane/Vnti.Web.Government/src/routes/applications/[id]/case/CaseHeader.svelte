@@ -5,6 +5,7 @@
 	import { i18n } from '#lib/i18n.js';
 	import type { CaseDetail } from '#lib/types.js';
 	import { page } from '$app/state';
+	import { shownStatuses } from '#lib/cases/status.js';
 	import { stepsOf } from './logic.js';
 
 	let { d, mine, holder, back }: { d: CaseDetail; mine: boolean; holder: string; back: string } = $props();
@@ -28,7 +29,7 @@
 				<h1 class="font-mono text-lg leading-tight font-semibold break-all"><bdi>{s.applicationNumber}</bdi></h1>
 			</div>
 			<dl class="contents">
-				<div><dt class="text-xs text-muted-foreground">{t('apps.status')}</dt><dd><Badge variant={statusVariant(s.status) as never}>{status(s.status)}</Badge></dd></div>
+				<div><dt class="text-xs text-muted-foreground">{t('apps.status')}</dt><dd class="flex flex-wrap gap-1">{#each shownStatuses(s) as x (x)}<Badge variant={statusVariant(x) as never}>{status(x)}</Badge>{/each}</dd></div>
 				{@render fact(t('case.head.service'), `${s.productCode} v${s.productVersion}`)}
 				{@render fact(t('case.head.received'), fmt.dateTime(s.receivedAt))}
 				{#if d.decision}{@render fact(t('case.head.decided'), fmt.dateTime(d.decision.decidedAt))}

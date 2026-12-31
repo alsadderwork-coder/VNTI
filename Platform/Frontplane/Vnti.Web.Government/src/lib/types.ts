@@ -21,6 +21,32 @@ export interface CaseSummary {
 	riskLevel?: 'low' | 'medium' | 'high' | 'critical' | null;
 	/** OP item 8: who holds the claim, by name (email on hover). */
 	claimant?: StaffRef | null;
+	/** ADR-092: when the traveller answered; until a decision or a new question the case shows as Resubmitted. */
+	resubmittedAt?: string | null;
+	/** ADR-094: the state of the approval, and the action a supervisor has to agree to. */
+	approvalStatus?: string | null;
+	pendingAction?: ApprovalAction | null;
+	/** ADR-095: own citizen or foreign applicant; a citizen of a non-member this country approves first. */
+	kind?: 'citizens' | 'foreign' | null;
+	firstApprover?: boolean;
+}
+
+/** ADR-092: who works on the case. free: this person may claim it; releasedAt: when the claim ends without activity. */
+export interface CaseClaim {
+	state: 'mine' | 'other' | 'free' | 'read-only';
+	holder?: StaffRef | null;
+	releasedAt?: string | null;
+}
+
+export type ApprovalAction = 'suspend' | 'reinstate' | 'revoke';
+
+/** ADR-094: what this person may do with the approval now, by its status and Country settings. */
+export interface ApprovalActions {
+	actions: { action: ApprovalAction; rule: 'at-once' | 'needs-approval' }[];
+	pending?: { action: ApprovalAction; requestedBy: StaffRef; requestedAt: string; reasonCode: string; note: string | null; suspendedUntil?: string | null } | null;
+	canApprove: boolean;
+	canDecline: boolean;
+	canWithdraw: boolean;
 }
 
 /** OP item 8: a staff member as shown in lists and records, never by account id. */
@@ -65,6 +91,8 @@ export interface CaseDetail {
 		/** OP item 25: the country that approved the application first, where the service uses it. */
 		firstApprovedBy?: { country: string; kind: 'home' | 'primary'; approvedAt: string } | null;
 		renewsApplicationNumber?: string | null;
+		/** ADR-095: what the home country says about its citizen: its risk level and a note, or why there is none. */
+		homeAssessment?: { country: string; state: 'given' | 'not-shared' | 'not-assessed'; level?: string | null; note?: string | null } | null;
 	} | null;
 	findings: { round: number; dimension: string; ruleId: string; outcome: string; explanation: string; evidenceRef: string | null; kind?: string | null; subject?: string | null }[];
 	checks: { checkKind: string; status: string; resultCode: string; provider: string; reference: string | null; completedAt: string; detail: string | null }[];
@@ -75,7 +103,7 @@ export interface CaseDetail {
 	events: { from: string | null; to: string; actor: string; reason: string | null; occurredAt: string }[];
 	workflowLog: { stepId: string; stepType: string; outcome: string; detail: string | null; occurredAt: string }[];
 	informationRequests: { id: string; question: string; status: string; requestedAt: string; respondBy: string; response: string | null; respondedAt: string | null; documents?: { name: string; required: boolean }[] | null; formName?: string | null; answers?: { field: string; label: string; value: string }[] | null }[];
-	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null } | null;
+	decision: { stage: string; outcome: string; automated: boolean; decidedBy: string; reasonCode: string; reasonText: string | null; productVersionNumber: number; decidedAt: string; travellerNote?: string | null; noteForCountries?: string | null } | null;
 	payment: { amount: number; currency: string; status: string; completedAt: string | null } | null;
 	authorisation: AuthorisationView | null;
 	/** OP item 8: staff on the page by account id. */
@@ -105,6 +133,12 @@ export interface CaseDetail {
 	authorisationHistory?: { status: string; actor: string; reason: string | null; occurredAt: string }[] | null;
 	previousEmployers?: { employer: Employer; replacedAt: string }[] | null;
 	workflowRunId?: string | null;
+	claim?: CaseClaim | null;
+	approvalActions?: ApprovalActions | null;
+	/** ADR-092: the reason Grant opens with; null when something in the case speaks against "all requirements are met". */
+	preselectedGrantReason?: string | null;
+	/** ADR-095: this decision goes with this country's risk level to the other countries, with an optional note. */
+	tellsOtherCountries?: boolean;
 }
 
 export interface Employer {
@@ -159,8 +193,7 @@ export interface AuthorisationView {
 	statusReasonCode?: string | null;
 	statusNote?: string | null;
 	suspendedUntil?: string | null;
-	/** OP item 21: a revocation waiting for a second supervisor. */
-	pendingRevocation?: { requestedBy: StaffRef; requestedAt: string; reasonCode: string; note: string | null } | null;
+	pending?: ApprovalActions['pending'];
 }
 
 /** OP item 22: a reason from the country lookup and the actions it is offered for. */
@@ -474,6 +507,34 @@ export interface TripCheckView {
 	stayDays: number | null;
 	identityRechecked: boolean;
 	decidedBy: string | null;
+	/** ADR-093: the officer's reason, when the traveller confirmed the passport, and the national system's answer about fines. */
+	decisionNote?: string | null;
+	passportConfirmedAt?: string | null;
+	fines?: { result: 'none' | 'unpaid' | 'not-checked'; amount: number | null; currency: string | null; reference: string | null; checkedAt: string | null } | null;
+}
+
+/** ADR-093: one trip on its own page. */
+export interface TripPage {
+	trip: TripCheckView;
+	state: string;
+	applicationId: string;
+	applicationNumber: string;
+	traveller: { fullName: string; nationality: string; dateOfBirth: string; passportNumber: string; issuingCountry: string; passportExpiresOn: string | null } | null;
+	photos: { id: string; kind: 'trip' | 'passport' | 'live' }[];
+	riskLevel: string | null;
+	approval: { id: string; number: string; status: string; issuedAt: string; validFrom: string; validUntil: string; suspendedUntil: string | null; statusReasonCode: string | null } | null;
+	approvalActions: ApprovalActions | null;
+	entryRights: { typeCode: string; status: string; entriesAllowed: number | null; entriesUsed: number; validUntil: string | null; evisaReference: string | null }[];
+	entriesUsed: number;
+	maxEntries: number | null;
+	maxStayDays: number;
+	recordProblems: string[];
+	checks: { checkKind: string; result: string | null; completed: boolean; completedAt: string; before: string | null }[];
+	travel: TravelRecord[];
+	earlier: { checkId: string | null; arrivalDate: string; carrier: string | null; serviceNumber: string | null; state: string | null; decidedBy: StaffRef | null; decisionNote: string | null; travel: TravelRecord[] }[];
+	claim: CaseClaim;
+	decidedBy: StaffRef | null;
+	purpose: LocalText | null;
 }
 
 /** ADR-045: a product or block with its versions, as AMAN's grouped workflow list. */
@@ -516,19 +577,16 @@ export interface PackageImportedItem {
 	versionNumber: number | null;
 }
 
-export interface ReturnTarget {
-	stepId: string;
-	type: string;
-	name: string | null;
-}
-
-/** ADR-045: what a person may do with a case's run now. */
+/** ADR-045, ADR-092: what a person may do with a case's run now. */
 export interface WorkflowActions {
 	currentStepId: string | null;
 	status: string | null;
 	outcomes: string[] | null;
-	returnTargets: ReturnTarget[];
-	canTerminate: boolean;
+	canRunAgain: boolean;
+	/** Why the checks cannot run again now: decided, waits-for-traveller or running. */
+	runAgainProblem?: string | null;
+	/** The checks an officer asked for again are running. */
+	checkingAgain: boolean;
 }
 
 // ADR-052: citizen profile work against the country's home service (formerly the operations console).

@@ -73,7 +73,7 @@ public static class TravellerNotices
     /// The destination's e-mail text in the traveller's language, else its English text, else the home's
     /// built-in text. Returns the template version used, or null for the built-in text.
     /// </summary>
-    public static (string Subject, string Body, int? TemplateVersion) ForStatus(string language, IReadOnlyList<RenderedNotice>? notices, string reference, string destination, string status, string? nextAction)
+    public static (string Subject, string Body, int? TemplateVersion) ForStatus(string language, IReadOnlyList<RenderedNotice>? notices, string reference, string destination, DraftStatus status, string? nextAction, DateOnly? suspendedUntil = null, bool reinstated = false)
     {
         var email = (notices ?? []).Where(n => n.Channel == NotificationTemplateRules.Email).ToList();
         var primary = language?.Split('-')[0];
@@ -86,10 +86,65 @@ public static class TravellerNotices
             return (chosen.Subject, chosen.Body, chosen.TemplateVersion);
         }
 
+        // ADR-094: a change of an approval has its own text, not "your application is now ...".
+        var day = suspendedUntil?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+        (string Subject, string Body)? own = (status, language) switch
+        {
+            (DraftStatus.Suspended, "ar") => ($"عُلّقت موافقة {destination}", $"علّقت {destination} موافقتك {reference}{(day is null ? string.Empty : $" حتى نهاية يوم {day}")}. لا يمكنك السفر بهذه الموافقة ما دامت معلّقة، والرحلات المصرّح بها بموجبها لم تعد مصرّحاً بها. افتح VNTI لمعرفة التفاصيل."),
+            (DraftStatus.Suspended, _) => ($"Your approval for {destination} is suspended", $"{destination} suspended your approval {reference}{(day is null ? string.Empty : $" until the end of {day}")}. You cannot travel on it while it is suspended, and trips cleared under it are no longer cleared. Open VNTI to see the details."),
+            (DraftStatus.Revoked, "ar") => ($"أُلغيت موافقة {destination}", $"ألغت {destination} موافقتك {reference}. لم تعد صالحة للسفر، والرحلات المصرّح بها بموجبها لم تعد مصرّحاً بها. افتح VNTI لمعرفة التفاصيل."),
+            (DraftStatus.Revoked, _) => ($"Your approval for {destination} was revoked", $"{destination} revoked your approval {reference}. It is no longer valid for travel, and trips cleared under it are no longer cleared. Open VNTI to see the details."),
+            (DraftStatus.Granted, "ar") when reinstated => ($"موافقة {destination} صالحة من جديد", $"انتهى تعليق موافقتك {reference} لدى {destination}، وهي صالحة من جديد. تُفحص رحلاتك القادمة مرة أخرى؛ افتح «رحلاتي» قبل السفر."),
+            (DraftStatus.Granted, _) when reinstated => ($"Your approval for {destination} is valid again", $"The suspension of your approval {reference} for {destination} has ended and it is valid again. Your coming trips are checked again; open My trips before you travel."),
+            _ => null,
+        };
+        if (own is { } text)
+        {
+            return (text.Subject, text.Body, null);
+        }
+
+        var name = StatusName(status, language);
         return language switch
         {
-            "ar" => ($"الطلب {reference}: {status}", $"أصبح طلبك إلى {destination} بحالة {status}. {nextAction}".Trim(), null),
-            _ => ($"Application {reference}: {status}", $"Your application to {destination} is now {status}. {nextAction}".Trim(), null),
+            // The next step is written in English by the destination; the Arabic e-mail points to the page instead.
+            "ar" => ($"الطلب {reference}: {name}", $"حالة طلبك إلى {destination} الآن: {name}. افتح VNTI لمعرفة التفاصيل.", null),
+            _ => ($"Application {reference}: {name}", $"Your application to {destination} is now: {name}. {nextAction}".Trim(), null),
         };
     }
+
+    /// <summary>The status as the traveller reads it in the app and the portal.</summary>
+    public static string StatusName(DraftStatus status, string language) => (status, Normalise(language)) switch
+    {
+        (DraftStatus.Submitting or DraftStatus.Submitted, "ar") => "أُرسل",
+        (DraftStatus.Submitting or DraftStatus.Submitted, _) => "Submitted",
+        (DraftStatus.PaymentRequired, "ar") => "الدفع مطلوب",
+        (DraftStatus.PaymentRequired, _) => "Payment required",
+        (DraftStatus.InAssessment, "ar") => "قيد المراجعة",
+        (DraftStatus.InAssessment, _) => "Under review",
+        (DraftStatus.InformationRequested, "ar") => "معلومات مطلوبة",
+        (DraftStatus.InformationRequested, _) => "Information requested",
+        (DraftStatus.Resubmitted, "ar") => "أُعيد إرساله",
+        (DraftStatus.Resubmitted, _) => "Resubmitted",
+        (DraftStatus.UnderReconsideration, "ar") => "قيد إعادة النظر",
+        (DraftStatus.UnderReconsideration, _) => "Under reconsideration",
+        (DraftStatus.Granted, "ar") => "تمت الموافقة",
+        (DraftStatus.Granted, _) => "Approved",
+        (DraftStatus.Refused, "ar") => "مرفوض",
+        (DraftStatus.Refused, _) => "Refused",
+        (DraftStatus.NotAccepted, "ar") => "لم يُقبل",
+        (DraftStatus.NotAccepted, _) => "Not accepted",
+        (DraftStatus.Withdrawn, "ar") => "مسحوب",
+        (DraftStatus.Withdrawn, _) => "Withdrawn",
+        (DraftStatus.Expired, "ar") => "منتهي الصلاحية",
+        (DraftStatus.Expired, _) => "Expired",
+        (DraftStatus.Suspended, "ar") => "معلّق",
+        (DraftStatus.Revoked, "ar") => "ملغى",
+        (DraftStatus.RequiresRelink, "ar") => "يلزم ربط جواز السفر الجديد",
+        (DraftStatus.RequiresRelink, _) => "New passport must be linked",
+        (DraftStatus.WaitingForApproval, "ar") => "بانتظار الموافقة الأولى",
+        (DraftStatus.WaitingForApproval, _) => "Waiting for the first approval",
+        (DraftStatus.NotForwarded, "ar") => "لم يُرسل",
+        (DraftStatus.NotForwarded, _) => "Not sent",
+        _ => status.ToString(),
+    };
 }

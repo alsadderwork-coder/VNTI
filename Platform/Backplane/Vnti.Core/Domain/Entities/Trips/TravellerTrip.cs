@@ -39,6 +39,9 @@ public class TravellerTrip
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>ADR-093: when the traveller confirmed that they travel with the passport of the approval.</summary>
+    public virtual DateTimeOffset? PassportConfirmedAt { get; set; }
+
     protected TravellerTrip()
     {
     }

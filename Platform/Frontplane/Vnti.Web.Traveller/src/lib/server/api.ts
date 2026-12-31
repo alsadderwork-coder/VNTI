@@ -4,5 +4,6 @@ import { createApi } from '@vnti/bff';
 export const api = createApi({
 	baseUrl: process.env.HOME_API_URL ?? 'http://localhost:5101',
 	refreshPath: '/auth/v1/refresh',
+	remember: true,
 	secureCookies: process.env.SECURE_COOKIES === 'true'
 });

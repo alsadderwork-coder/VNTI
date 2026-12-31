@@ -71,6 +71,14 @@ public sealed class EndpointGuardCoverageTests
             .Where(p => p.StartsWith("/api/", StringComparison.Ordinal) && !p.StartsWith("/api/countries/{countryCode}/", StringComparison.Ordinal))
             .ToList();
         Assert.Empty(apiOutsideCountryGroup);
+
+        // ADR-095: every address that names an application asks which kinds of cases the person may see.
+        var unscoped = endpoints
+            .Where(e => Route(e).Contains(Vnti.Api.Common.Filters.CaseScopedAttribute.Address, StringComparison.OrdinalIgnoreCase))
+            .Where(e => e.Metadata.GetMetadata<Microsoft.AspNetCore.Mvc.Controllers.ControllerActionDescriptor>()?.ControllerTypeInfo.IsDefined(typeof(Vnti.Api.Common.Filters.CaseScopedAttribute), inherit: true) != true)
+            .Select(Route)
+            .ToList();
+        Assert.Empty(unscoped);
     }
 
     [Fact]

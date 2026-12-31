@@ -55,7 +55,7 @@ public sealed class TestDataPageTests(PostgresFixture postgres, RustFsFixture ru
         var departure = DateTimeOffset.UtcNow.AddHours(3);
         var trip = await traveller.PostAsJsonAsync("/api/traveller/trips", new
         {
-            draftId, mode = "air", carrier = "BW", serviceNumber = "BW414", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 7, faceToken = $"face-{Guid.NewGuid():N}",
+            draftId, mode = "air", carrier = "BW", serviceNumber = "BW414", arrivalDate = DateOnly.FromDateTime(departure.UtcDateTime), departureAt = departure, purpose = "business", stayDays = 7, passportConfirmed = true, faceToken = $"face-{Guid.NewGuid():N}",
         }, ct);
         Assert.True(trip.IsSuccessStatusCode, await trip.Content.ReadAsStringAsync(ct));
         await PilotStack.WaitForAsync(() => traveller.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct), t => t[0].GetProperty("status").GetString() != "checking", "trip answered");

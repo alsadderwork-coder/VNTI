@@ -25,7 +25,7 @@ public sealed class AuthorisationsController : ControllerBase
         [FromQuery] string? number,
         [FromQuery] string? passport,
         [FromQuery] string? name,
-        [FromQuery] bool? pendingRevocation,
+        [FromQuery] bool? pending,
         [FromQuery] int? page,
         [FromQuery] int? size,
         [FromServices] SvcAuthorisations svc,
@@ -33,19 +33,22 @@ public sealed class AuthorisationsController : ControllerBase
     {
         var response = Response;
         var user = User;
-        var (items, total) = await svc.ListPageAsync(new AuthorisationQuery(from, to, status, number, passport, name, pendingRevocation == true, page ?? 1, size ?? 200), user.Subject(), ct);
+        var (items, total) = await svc.ListPageAsync(new AuthorisationQuery(from, to, status, number, passport, name, pending == true, page ?? 1, size ?? 200), user.Subject(), ct);
         response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Ok(items);
     }
 
     /// <summary>OP item 22: the reasons this country offers for suspend, revoke and reinstate.</summary>
     [HttpGet("authorisations/reasons")]
-    [RequiredPermission(Permissions.AuthorisationsManage)]
+    [RequiredPermission(Permissions.ApplicationsRead)]
     public async Task<IResult> Reasons([FromServices] SvcAuthorisations svc, CancellationToken ct) => Results.Ok(await svc.ReasonsAsync(ct));
 
-    /// <summary>Suspend or reinstate at once; a revocation answers 202 and waits for a second supervisor (OP item 21).</summary>
+    /// <summary>
+    /// ADR-094: suspend, reinstate or revoke. Whether this person may, and at once or after a supervisor's approval (202), is
+    /// the country's setting for their role; the service checks it, and the kind of case.
+    /// </summary>
     [HttpPost("authorisations/{id:guid}/status")]
-    [RequiredPermission(Permissions.AuthorisationsManage)]
+    [RequiredPermission(Permissions.ApplicationsRead)]
     public async Task<IResult> ChangeStatus([FromRoute] Guid id, [FromBody] AuthorisationStatusRequest input, [FromServices] SvcAuthorisations svc, CancellationToken ct)
     {
         var user = User;
@@ -53,21 +56,22 @@ public sealed class AuthorisationsController : ControllerBase
         return outcome.PendingApproval ? Results.Accepted(value: outcome) : Results.Ok(outcome);
     }
 
-    [HttpPost("authorisations/{id:guid}/revocation/approve")]
+    [HttpPost("authorisations/{id:guid}/request/approve")]
     [RequiredPermission(Permissions.AuthorisationsManage)]
-    public async Task<IResult> ApproveRevocation([FromRoute] Guid id, [FromServices] SvcAuthorisations svc, CancellationToken ct)
+    public async Task<IResult> ApproveRequest([FromRoute] Guid id, [FromServices] SvcAuthorisations svc, CancellationToken ct)
     {
         var user = User;
-        await svc.ApproveRevocationAsync(id, user.Subject(), ct);
+        await svc.ApproveRequestAsync(id, user.Subject(), ct);
         return Results.NoContent();
     }
 
-    [HttpPost("authorisations/{id:guid}/revocation/cancel")]
-    [RequiredPermission(Permissions.AuthorisationsManage)]
-    public async Task<IResult> CancelRevocation([FromRoute] Guid id, [FromBody] RevocationCancelRequest? input, [FromServices] SvcAuthorisations svc, CancellationToken ct)
+    /// <summary>The person who asked withdraws, or a supervisor declines.</summary>
+    [HttpPost("authorisations/{id:guid}/request/cancel")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> CancelRequest([FromRoute] Guid id, [FromBody] RequestCancelRequest? input, [FromServices] SvcAuthorisations svc, CancellationToken ct)
     {
         var user = User;
-        await svc.CancelRevocationAsync(id, user.Subject(), input?.Note, ct);
+        await svc.CancelRequestAsync(id, user.Subject(), input?.Note, ct);
         return Results.NoContent();
     }
 }

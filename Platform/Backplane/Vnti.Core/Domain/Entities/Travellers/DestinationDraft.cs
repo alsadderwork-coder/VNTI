@@ -71,6 +71,19 @@ public class DestinationDraft
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset UpdatedAt { get; set; }
 
+    /// <summary>ADR-092: the question the traveller answered last; a second answer to it is refused.</summary>
+    public virtual Guid? AnsweredRequestId { get; set; }
+
+    /// <summary>ADR-092: that question and what the traveller sent, encrypted; shown only to the traveller.</summary>
+    public virtual string? InformationAnswerProtected { get; set; }
+
+    /// <summary>ADR-095: on the home approval only: this country's risk level and the officer's note for the other countries, encrypted; never shown to the traveller.</summary>
+    public virtual string? HomeAssessmentProtected { get; set; }
+
+    /// <summary>ADR-094: the last day of a suspension that has an end, and when the approval became valid again.</summary>
+    public virtual DateOnly? SuspendedUntil { get; set; }
+    public virtual DateTimeOffset? ReinstatedAt { get; set; }
+
     protected DestinationDraft()
     {
     }

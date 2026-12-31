@@ -43,4 +43,33 @@ public sealed class NodeAnswerKey(ECDiffieHellman? key, string? keyId)
         var answers = SealedAnswers.Open(package.SealedAnswers, package.ProductCode, key, keyId);
         return package with { Answers = answers, SealedAnswers = null };
     }
+
+    /// <summary>
+    /// ADR-095: the package with the home country's risk level opened, or without one when it cannot be read. It is only taken
+    /// from the traveller's home country about its own citizen, and never changes this country's own assessment.
+    /// </summary>
+    public SubmissionPackageV1 OpenHomeAssessment(SubmissionPackageV1 package)
+    {
+        ArgumentNullException.ThrowIfNull(package);
+        if (package.SealedHomeAssessment is not { } closed)
+        {
+            return package;
+        }
+
+        HomeAssessmentV1? opened = null;
+        if (key is not null && keyId is not null)
+        {
+            try
+            {
+                opened = SealedAnswers.Open(closed, package.ProductCode, key, keyId).GetValueOrDefault("homeAssessment") is { } json
+                    ? System.Text.Json.JsonSerializer.Deserialize<HomeAssessmentV1>(json, Messaging.Outbox.JsonOptions) : null;
+            }
+            catch (Exception e) when (e is CredentialException or System.Text.Json.JsonException or CryptographicException)
+            {
+                opened = null;
+            }
+        }
+
+        return package with { HomeAssessment = opened, SealedHomeAssessment = null };
+    }
 }

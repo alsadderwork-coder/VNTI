@@ -15,6 +15,15 @@ public static partial class NotificationTemplateRules
     /// <summary>Used for a status that has no template of its own.</summary>
     public const string DefaultEvent = "default";
 
+    /// <summary>ADR-094: the authorisation is valid again after a suspension; not a status of its own.</summary>
+    public const string Reinstated = "Reinstated";
+
+    /// <summary>
+    /// ADR-094: events the default template never answers for: the home service has its own text for each of them, which says
+    /// more than "your application is now ...". A country can still write a template for exactly this event.
+    /// </summary>
+    public static readonly IReadOnlySet<string> OwnText = new HashSet<string>(StringComparer.Ordinal) { nameof(DraftStatus.Suspended), nameof(DraftStatus.Revoked), Reinstated };
+
     public const string Email = "email";
 
     public const int MaxSubjectLength = 200;
@@ -33,7 +42,7 @@ public static partial class NotificationTemplateRules
 
     /// <summary>The default plus every status the traveller can be told about.</summary>
     public static readonly IReadOnlyList<string> Events =
-        [DefaultEvent, .. Enum.GetNames<DraftStatus>().Where(s => s is not (nameof(DraftStatus.Draft) or nameof(DraftStatus.Submitting)))];
+        [DefaultEvent, .. Enum.GetNames<DraftStatus>().Where(s => s is not (nameof(DraftStatus.Draft) or nameof(DraftStatus.Submitting))), Reinstated];
 
     public static void Validate(string eventKey, string language, string channel, string subject, string body)
     {

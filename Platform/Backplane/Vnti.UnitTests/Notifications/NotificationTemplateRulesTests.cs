@@ -1,3 +1,4 @@
+using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Messaging;
 using Vnti.Core.Services.Notifications;
@@ -53,14 +54,14 @@ public sealed class NotificationTemplateRulesTests
     public void Home_picks_traveller_language_then_English_then_built_in_text()
     {
         RenderedNotice[] notices = [new("en", "email", "EN subject", "EN body", 3), new("ar", "email", "AR subject", "AR body", 1)];
-        Assert.Equal(("AR subject", "AR body", (int?)1), TravellerNotices.ForStatus("ar", notices, "TT-1", "TT", "Granted", null));
-        Assert.Equal(("EN subject", "EN body", (int?)3), TravellerNotices.ForStatus("ar", [notices[0]], "TT-1", "TT", "Granted", null));
-        var builtIn = TravellerNotices.ForStatus("ar", [], "TT-1", "TT", "Granted", null);
+        Assert.Equal(("AR subject", "AR body", (int?)1), TravellerNotices.ForStatus("ar", notices, "TT-1", "TT", DraftStatus.Granted, null));
+        Assert.Equal(("EN subject", "EN body", (int?)3), TravellerNotices.ForStatus("ar", [notices[0]], "TT-1", "TT", DraftStatus.Granted, null));
+        var builtIn = TravellerNotices.ForStatus("ar", [], "TT-1", "TT", DraftStatus.Granted, null);
         Assert.Null(builtIn.TemplateVersion);
         Assert.StartsWith("الطلب TT-1", builtIn.Subject, StringComparison.Ordinal);
         Assert.Equal("en", TravellerNotices.Normalise("xx"));
         RenderedNotice[] creole = [notices[0], new("ht", "email", "HT subject", "HT body", 2)];
-        Assert.Equal("HT subject", TravellerNotices.ForStatus("ht", creole, "HT-1", "HT", "Granted", null).Subject);
+        Assert.Equal("HT subject", TravellerNotices.ForStatus("ht", creole, "HT-1", "HT", DraftStatus.Granted, null).Subject);
         NotificationTemplateRules.Validate("Granted", "ht", "email", "Subject", "Body");
     }
 }

@@ -7,7 +7,6 @@
 	import TravellerShell from '#lib/ui/TravellerShell.svelte';
 	import PublicHeader from '#lib/ui/PublicHeader.svelte';
 	import AuthShell from '#lib/ui/AuthShell.svelte';
-	import PassCard from '#lib/ui/PassCard.svelte';
 	import Toaster from '@vnti/ui/toaster.svelte';
 	import ThemeToggle from '@vnti/ui/theme-toggle.svelte';
 	import { brandingStyle } from '@vnti/ui/branding';
@@ -25,7 +24,7 @@
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
-	const { t, dir } = $derived(i18n(data.locale));
+	const { t, dir, country } = $derived(i18n(data.locale));
 	let theme = $state<'light' | 'dark'>(untrack(() => (data.theme === 'dark' ? 'dark' : 'light')));
 	const brand = $derived((data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || 'VNTI');
 	const next = $derived(page.url.pathname + page.url.search);
@@ -37,7 +36,6 @@
 	const after: NavItem[] = $derived([
 		{ href: '/profile', label: t('nav.profile'), icon: UserRound },
 		{ href: '/services', label: t('nav.services'), icon: LayoutList },
-		{ href: '/apply', label: t('nav.apply'), icon: SquarePen },
 		{ href: '/applications', label: t('nav.applications'), icon: FileText },
 		{ href: '/trips', label: t('nav.trips'), icon: Luggage },
 		{ href: '/card', label: t('nav.card'), icon: IdCard },
@@ -46,7 +44,10 @@
 	const items = $derived(data.applied ? after : before);
 	const path = $derived(page.url.pathname.replace(/\/$/, ''));
 	// ADR-054: the pages a traveller uses most sit in the phone tab bar; the rest are in the account menu.
-	const tabs = $derived(data.applied ? ['/applications', '/apply', '/trips', '/card', '/profile'] : before.map((i) => i.href));
+	const tabs = $derived(data.applied ? ['/applications', '/trips', '/card', '/profile'] : before.map((i) => i.href));
+
+	/** The signed-out forms, with the title over the country's colour (ADR-096). */
+	const authTitles: Record<string, string> = { '/login': 'login.welcome', '/register': 'register.title', '/verify-email': 'verify.title', '/start': 'start.title', '/forgot-password': 'reset.forgotTitle', '/reset-password': 'reset.title' };
 
 	onNavigate((navigation) => viewTransition(navigation.complete));
 
@@ -86,7 +87,7 @@
 <Toaster {dir} {theme} />
 <div style={brandingStyle(data.branding, data.homeCountry, theme)} class="contents">
 	<!-- ADR-077: the country's flag as a thin line over every page, and the waiting screen above everything. -->
-	<FlagRibbon class="pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px]" />
+	{#if data.account || !(path in authTitles)}<FlagRibbon class="pointer-events-none fixed inset-x-0 top-0 z-40 h-[3px]" />{/if}
 	<BusyOverlay {t} />
 <div id="overlays" class="contents"></div>
 {#if data.account}
@@ -95,7 +96,7 @@
 		subtitle={t('app.brand')}
 		{items}
 		{tabs}
-		current={page.url.pathname}
+		current={path === '/apply' ? '/applications' : page.url.pathname}
 		labels={{ main: t('ui.mainNav'), tabs: t('shell.tabs'), account: t('ui.account') }}
 		user={{ name: data.account.displayName, detail: data.account.email }}>
 		{#snippet header()}
@@ -106,15 +107,22 @@
 		{#snippet footer()}<p class="text-xs text-pretty text-muted-foreground">{t('app.footer')}</p>{/snippet}
 		{@render children()}
 	</TravellerShell>
-{:else if ['/login', '/register', '/verify-email', '/start', '/forgot-password', '/reset-password'].includes(path)}
+{:else if path in authTitles}
 	<AuthShell
-		headline={(data.locale === 'ar' ? data.branding?.titleAr : data.branding?.title) || t('home.title')}
-		lead={t('auth.lead')}
+		{brand}
+		title={t(authTitles[path])}
+		lead={path === '/start' ? undefined : t('login.keptBy', { country: country(data.homeCountry) })}
+		leadLong={path === '/start' ? t('auth.lead') : t('login.keptByLong', { country: country(data.homeCountry) })}
+		changeCountry={path === '/login' ? { href: '/start?for=login', label: t('login.changeCountry') } : path === '/register' ? { href: '/start', label: t('login.changeCountry') } : null}
 		testUsers={path === '/login' ? page.data.testUsers : []}
 		testUsersTitle={t('login.testUsers')}
 		testUsersHint={t('login.testUsersHint')}>
-		{#snippet header()}{@render publicHeader()}{/snippet}
-		{#snippet art()}<PassCard class="mx-auto w-full max-w-md -rotate-3 animate-float" title={t('pass.title')} subtitle={t('pass.subtitle')} holder={t('pass.sampleHolder')} number="VNTI 0000 0000 0000" countries={data.destinations.map((code) => ({ code }))} />{/snippet}
+		{#snippet tools()}
+			<ThemeToggle bind:theme label={t('shell.theme')} />
+			{@render languages()}
+			<Button variant="ghost" size="sm" href="/services">{t('nav.services')}</Button>
+			{#if path !== '/login'}<Button variant="ghost" size="sm" href="/login">{t('nav.signIn')}</Button>{/if}
+		{/snippet}
 		{@render children()}
 	</AuthShell>
 {:else if path === '/potential-countries'}

@@ -9,10 +9,12 @@ Usage: android-first-screens.py <output-dir> <package>
 import json
 import os
 import re
+import struct
 import subprocess
 import sys
 import threading
 import time
+import zlib
 import xml.etree.ElementTree as ET
 from collections import Counter
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -27,6 +29,7 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "android-stan
 CHECKOUT = "http://10.0.2.2:5101/pay/chk_walk"
 PORTAL = "http://10.0.2.2:5999/applications?paid=chk_walk"
 ANSWERS["unpaid"] = json.loads(json.dumps(ANSWERS["granted"]))
+PIN = "2580"
 for line in [*ANSWERS["unpaid"]["/api/traveller/applications"],
              *(a for s in ANSWERS["unpaid"]["/api/traveller/submissions"] for a in s["applications"])]:
     if line["destination"] == "TT":
@@ -57,10 +60,18 @@ def nodes():
     raise SystemExit(f"The screen could not be read: {dump.strip()}")
 
 
+def portrait():
+    """A plain picture in place of a photo: nobody's face."""
+    rows = b"".join(b"\0" + bytes((90 + y, 140, 180)) * 72 for y in range(96))
+    parts = [(b"IHDR", struct.pack(">IIBBBBB", 72, 96, 8, 2, 0, 0, 0)), (b"IDAT", zlib.compress(rows)), (b"IEND", b"")]
+    return b"\x89PNG\r\n\x1a\n" + b"".join(struct.pack(">I", len(c)) + k + c + struct.pack(">I", zlib.crc32(k + c)) for k, c in parts)
+
+
 class HomeService(BaseHTTPRequestHandler):
     """The stand-in: it hangs up until a traveller of the recorded answers is chosen."""
 
     traveller = None
+    refusal = None
 
     def do_GET(self):
         if self.path.startswith("/pay/"):
@@ -69,6 +80,14 @@ class HomeService(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b"<!doctype html><meta name=viewport content='width=device-width'><form method=post>"
                              b"<button style='width:100%;height:200px;font-size:32px'>Pay now</button></form>")
+            return
+        if self.path.startswith("/api/traveller/profile/photos/"):
+            content = portrait()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(content)))
+            self.end_headers()
+            self.wfile.write(content)
             return
         known = {**ANSWERS["always"], **ANSWERS.get(self.traveller, {})}
         self.answer(200, known[self.path]) if self.path in known else self.answer(404, {"title": "not recorded"})
@@ -84,6 +103,9 @@ class HomeService(BaseHTTPRequestHandler):
         if self.traveller is None:
             time.sleep(HOLD)
             self.close_connection = True
+            return
+        if self.refusal and self.path == "/auth/v1/login":
+            self.answer(401, {"error": "refused", "code": self.refusal})
             return
         self.answer(200, {"accessToken": "synthetic", "refreshToken": "synthetic"})
 
@@ -197,6 +219,19 @@ def button(text):
     return next((n for n in nodes() if n.get("text") == text and n.get("class") == "android.widget.Button"), None)
 
 
+def restart():
+    adb("shell", "am", "force-stop", PACKAGE)
+    adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+
+
+def confirm_pin():
+    """Answers Android's own question with the PIN of the phone."""
+    time.sleep(4)
+    adb("shell", "input", "text", PIN)
+    adb("shell", "input", "keyevent", "ENTER")
+    time.sleep(2)
+
+
 def reach(text):
     """The button with these words, scrolled into view."""
     for turn in range(15):
@@ -302,7 +337,7 @@ submit()
 find("Enter your email address.")
 shot("2-required-fields")
 
-for label, value in [("Email", "demo@example.test"), ("Password", "Synthetic-1"), ("Confirm password", "Synthetic-1")]:
+for label, value in [("Name as written in passport", "Rana%sSynthetic"), ("Email", "demo@example.test"), ("Password", "Synthetic-1"), ("Confirm password", "Synthetic-1")]:
     tap(field(label))
     adb("shell", "input", "text", value)
     if label == "Email":
@@ -329,23 +364,45 @@ tap(find("Back to the page"))
 find("demo@example.test", 40)
 
 # Signed in, before the first application: the five steps, and only the pages that work already.
+# ADR-096: the e-mail typed at the registration is still there, and an unknown one is told so.
 HomeService.traveller = "flow"
+HomeService.refusal = "not-registered"
+# The phone has a PIN from here on, so the app offers to open with it.
+adb("shell", "svc", "power", "stayon", "true")
+adb("shell", "locksettings", "set-pin", PIN)
 adb("shell", "input", "keyevent", "BACK")
 tap(find("Login"))
-find("Sign in")
-for label, value in [("Email", "demo@example.test"), ("Password", "Synthetic-1")]:
-    tap(field(label))
-    adb("shell", "input", "text", value)
-    close_keyboard()
-tap(button("Sign in"))
+find("Welcome back")
+find("demo@example.test")
+tap(field("Password"))
+adb("shell", "input", "text", "Synthetic-1")
+close_keyboard()
+shot("6a-sign-in")
+tap(reach("Sign in"))
+find("This e-mail is not registered in Jamaica", 40)
+shot("6b-not-registered")
+HomeService.refusal = None
+tap(reach("Sign in"))
+tap(find("Turn on", 40))
+confirm_pin()
 find("Choose the countries", 40)
 expect(not any(n.get("text") == "My trips" for n in nodes()), "Trips is in the menu before the first application.")
 shot("7-guided-application")
 
 # Paying: the provider's page opens in the app, and its way back closes it once (it ended the app, Ahmad 29 December 2026).
 HomeService.traveller = "unpaid"
-adb("shell", "am", "force-stop", PACKAGE)
-adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+restart()
+# ADR-096: the app is locked at its start, and Android asks by itself.
+time.sleep(8)
+adb("shell", "input", "keyevent", "BACK")
+time.sleep(3)
+# The first press may only close the keyboard of Android's question.
+if any("Tap to cancel authentication" in (n.get("content-desc") or "") for n in nodes()):
+    adb("shell", "input", "keyevent", "BACK")
+find("Hello, ", 40)
+shot("7-locked")
+tap(reach("Unlock"))
+confirm_pin()
 find("Application of", 60)
 shot("7a-applications-list")
 tap(reach("Open application"))
@@ -365,8 +422,16 @@ shot("7c-trip-waits")
 
 # The same phone after a country granted: every page of the menu opens.
 HomeService.traveller = "granted"
-adb("shell", "am", "force-stop", PACKAGE)
-adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
+# Without its screen lock the phone can no longer open the sign-in, and the app asks for the password.
+adb("shell", "locksettings", "clear", "--old", PIN)
+restart()
+find("A fingerprint, a face or the screen lock", 60)
+shot("7d-password-again")
+for label, value in [("Email", "demo@example.test"), ("Password", "Synthetic-1")]:
+    tap(field(label))
+    adb("shell", "input", "text", value)
+    close_keyboard()
+tap(reach("Sign in"))
 find("Application of", 60)
 expect(flag_line(FLAG, 24), "The signed-in app does not have the colours of Jamaica's flag.")
 find("Travel Jamaica")
@@ -383,8 +448,25 @@ tap(line)
 find("Authorisation JMA", 40)
 find("Signed credential", 40)
 shot("8b-one-application")
+# ADR-092: the answer to a question of a country, to read back.
+tap([n for n in nodes() if n.get("text") == "Trinidad and Tobago"][-1] if any(n.get("text") == "Trinidad and Tobago" for n in nodes()) else below("Trinidad and Tobago"))
+below("At the Synthetic Hotel")
+shot("8c-answer")
 adb("shell", "input", "keyevent", "BACK")
-for number, (tab, words) in enumerate([("Apply", "Your application already includes"), ("My trips", "Get clearance"), ("Wallet", "Born"), ("Account", "Your profile")], 9):
+# ADR-096: countries are added from the application, not from a tab.
+expect(not any(n.get("text") == "Apply" for n in nodes()), "The Apply tab is still there.")
+find("You have applied to all member countries", 40)
+# One more country joins: the button is there, and its page.
+joined = json.loads(json.dumps(next(i for i in ANSWERS["always"]["/catalogue"] if i["destination"] == "TT")))
+joined["destination"] = "BB"
+ANSWERS["granted"]["/catalogue"] = [*ANSWERS["always"]["/catalogue"], joined]
+tap(find("My trips"))
+tap(find("Applications"))
+tap(reach("Add a country"))
+find("Already in your application", 40)
+shot("9-add-a-country")
+adb("shell", "input", "keyevent", "BACK")
+for number, (tab, words) in enumerate([("My trips", "Get clearance"), ("Wallet", "Born"), ("Account", "Your profile")], 10):
     tap(find(tab))
     find(words, 40)
     shot(f"{number}-{tab.lower().replace(' ', '-')}")

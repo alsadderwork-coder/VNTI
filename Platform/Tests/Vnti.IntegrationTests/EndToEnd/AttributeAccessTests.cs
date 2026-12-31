@@ -145,7 +145,7 @@ public sealed class AttributeAccessTests(PostgresFixture postgres)
         // The editor offers roles with the permissions an outside system would get from them.
         var options = await admin.GetFromJsonAsync<JsonElement>("/api/countries/JM/integration-clients/options", ct);
         var officerOption = options.GetProperty("systemRoles").EnumerateArray().Single(r => r.GetProperty("code").GetString() == "officer");
-        Assert.Equal(["applications.read"], officerOption.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
+        Assert.Equal(["applications.read", "citizens.read"], officerOption.GetProperty("permissions").EnumerateArray().Select(p => p.GetString()));
         Assert.False((await admin.PostAsJsonAsync("/api/countries/JM/integration-clients", new { name = "Unknown role", roles = NoSuchRole, scopes = Array.Empty<string>(), networks = Office }, ct)).IsSuccessStatusCode);
 
         var created = await admin.PostAsJsonAsync("/api/countries/JM/integration-clients", new { name = "Case mirror", roles = OfficerRole, scopes = Array.Empty<string>(), networks = Office, accessUntil = DateTimeOffset.UtcNow.AddDays(30) }, ct);

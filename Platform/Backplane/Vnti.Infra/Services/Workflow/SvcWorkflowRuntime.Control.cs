@@ -12,149 +12,97 @@ using Vnti.Infra.Services.Applications;
 
 namespace Vnti.Infra.Services.Workflow;
 
-/// <summary>A step the run may be sent back to.</summary>
-public sealed record ReturnTarget(string StepId, string Type, string? Name);
-
 /// <summary>
-/// What a person may do with a case's run now (ADR-045, as AMAN's EvaluateActions): the decisions of the human task
-/// it waits at (null = every decision), the earlier steps it may return to, and whether it may be terminated.
+/// What a person may do with a case's run now (ADR-045, ADR-092): the decisions of the human task it waits at (null = every
+/// decision), and whether the checks can run again, with the reason when they cannot.
 /// </summary>
-public sealed record WorkflowActionsView(string? CurrentStepId, WorkflowStatus? Status, IReadOnlyList<string>? Outcomes, IReadOnlyList<ReturnTarget> ReturnTargets, bool CanTerminate);
-
-public sealed record ReturnToStepInput(string StepId, string Reason);
+/// <param name="CheckingAgain">The checks an officer asked for are running now.</param>
+public sealed record WorkflowActionsView(string? CurrentStepId, WorkflowStatus? Status, IReadOnlyList<string>? Outcomes, bool CanRunAgain, string? RunAgainProblem = null, bool CheckingAgain = false);
 
 public sealed partial class SvcWorkflowRuntime
 {
+    /// <summary>A run that did nothing for this long is taken as stuck, so its checks can be asked for again.</summary>
+    public static readonly TimeSpan StuckAfter = TimeSpan.FromMinutes(10);
+
     public async Task<WorkflowActionsView> ActionsAsync(Guid applicationId, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
         var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
         var instance = await session.Query<WorkflowInstance>().SingleOrDefaultAsync(i => i.ApplicationId == applicationId, cancellationToken);
-        if (instance is null || ApplicationLifecycle.IsFinal(application.Status))
-        {
-            return new WorkflowActionsView(instance?.CurrentStepId, instance?.Status, null, [], false);
-        }
-
-        var outcomes = await AllowedOutcomesAsync(application, cancellationToken);
-        var targets = instance.Status == WorkflowStatus.WaitingHuman ? await ReturnTargetsAsync(instance, cancellationToken) : [];
-        var canTerminate = instance.Status is WorkflowStatus.Running or WorkflowStatus.WaitingExternal or WorkflowStatus.WaitingHuman or WorkflowStatus.Failed;
-        return new WorkflowActionsView(instance.CurrentStepId, instance.Status, outcomes, targets, canTerminate);
+        var problem = RunAgainProblem(application, instance);
+        return new WorkflowActionsView(instance?.CurrentStepId, instance?.Status,
+            instance is null || ApplicationLifecycle.IsFinal(application.Status) ? null : await AllowedOutcomesAsync(application, cancellationToken),
+            problem is null, problem, instance is { ChecksAgain: true, Status: WorkflowStatus.Running or WorkflowStatus.WaitingExternal });
     }
 
     /// <summary>
-    /// Sends a run that waits at a human task back to a step it already passed (AMAN ReturnToStep). The open task is
-    /// cancelled, the case is assessed again from that step and the officer sees the new result.
+    /// ADR-092: runs every check of the case again from the first one, at an officer's word. The traveller is asked nothing and
+    /// pays nothing, and the case comes back to the officer whatever the checks say: this run never decides. It works on a
+    /// run that waits, failed or hangs too. The officer keeps the claim.
     /// </summary>
-    public async Task ReturnToStepAsync(Guid applicationId, ReturnToStepInput input, string actor, CancellationToken cancellationToken)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        RequireReason(input.Reason);
-        var session = unitOfWork.Session;
-        var instance = await LockedInstanceAsync(applicationId, cancellationToken);
-        if (instance.Status != WorkflowStatus.WaitingHuman)
-        {
-            throw ServiceProblemException.Conflict("not-at-human-task", "a run returns to an earlier step only while it waits for a decision");
-        }
-
-        if (!(await ReturnTargetsAsync(instance, cancellationToken)).Any(t => t.StepId == input.StepId))
-        {
-            throw ServiceProblemException.Invalid("bad-target", $"step '{input.StepId}' is not an earlier step of this run on its main path");
-        }
-
-        await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken);
-        var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken);
-        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var from = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
-        await CancelOpenTasksAsync(applicationId, cancellationToken);
-        await CancelWaitsAsync(applicationId, cancellationToken);
-        await LogAsync(instance, from, "returned", $"to {input.StepId} by {actor}: {input.Reason.Trim()}", cancellationToken);
-        instance.CurrentStepId = input.StepId;
-        instance.Status = WorkflowStatus.Running;
-        instance.UpdatedAt = timeProvider.GetUtcNow();
-        if (application.Status == ApplicationStatus.UnderReview)
-        {
-            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, actor, $"returned to step {input.StepId}", cancellationToken);
-        }
-
-        await audit.AppendAsync(session, new AuditEntry(actor, "workflow.returned-to-step", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{from.Id} -> {input.StepId}: {input.Reason.Trim()}"), cancellationToken);
-        await EnqueueAdvanceAsync(application, cancellationToken);
-    }
-
-    /// <summary>
-    /// Stops the run (AMAN terminate). The case is never refused by this: it goes to a supervisor's manual review,
-    /// where every decision stays open and must be recorded with its reasons as any other decision.
-    /// </summary>
-    public async Task TerminateAsync(Guid applicationId, string reason, string actor, CancellationToken cancellationToken)
+    public async Task RunAgainAsync(Guid applicationId, string reason, string actor, CancellationToken cancellationToken)
     {
         RequireReason(reason);
         var session = unitOfWork.Session;
         var instance = await LockedInstanceAsync(applicationId, cancellationToken);
         var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken);
-        if (instance.Status is WorkflowStatus.Completed or WorkflowStatus.Terminated || ApplicationLifecycle.IsFinal(application.Status))
+        if (RunAgainProblem(application, instance) is { } problem)
         {
-            throw ServiceProblemException.Conflict("run-ended", "the run has already ended");
-        }
-
-        await CaseClaims.RequireAsync(session, applicationId, actor, timeProvider.GetUtcNow(), cancellationToken);
-
-        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var step = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance.Variant, instance.WorkflowJson).Get(instance.CurrentStepId);
-        await CancelOpenTasksAsync(applicationId, cancellationToken);
-        await CancelWaitsAsync(applicationId, cancellationToken);
-        await LogAsync(instance, step, "terminated", $"by {actor}: {reason.Trim()}", cancellationToken);
-        instance.Status = WorkflowStatus.Terminated;
-        instance.UpdatedAt = timeProvider.GetUtcNow();
-        await session.SaveAsync(ReviewTask.Create(Guid.CreateVersion7(), applicationId, instance.Id, step.Id, Roles.Supervisor, timeProvider.GetUtcNow()), cancellationToken);
-        if (application.Status is ApplicationStatus.InAssessment or ApplicationStatus.InformationRequested)
-        {
-            await caseStatus.MoveAsync(application, ApplicationStatus.UnderReview, actor, "workflow terminated: manual review", cancellationToken);
-        }
-
-        await audit.AppendAsync(session, new AuditEntry(actor, "workflow.terminated", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: reason.Trim()), cancellationToken);
-    }
-
-    private async Task<IReadOnlyList<ReturnTarget>> ReturnTargetsAsync(WorkflowInstance instance, CancellationToken cancellationToken)
-    {
-        var session = unitOfWork.Session;
-        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
-        var workflow = ProductDefinition.Parse(product.DefinitionJson).Workflow;
-        var inBranches = StepsInsideParallels(workflow);
-        var passed = await session.Query<WorkflowStepLog>().Where(l => l.InstanceId == instance.Id).OrderBy(l => l.OccurredAt).Select(l => l.StepId).ToListAsync(cancellationToken);
-        return [.. passed.Distinct(StringComparer.Ordinal)
-            .Where(id => id != instance.CurrentStepId && !inBranches.Contains(id))
-            .Select(id => workflow.Steps.FirstOrDefault(s => s.Id == id))
-            .Where(s => s is not null && s.Type is not (StepTypes.End or StepTypes.Parallel or StepTypes.AutoGrant))
-            .Select(s => new ReturnTarget(s!.Id, s.Type, s.Name))];
-    }
-
-    /// <summary>Steps reachable from a parallel step's branches before its join: a return there would leave the join behind.</summary>
-    private static HashSet<string> StepsInsideParallels(WorkflowDefinition workflow)
-    {
-        var inside = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var parallel in workflow.Steps.Where(s => s.Type == StepTypes.Parallel))
-        {
-            var pending = new Stack<string>(parallel.Branches ?? []);
-            while (pending.TryPop(out var id))
+            throw ServiceProblemException.Conflict(problem, problem switch
             {
-                if (id == parallel.Join || !inside.Add(id) || workflow.Steps.FirstOrDefault(s => s.Id == id) is not { } step)
-                {
-                    continue;
-                }
-
-                foreach (var next in step.Targets().OfType<string>())
-                {
-                    pending.Push(next);
-                }
-            }
+                "decided" => "the application is decided",
+                "waits-for-traveller" => "the traveller has to answer or pay first",
+                _ => "the checks are running now",
+            });
         }
 
-        return inside;
+        var now = timeProvider.GetUtcNow();
+        var held = await CaseClaims.RequireAsync(session, applicationId, actor, now, cancellationToken);
+        var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
+        var workflow = ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance);
+        var from = workflow.Get(instance.CurrentStepId);
+        var passed = await session.Query<WorkflowStepLog>().Where(l => l.InstanceId == instance.Id).OrderBy(l => l.OccurredAt).Select(l => l.StepId).ToListAsync(cancellationToken);
+        var start = WorkflowRerun.StartStep(workflow, passed);
+        await CancelRunTasksAsync(applicationId, cancellationToken);
+        await CancelWaitsAsync(applicationId, cancellationToken);
+        // Checks that ran side by side start again too; without this the join would find them all finished.
+        foreach (var branch in await session.Query<WorkflowBranch>().Where(b => b.InstanceId == instance.Id).ToListAsync(cancellationToken))
+        {
+            branch.CurrentStepId = branch.StartStepId;
+            branch.Status = WorkflowBranchStatus.Running;
+            branch.UpdatedAt = now;
+        }
+
+        // The claim stays with the officer while no task of the run is open.
+        var control = ReviewTask.Create(Guid.CreateVersion7(), applicationId, instance.Id, CaseClaims.ControlStep, held.RequiredRole, now);
+        CaseClaims.Claim(control, actor, now);
+        await session.SaveAsync(control, cancellationToken);
+        await LogAsync(instance, from, "checks run again", $"from {start} by {actor}: {reason.Trim()}", cancellationToken);
+        instance.ChecksAgain = true;
+        instance.CurrentStepId = start;
+        instance.Status = WorkflowStatus.Running;
+        instance.UpdatedAt = now;
+        if (application.Status == ApplicationStatus.UnderReview)
+        {
+            await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, actor, "the checks run again", cancellationToken);
+        }
+
+        await audit.AppendAsync(session, new AuditEntry(actor, "workflow.checks-run-again", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"{from.Id} -> {start}: {reason.Trim()}"), cancellationToken);
+        await EnqueueAdvanceAsync(application, cancellationToken);
     }
 
-    private async Task CancelOpenTasksAsync(Guid applicationId, CancellationToken cancellationToken)
+    /// <summary>Why the checks cannot run again now, or null.</summary>
+    private string? RunAgainProblem(DestinationApplication application, WorkflowInstance? instance) =>
+        instance is null || instance.TripCheckId is not null || instance.Status == WorkflowStatus.Completed || ApplicationLifecycle.IsFinal(application.Status) ? "decided"
+        : application.Status is ApplicationStatus.InformationRequested or ApplicationStatus.AwaitingPayment ? "waits-for-traveller"
+        : instance.Status == WorkflowStatus.Running && timeProvider.GetUtcNow() - instance.UpdatedAt < StuckAfter ? "running"
+        : null;
+
+    /// <summary>Ends the run's own tasks and the one that only carried a claim; a re-screening or trip task beside the run stays.</summary>
+    private async Task CancelRunTasksAsync(Guid applicationId, CancellationToken cancellationToken)
     {
         var now = timeProvider.GetUtcNow();
-        foreach (var task in await unitOfWork.Session.Query<ReviewTask>().Where(t => t.ApplicationId == applicationId && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken))
+        foreach (var task in (await CaseClaims.OpenTasksAsync(unitOfWork.Session, applicationId, cancellationToken)).Where(CaseClaims.OfTheRun))
         {
             task.Status = ReviewTaskStatus.Cancelled;
             task.CompletedAt = now;

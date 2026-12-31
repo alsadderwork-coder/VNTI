@@ -198,6 +198,21 @@ public static class ApplicationRules
         .. (submission.Open ? Renewable(submission, now) : []).Select(a => ("renew", a)),
     ];
 
+    /// <summary>ADR-094: approvals a country suspended, revoked or made valid again, said on the list and on the application.</summary>
+    public static IReadOnlyList<(string Kind, DraftView Line)> ApprovalChanges(SubmissionView submission) =>
+    [
+        .. submission.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1).Select(a => (Kind: a switch
+        {
+            { Status: "Suspended" } => "suspended",
+            { Status: "Revoked" } => "revoked",
+            { Status: "Granted", ReinstatedAt: not null } => "reinstated",
+            _ => string.Empty,
+        }, Line: a)).Where(c => c.Kind.Length > 0),
+    ];
+
+    /// <summary>ADR-093: the arrival day passed and the country did not answer; that is never a refusal.</summary>
+    public static bool Unanswered(TripView trip, DateOnly today) => trip.Status == "checking" && trip.ArrivalDate < today;
+
     /// <summary>The traveller's indicative total for a service: what this country charges, and nothing when it takes no payment (ADR-059, ADR-074).</summary>
     public static decimal IndicativeTotal(Publication service, bool expedited = false)
     {

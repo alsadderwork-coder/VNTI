@@ -60,7 +60,15 @@ public sealed record DraftView(
     string? DecisionReason = null,
     LocalText? DecisionReasonLabel = null,
     string? DecisionNote = null,
-    IReadOnlyDictionary<string, string>? Answers = null);
+    IReadOnlyDictionary<string, string>? Answers = null,
+    InformationAnswerView? InformationAnswer = null,
+    DateOnly? SuspendedUntil = null,
+    DateTimeOffset? ReinstatedAt = null);
+
+/// <summary>ADR-092: the question the traveller answered last and what they sent, to read back; they cannot change it.</summary>
+public sealed record InformationAnswerView(Guid RequestId, string Question, string? Response, IReadOnlyList<AnsweredField> Answers, IReadOnlyList<string> Files, DateTimeOffset SentAt);
+
+public sealed record AnsweredField(string Label, string Value);
 
 /// <param name="Kind">home: the home country approves first; primary: the traveller picks a primary country; none: no home approval is published, each country receives its application at once.</param>
 /// <param name="NeedsInPersonCheck">
@@ -235,7 +243,7 @@ public sealed class SvcSubmissions(
         await session.SaveAsync(submission, cancellationToken);
 
         var gated = homeProduct is not null || primary is not null;
-        var drafts = await CreateLinesAsync(context, submission.Id, input.Items, _ => renewing, cancellationToken);
+        var drafts = await CreateLinesAsync(context, submission.Id, input.Items, _ => renewing, homeProduct is not null, cancellationToken);
         foreach (var (draft, item) in drafts.Zip(input.Items))
         {
             var isPrimary = primary is not null && ReferenceEquals(item, primary);
@@ -312,9 +320,10 @@ public sealed class SvcSubmissions(
 
     /// <summary>
     /// One line per chosen country, with its own consent, disclosure and documents (ADR-021, ADR-040). The caller sets
-    /// each line's role and status; <paramref name="renewingFor"/> names the line an item renews, for its documents.
+    /// each line's role and status; <paramref name="renewingFor"/> names the line an item renews, for its documents;
+    /// <paramref name="homeApproves"/> adds the home country's risk level to what each line discloses (ADR-095).
     /// </summary>
-    private async Task<List<DestinationDraft>> CreateLinesAsync(ApplyContext context, Guid submissionId, IReadOnlyList<SubmissionItem> items, Func<SubmissionItem, DestinationDraft?> renewingFor, CancellationToken cancellationToken)
+    private async Task<List<DestinationDraft>> CreateLinesAsync(ApplyContext context, Guid submissionId, IReadOnlyList<SubmissionItem> items, Func<SubmissionItem, DestinationDraft?> renewingFor, bool homeApproves, CancellationToken cancellationToken)
     {
         var session = vault.Session;
         var traveller = context.Traveller;
@@ -356,7 +365,12 @@ public sealed class SvcSubmissions(
                 disclosed = [.. disclosed, "attachments"];
             }
 
-            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionPhotos);
+            if (homeApproves)
+            {
+                disclosed = [.. disclosed, HomeAssessmentField];
+            }
+
+            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeAssessment);
             await session.SaveAsync(consent, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), renewing is null ? "application.submitted" : "application.renewal-submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);
@@ -381,7 +395,7 @@ public sealed class SvcSubmissions(
         // Its own withholding list is about other destinations, so nothing is withheld here.
         var sentAttachments = await attachments.TakeForAsync(context.Traveller, approver, homeProduct.ProductCode, homeProduct.Publication.Attachments, gate, renewedGateId, cancellationToken);
         IEnumerable<string> disclosed = sentAttachments is null ? DisclosedFields.Append("destinations") : DisclosedFields.Append("destinations").Append("attachments");
-        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionPhotos);
+        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeAssessment);
         await session.SaveAsync(consent, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
         return gate;
@@ -528,7 +542,7 @@ public sealed class SvcSubmissions(
             throw ServiceProblemException.Conflict("approval-expired", $"the approval of {submission.FirstApprover} has expired: renew your application first");
         }
 
-        var drafts = await CreateLinesAsync(context, submission.Id, input.Items, _ => null, cancellationToken);
+        var drafts = await CreateLinesAsync(context, submission.Id, input.Items, _ => null, submission.FirstApproval == FirstApprovalKind.Home, cancellationToken);
         foreach (var draft in drafts)
         {
             if (FirstApprovalInForce(gate, context.Now))
@@ -622,7 +636,7 @@ public sealed class SvcSubmissions(
         }
 
         context.Traveller.IdentityUsedAt = context.Now;
-        var drafts = await CreateLinesAsync(context, submission.Id, items, i => byItem[i], cancellationToken);
+        var drafts = await CreateLinesAsync(context, submission.Id, items, i => byItem[i], submission.FirstApproval == FirstApprovalKind.Home, cancellationToken);
         var lines = drafts.Zip(items).ToList();
         if (inForce || (homeProduct is null && primaryItem is null))
         {
@@ -971,9 +985,33 @@ public sealed class SvcSubmissions(
             draft.WithheldAttachments?.Split(',', StringSplitOptions.RemoveEmptyEntries),
             // ADR-076: only under a consent whose text says so; one given before does not cover the photos.
             disclosed.Contains(FacePhotos.DisclosedField) ? await photos.ForPackageAsync(traveller.Id, cancellationToken) : null);
+        if (disclosed.Contains(HomeAssessmentField) && await HomeAssessmentAsync(draft, cancellationToken) is { } assessment)
+        {
+            // Sealed to the destination's own key where it publishes one, so nobody on the way reads it.
+            package = directory.AnswerKeyFor(draft.Destination) is { } key
+                ? package with { SealedHomeAssessment = Vnti.Contracts.Credentials.SealedAnswers.Seal(draft.ProductCode, new Dictionary<string, string> { [HomeAssessmentField] = JsonSerializer.Serialize(assessment, Outbox.JsonOptions) }, System.Text.Json.Nodes.JsonNode.Parse(key.Jwk)!.AsObject()) }
+                : package with { HomeAssessment = assessment };
+        }
+
         draft.Status = DraftStatus.Submitting;
         draft.UpdatedAt = now;
         await session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.SubmissionPackage, MessagePurposes.ApplicationProcessing, draft.Id.ToString(), package, now, cancellationToken);
+    }
+
+    /// <summary>The disclosed-field name under which a destination receives the home country's risk level and note (ADR-095).</summary>
+    public const string HomeAssessmentField = "homeAssessment";
+
+    /// <summary>ADR-095: what the home country told with its approval; null for an approval from before, or when the home country did not approve this application.</summary>
+    private async Task<HomeAssessmentV1?> HomeAssessmentAsync(DestinationDraft draft, CancellationToken cancellationToken)
+    {
+        var submission = await vault.Session.GetAsync<Submission>(draft.SubmissionId, cancellationToken);
+        if (submission is not { FirstApproval: FirstApprovalKind.Home, FirstApprovalDraftId: { } gateId } || gateId == draft.Id)
+        {
+            return null;
+        }
+
+        var gate = await vault.Session.GetAsync<DestinationDraft>(gateId, cancellationToken);
+        return protector.UnprotectOptional(gate?.HomeAssessmentProtected) is { } json ? JsonSerializer.Deserialize<HomeAssessmentV1>(json, Outbox.JsonOptions) : null;
     }
 
     /// <summary>The disclosed-field name under which a destination receives the first approval (OP item 25).</summary>
@@ -1055,6 +1093,13 @@ public sealed class SvcSubmissions(
     public async Task RespondAsync(Guid accountId, Guid draftId, Guid requestId, string? response, IReadOnlyDictionary<string, string>? answers, IReadOnlyList<ReplyFile>? files, CancellationToken cancellationToken)
     {
         var draft = await OwnDraftAsync(accountId, draftId, cancellationToken);
+        // ADR-092: one answer to a question, also when two pages or a phone and a browser send at the same moment.
+        await vault.Session.RefreshAsync(draft, global::NHibernate.LockMode.Upgrade, cancellationToken);
+        if (draft.AnsweredRequestId == requestId)
+        {
+            throw ServiceProblemException.Conflict("already-answered", "you already answered this question; the country has your answer");
+        }
+
         if (draft.Status != DraftStatus.InformationRequested || draft.InformationRequest is null)
         {
             throw ServiceProblemException.Conflict("no-request", "there is no open question on this application");
@@ -1075,12 +1120,21 @@ public sealed class SvcSubmissions(
         }
 
         var sent = files is { Count: > 0 } ? await attachments.ReplyFilesAsync(accountId, draft, files, cancellationToken) : null;
+        var now = timeProvider.GetUtcNow();
+        draft.Status = DraftStatus.Resubmitted;
         draft.NextAction = "Answer sent to the destination";
-        draft.UpdatedAt = timeProvider.GetUtcNow();
+        draft.InformationRequest = null;
+        draft.RespondBy = null;
+        draft.AnsweredRequestId = requestId;
+        draft.InformationAnswerProtected = protector.Protect(JsonSerializer.Serialize(new InformationAnswerView(requestId, request.Question, text.Length == 0 ? null : text,
+            InformationReplies.Labelled(request.Form, formAnswers).Select(a => new AnsweredField(a.Label, a.Value)).ToList(),
+            (files ?? []).Select(f => InformationReplies.NameOf(request, f.Code)).ToList(), now), Outbox.JsonOptions));
+        draft.UpdatedAt = now;
         await vault.Session.EnqueueAsync(Deployments.Node(draft.Destination), MessageTypes.ApplicantResponse, MessagePurposes.ApplicationProcessing, draft.Id.ToString(),
             new ApplicantResponseV1(draft.Id, requestId, text, formAnswers.Count == 0 ? null : formAnswers, sent), timeProvider.GetUtcNow(), cancellationToken);
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), "application.information-provided", AuditOutcomes.Succeeded, draft.Destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(),
             Reason: $"{sent?.Count ?? 0} document(s), {formAnswers.Count} form answer(s)"), cancellationToken);
+        await RefreshAsync(draft.SubmissionId, cancellationToken);
     }
 
     public async Task WithdrawAsync(Guid accountId, Guid draftId, CancellationToken cancellationToken)
@@ -1201,6 +1255,19 @@ public sealed class SvcSubmissions(
         draft.IdentityCheckUrl = status.IdentityCheckUrl;
         draft.InformationRequest = status.InformationRequest is null ? null : JsonSerializer.Serialize(status.InformationRequest, Outbox.JsonOptions);
         draft.RespondBy = status.InformationRequest?.RespondBy;
+        if (status.InformationRequest is not null)
+        {
+            draft.InformationAnswerProtected = null;
+        }
+
+        if (status.HomeAssessment is not null && draft.Role == DraftRole.HomeApproval && newStatus == DraftStatus.Granted)
+        {
+            draft.HomeAssessmentProtected = protector.Protect(JsonSerializer.Serialize(status.HomeAssessment, Outbox.JsonOptions));
+        }
+
+        // ADR-094: what the traveller is told about an approval that was suspended, or is valid again.
+        draft.SuspendedUntil = newStatus == DraftStatus.Suspended ? status.SuspendedUntil : null;
+        draft.ReinstatedAt = newStatus != DraftStatus.Granted ? null : status.Reinstated ? timeProvider.GetUtcNow() : draft.ReinstatedAt;
         if (status.CredentialJws is not null)
         {
             draft.CredentialJws = status.CredentialJws;
@@ -1237,7 +1304,14 @@ public sealed class SvcSubmissions(
         draft.UpdatedAt = timeProvider.GetUtcNow();
 
         var traveller = await session.GetAsync<Traveller>(draft.TravellerId, cancellationToken);
-        var (subject, body, _) = TravellerNotices.ForStatus(traveller.PreferredLanguage, status.Notices, draft.ApplicationNumber ?? draft.Destination, draft.Destination, newStatus.ToString(), status.NextAction);
+        // Nothing new for the traveller (an internal move, or the answer they just sent): no e-mail.
+        if (!statusChanged && status.InformationRequest is null && !status.Reinstated && string.IsNullOrEmpty(status.NextAction))
+        {
+            await AdvanceAsync(traveller, draft, cancellationToken);
+            return;
+        }
+
+        var (subject, body, _) = TravellerNotices.ForStatus(traveller.PreferredLanguage, status.Notices, draft.ApplicationNumber ?? draft.Destination, draft.Destination, newStatus, status.NextAction, status.SuspendedUntil, status.Reinstated);
         await session.EnqueueAsync(
             OutboxMessage.LocalRecipient,
             MessageTypes.NotifyTraveller,
@@ -1530,7 +1604,7 @@ public sealed class SvcSubmissions(
         traveller.EmployerUpdatedAt = now;
         traveller.UpdatedAt = now;
 
-        var live = new[] { DraftStatus.Submitting, DraftStatus.Submitted, DraftStatus.PaymentRequired, DraftStatus.InAssessment, DraftStatus.InformationRequested, DraftStatus.UnderReconsideration, DraftStatus.Granted, DraftStatus.RequiresRelink };
+        var live = new[] { DraftStatus.Submitting, DraftStatus.Submitted, DraftStatus.PaymentRequired, DraftStatus.InAssessment, DraftStatus.InformationRequested, DraftStatus.Resubmitted, DraftStatus.UnderReconsideration, DraftStatus.Granted, DraftStatus.RequiresRelink };
         var drafts = await session.Query<DestinationDraft>().Where(d => d.TravellerId == traveller.Id && live.Contains(d.Status)).ToListAsync(cancellationToken);
         var draftIds = drafts.Select(d => d.Id).ToList();
         var withEmployer = (await session.Query<ConsentRecord>().Where(c => draftIds.Contains(c.DraftId) && c.Purpose == MessagePurposes.ApplicationProcessing).ToListAsync(cancellationToken))
@@ -1723,5 +1797,11 @@ public sealed class SvcSubmissions(
         d.PrepaidJson is not null,
         d.Status == DraftStatus.Granted ? null : d.DecisionReasonCode,
         d.Status == DraftStatus.Granted || d.DecisionReasonLabelJson is null ? null : JsonSerializer.Deserialize<LocalText>(d.DecisionReasonLabelJson, Outbox.JsonOptions),
-        protector.UnprotectOptional(d.DecisionNoteProtected));
+        protector.UnprotectOptional(d.DecisionNoteProtected),
+        InformationAnswer: protector.UnprotectOptional(d.InformationAnswerProtected) is { } answered ? JsonSerializer.Deserialize<InformationAnswerView>(answered, Outbox.JsonOptions) : null,
+        SuspendedUntil: d.SuspendedUntil,
+        ReinstatedAt: d.ReinstatedAt is { } at && at > timeProvider.GetUtcNow() - ReinstatedShownFor ? at : null);
+
+    /// <summary>ADR-094: how long the application and the home page say that an approval is valid again.</summary>
+    private static readonly TimeSpan ReinstatedShownFor = TimeSpan.FromDays(14);
 }

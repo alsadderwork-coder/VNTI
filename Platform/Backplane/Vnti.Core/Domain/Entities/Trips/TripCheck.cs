@@ -34,6 +34,19 @@ public class TripCheck
     /// <summary>ADR-063: the officer who decided a trip held for review (auto-clear off), and the note to the traveller.</summary>
     public virtual string? DecidedBy { get; set; }
 
+    /// <summary>ADR-093: why the officer decided as they did (staff only).</summary>
+    public virtual string? DecisionNote { get; set; }
+
+    /// <summary>ADR-093: when the traveller confirmed that they travel with the passport of the approval; null for trips from before.</summary>
+    public virtual DateTimeOffset? PassportConfirmedAt { get; set; }
+
+    /// <summary>ADR-093: what this country's own system answered about unpaid fines (none, unpaid, not-checked); null when it was not asked.</summary>
+    public virtual string? FinesResult { get; set; }
+    public virtual decimal? FinesAmount { get; set; }
+    public virtual string? FinesCurrency { get; set; }
+    public virtual string? FinesReference { get; set; }
+    public virtual DateTimeOffset? FinesCheckedAt { get; set; }
+
     protected TripCheck()
     {
     }

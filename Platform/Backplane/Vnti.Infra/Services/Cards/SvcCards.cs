@@ -46,8 +46,9 @@ public sealed record CardDeliveryView(string AddressLine1, string City, string C
 public sealed record CardPrintOrderView(Guid Id, int CardVersion, string Reason, CardPrintStatus Status, string? Detail, DateTimeOffset RequestedAt, DateTimeOffset UpdatedAt, CardDeliveryView? Delivery);
 
 /// <param name="OrderBlocked">ADR-082: why no printed card can be ordered now: <c>undecided</c> or <c>open-order</c>.</param>
+/// <param name="Photo">ADR-096: which of the holder's own photos the card shows: <c>passport</c> (the chip's) or <c>live</c> (the identity check's); null: none kept.</param>
 /// <param name="PhoneWallet">ADR-082: whether this service can put the card in the phone's wallet.</param>
-public sealed record CardView(string CardNumber, int CardVersion, string HomeCountry, TravellerCardStatus Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanOrder, string? OrderBlocked, bool PhoneWallet, IReadOnlyList<CardPrintOrderView> PrintOrders);
+public sealed record CardView(string CardNumber, int CardVersion, string HomeCountry, TravellerCardStatus Status, DateTimeOffset IssuedAt, DateTimeOffset ValidUntil, bool PhysicalCards, bool CanOrder, string? OrderBlocked, bool PhoneWallet, IReadOnlyList<CardPrintOrderView> PrintOrders, string? Photo = null);
 
 /// <summary>
 /// The traveller's pre-clearance card (ADR-035), issued by the home service like the ABTC home economy. A
@@ -65,6 +66,7 @@ public sealed class SvcCards(
     ICardPrintProvider printer,
     FieldProtector protector,
     PhoneWalletPasses phoneWallet,
+    SvcFacePhotos photos,
     TimeProvider timeProvider)
 {
     public const string Actor = "home-cards";
@@ -223,7 +225,8 @@ public sealed class SvcCards(
         var blocked = !options.Enabled ? null : orders.Any(IsOpen) ? "open-order" : await UndecidedAsync(travellerId, cancellationToken) ? "undecided" : null;
         return new CardView(card.CardNumber, card.CardVersion, card.HomeCountry, card.Status, card.IssuedAt, card.ValidUntil, options.Enabled, options.Enabled && blocked is null, blocked, phoneWallet.Available,
             orders.Select(o => new CardPrintOrderView(o.Id, o.CardVersion, o.Reason, o.Status, o.Detail, o.RequestedAt, o.UpdatedAt,
-                Content(o).Delivery is { } to ? new CardDeliveryView(to.AddressLine1, to.City, to.Country) : null)).ToList());
+                Content(o).Delivery is { } to ? new CardDeliveryView(to.AddressLine1, to.City, to.Country) : null)).ToList(),
+            await photos.CardPhotoAsync(travellerId, await profiles.ActiveTravelDocumentAsync(travellerId, cancellationToken), cancellationToken));
     }
 
     /// <summary>

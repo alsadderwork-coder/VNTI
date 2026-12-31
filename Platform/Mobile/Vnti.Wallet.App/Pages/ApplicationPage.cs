@@ -12,7 +12,7 @@ internal sealed class ApplicationPage : LivePage
 {
     /// <summary>Nothing more can happen to these, so they cannot be withdrawn.</summary>
     private static readonly HashSet<string> Terminal = ["Granted", "Suspended", "Refused", "Withdrawn", "Revoked", "NotAccepted"];
-    private static readonly HashSet<string> Pending = ["Submitting", "Submitted", "InAssessment", "UnderReconsideration", "WaitingForApproval"];
+    private static readonly HashSet<string> Pending = ["Submitting", "Submitted", "InAssessment", "Resubmitted", "UnderReconsideration", "WaitingForApproval"];
 
     private readonly HomeApi _api;
     private readonly DeepLinkRouter _router;
@@ -24,7 +24,7 @@ internal sealed class ApplicationPage : LivePage
     private ProfileView? _profile;
     private ProfileView? _answer;
     /// <summary>The lines the traveller opened or closed; they stay so when the page is drawn again.</summary>
-    private readonly Dictionary<Guid, bool> _lines = [];
+    private readonly Dictionary<string, bool> _lines = [];
     private bool _showSent;
     private string? _shown;
 
@@ -121,6 +121,7 @@ internal sealed class ApplicationPage : LivePage
             views.Add(Ui.Notice(null, L.T(unanswered ? "applications.preparing" : "applications.submitted"), unanswered ? "Chip" : "Success"));
         }
 
+        views.AddRange(Changes(sub));
         views.Add(Whole(sub));
         views.AddRange(sub.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1).Select(d => Application(d, sub.IsDraft)));
         _body.Children.Clear();
@@ -129,6 +130,17 @@ internal sealed class ApplicationPage : LivePage
             _body.Children.Add(view);
         }
     }
+
+    /// <summary>ADR-094: what a country did with an approval it had given, in the same words as on the portal.</summary>
+    internal static IEnumerable<IView> Changes(SubmissionView sub) => ApplicationRules.ApprovalChanges(sub).Select(c =>
+    {
+        var country = ("country", (object?)Countries.Name(c.Line.Destination));
+        var text = c is { Kind: "suspended", Line.SuspendedUntil: { } until } ? L.T("applications.approval.suspendedUntil", country, ("when", L.Date(until))) : L.T($"applications.approval.{c.Kind}", country);
+        return Ui.Notice(null, text, c.Kind == "reinstated" ? "Success" : "Danger");
+    });
+
+    /// <summary>A line opens again by itself when the country asks a new question.</summary>
+    private static string LineKey(DraftView d) => $"{d.Id}:{(d.Status == "InformationRequested" ? d.InformationRequest?.Id : null)}";
 
     /// <summary>The application as a whole: who decides first, what it waits for, and its renewal.</summary>
     private Border Whole(SubmissionView sub)
@@ -251,7 +263,6 @@ internal sealed class ApplicationPage : LivePage
         ];
         List<IView> rows =
         [
-            Ui.Note($"{d.ProductCode} v{d.ProductVersion}"),
             Ui.Note(string.Join(" · ", facts)),
         ];
         if (d.NextAction is { } next && !confirming)
@@ -265,7 +276,8 @@ internal sealed class ApplicationPage : LivePage
             rows.Add(Ui.Notice(d.DecisionReasonLabel is { } reason ? $"{L.T("applications.decisionReason")} {L.Pick(reason, fallback: d.DecisionReason)}" : null, d.DecisionNote is { } note ? L.T("applications.decisionNote", ("note", note)) : null));
         }
 
-        if (d.Quote is { } quote)
+        // A country that charges nothing has no fee to show.
+        if (d.Quote is { Total: > 0 } quote)
         {
             rows.AddRange(quote.Lines.Select(l => Ui.Row(l.Exempted ? $"{l.Label} ({L.T("quote.exempt")})" : l.Label, L.Money(l.Amount, quote.Currency), muted: l.Exempted)));
             rows.Add(Ui.Row(L.T("applications.total"), L.Money(quote.Total, quote.Currency), bold: true));
@@ -301,7 +313,15 @@ internal sealed class ApplicationPage : LivePage
 
         if (d is { Status: "InformationRequested", InformationRequest: { } request })
         {
-            rows.Add(new InformationReplyView(this, _api, d, request, LoadAgainAsync));
+            rows.Add(new InformationReplyView(this, _api, d, request, async already =>
+            {
+                Ui.Toast(L.T(already ? "applications.answerSentAlready" : "applications.answerSent", ("country", name)));
+                await LoadAgainAsync();
+            }));
+        }
+        else if (d.InformationAnswer is { } answer)
+        {
+            rows.Add(InformationReplyView.Sent(answer));
         }
 
         if (d.Status == "Refused" && _catalogue.FirstOrDefault(c => c.Destination == d.Destination && c.ProductCode == d.ProductCode)?.Publication.ReconsiderationDays is { } days)
@@ -344,7 +364,7 @@ internal sealed class ApplicationPage : LivePage
         }
 
         var title = Ui.TitleWithChip(d.Role == "HomeApproval" ? $"{L.T("applications.homeApproval")} ({name})" : name, StatusOf(d), Ui.ToneOf(d.Status));
-        return Ui.Card(Ui.Opening(title, Ui.Lines(rows), _lines.GetValueOrDefault(d.Id, NeedsTraveller(d)), open => _lines[d.Id] = open));
+        return Ui.Card(Ui.Opening(title, Ui.Lines(rows), _lines.GetValueOrDefault(LineKey(d), NeedsTraveller(d)), open => _lines[LineKey(d)] = open));
     }
 
     private VerticalStackLayout Reconsideration(DraftView d, string name, int days)

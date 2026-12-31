@@ -46,7 +46,7 @@ public sealed class ApplyPage : LivePage
         var offered = ApplicationRules.Offered(await catalogue, await countries, await first, included);
         if (offered.Count == 0)
         {
-            _body.Children.Add(Ui.Empty(L.T("app.apply.all"), Ui.Pressed(new Button { Text = L.T("applications.title") }, () => Shell.Current.GoToAsync(AppShell.Applications))));
+            _body.Children.Add(Ui.Empty(L.T("applications.allCountries"), Ui.Pressed(new Button { Text = L.T("applications.title") }, () => Shell.Current.GoToAsync(AppShell.Applications))));
             return;
         }
 

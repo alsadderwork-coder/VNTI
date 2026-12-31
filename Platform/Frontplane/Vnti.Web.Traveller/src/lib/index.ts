@@ -14,6 +14,7 @@ export const statusVariant = (status: string) =>
 		DocumentReview: 'warning',
 		CorrectionRequired: 'destructive',
 		Suspended: 'warning',
+		Resubmitted: 'info',
 		NotForwarded: 'destructive',
 		NotApproved: 'destructive',
 		Completed: 'success',

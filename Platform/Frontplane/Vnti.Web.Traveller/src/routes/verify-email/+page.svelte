@@ -11,7 +11,6 @@
 	const { t } = $derived(i18n(data.locale));
 </script>
 
-<h1 class="text-3xl font-medium tracking-tight">{t('verify.title')}</h1>
 <p class="mt-1.5 mb-4 text-sm text-pretty text-muted-foreground">{t('verify.lead')}</p>
 <form method="POST" action="?/verify" class="grid gap-4">
 	{#if form && 'error' in form && form.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}

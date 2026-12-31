@@ -18,6 +18,7 @@ namespace Vnti.Api.Main.Controllers.TenantArea;
 [ApiController]
 [CountryScoped]
 [UnitOfWork]
+[CaseScoped]
 [VntiDeployment(VntiHost.Main, StoreKind.Node)]
 public sealed class ApplicationsController : ControllerBase
 {
@@ -29,30 +30,30 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> QueuePage([FromQuery] ApplicationStatus? status, [FromQuery] int? page, [FromQuery] int? size,
         [FromQuery] string? view, [FromQuery] string? number, [FromQuery] string? passport, [FromQuery] string? name, [FromQuery] string? nationality,
         [FromQuery] string? risk, [FromQuery] bool? overdue, [FromQuery] bool? expedited, [FromQuery] string? from, [FromQuery] string? to,
-        [FromQuery] string? sort, [FromQuery] string? dir, [FromServices] SvcCaseReview svc, CancellationToken ct)
+        [FromQuery] string? sort, [FromQuery] string? dir, [FromQuery] string? kind, [FromQuery] string? shown, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
         var response = Response;
         var user = User;
-        var (items, total) = await svc.QueuePageAsync(new QueueQuery(status, view, number, passport, name, nationality, risk, overdue == true, expedited == true, from, to, sort, dir == "desc", page ?? 1, size ?? 200), user.Subject(), ct);
+        var (items, total) = await svc.QueuePageAsync(new QueueQuery(status, view, number, passport, name, nationality, risk, overdue == true, expedited == true, from, to, sort, dir == "desc", page ?? 1, size ?? 200, kind, shown), user.Subject(), ct);
         response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Ok(items);
     }
 
     [HttpGet("applications/claim-next")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
-    public async Task<IResult> CanClaimNext([FromServices] SvcCaseReview svc, CancellationToken ct)
+    public async Task<IResult> CanClaimNext([FromQuery] string? kind, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(new { available = await svc.CanClaimNextAsync(user.Subject(), user.RoleOf(), ct) });
+        return Results.Ok(new { available = await svc.CanClaimNextAsync(user.Subject(), user.RoleOf(), ct, kind) });
     }
 
     // OP item 3: the first unclaimed case in queue order that the caller may take; 204 when nothing waits.
     [HttpPost("applications/claim-next")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
-    public async Task<IResult> ClaimNext([FromServices] SvcCaseReview svc, CancellationToken ct)
+    public async Task<IResult> ClaimNext([FromQuery] string? kind, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
         var user = User;
-        return await svc.ClaimNextAsync(user.Subject(), user.RoleOf(), ct) is { } id ? Results.Ok(new { applicationId = id }) : Results.NoContent();
+        return await svc.ClaimNextAsync(user.Subject(), user.RoleOf(), ct, kind) is { } id ? Results.Ok(new { applicationId = id }) : Results.NoContent();
     }
 
     // OP item 7: a supervisor gives the case to a named staff member, with a reason (audited).
@@ -104,10 +105,10 @@ public sealed class ApplicationsController : ControllerBase
     // ADR-063: an officer clears, or asks the traveller to act on, a trip the workflow held for review (auto-clear off).
     [HttpPost("applications/{id:guid}/trips/{checkId:guid}/decision")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
-    public async Task<IResult> DecideTrip([FromRoute] Guid id, [FromRoute] Guid checkId, [FromBody] TripDecisionRequest input, [FromServices] SvcTripChecks svc, CancellationToken ct)
+    public async Task<IResult> DecideTrip([FromRoute] Guid id, [FromRoute] Guid checkId, [FromBody] TripDecisionInput input, [FromServices] SvcTripChecks svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.DecideAsync(id, checkId, input.Clear, user.Subject(), ct));
+        return Results.Ok(await svc.DecideAsync(id, checkId, input, user.Subject(), ct));
     }
 
     [HttpPost("applications/{id:guid}/legal-hold")]
@@ -117,6 +118,24 @@ public sealed class ApplicationsController : ControllerBase
         var user = User;
         await svc.SetLegalHoldAsync(id, input.Hold, input.Reason, user.Subject(), ct);
         return Results.NoContent();
+    }
+
+    // ADR-092: the page of a case was opened. A POST of its own, so no link, preview or reload claims anything.
+    [HttpPost("applications/{id:guid}/open")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> Open([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.OpenAsync(id, user.Subject(), user.RoleOf(), user.Holds(Permissions.ApplicationsSupervise), ct));
+    }
+
+    // ADR-092: the page says that the person still works on the case, at most once a minute.
+    [HttpPost("applications/{id:guid}/activity")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> Activity([FromRoute] Guid id, [FromBody] CaseActivityRequest input, [FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.ActivityAsync(id, input.Edited, user.Subject(), user.RoleOf(), ct));
     }
 
     [HttpPost("applications/{id:guid}/claim")]

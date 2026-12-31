@@ -17,6 +17,9 @@ public class ReviewTask
     public virtual DateTimeOffset? ClaimedAt { get; set; }
 
     public virtual DateTimeOffset? LastActivityAt { get; set; }
+
+    /// <summary>ADR-092: claimed by opening the case and nothing done on it yet; opening another case then lets go of it.</summary>
+    public virtual bool OpenedOnly { get; set; }
     public virtual DateTimeOffset CreatedAt { get; protected set; }
     public virtual DateTimeOffset? CompletedAt { get; set; }
 

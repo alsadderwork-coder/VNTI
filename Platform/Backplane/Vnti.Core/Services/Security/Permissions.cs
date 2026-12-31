@@ -42,8 +42,17 @@ public static class Permissions
     public const string ProfilesTrips = "profiles.trips";
 
     // Officers (node)
+    /// <summary>ADR-095: see the cases of foreign applicants. The country's own citizens have <see cref="CitizensRead"/>.</summary>
     public const string ApplicationsRead = "applications.read";
+
+    /// <summary>ADR-095: decide the cases of foreign applicants.</summary>
     public const string ApplicationsDecide = "applications.decide";
+
+    /// <summary>ADR-095: see the cases of this country's own citizens (home country approval).</summary>
+    public const string CitizensRead = "citizens.read";
+
+    /// <summary>ADR-095: decide the cases of this country's own citizens.</summary>
+    public const string CitizensDecide = "citizens.decide";
 
     /// <summary>OP items 7, 15: reassign or release any officer's claim and resolve screening hits on a case one does not hold.</summary>
     public const string ApplicationsSupervise = "applications.supervise";
@@ -73,7 +82,7 @@ public static class Permissions
     /// <summary>ADR-039: create, approve, suspend and rotate integration clients; approval needs a second holder.</summary>
     public const string IntegrationClientsManage = "integration-clients.manage";
 
-    /// <summary>ADR-045: send a case's run back to an earlier step, or terminate it into manual review (node).</summary>
+    /// <summary>ADR-092: run the checks of a case again (it replaced the return to a step and the termination of ADR-045).</summary>
     public const string WorkflowControl = "workflow.control";
 
     // What another member country may send (ADR-047). Held by integration clients of member countries only, never by staff
@@ -86,6 +95,14 @@ public static class Permissions
     public const string ExchangeTrips = "exchange.trips";
     public const string ExchangeCatalogue = "exchange.catalogue";
     public const string ExchangeDisclosures = "exchange.disclosures";
+
+    /// <summary>
+    /// ADR-095: whether the permissions held open an action that asks for <paramref name="required"/>. An address for case work
+    /// opens for either kind of case; which cases the person then sees is decided by <c>CaseAccess</c>.
+    /// </summary>
+    public static bool Opens(string required, Func<string, bool> holds) => holds(required)
+        || (required == ApplicationsRead && holds(CitizensRead))
+        || (required == ApplicationsDecide && holds(CitizensDecide));
 }
 
 /// <summary>Roles and the permissions they carry. A role belongs to one kind of account.</summary>
@@ -125,10 +142,10 @@ public static class Roles
         [Traveller] = [Permissions.ProfileSelf],
         [PlatformReviewer] = [Permissions.PlatformStaff, Permissions.DuplicateReview, Permissions.DataRequestsDecide, Permissions.AuditRead, Permissions.TripsRead],
         [PlatformAdmin] = [Permissions.PlatformStaff, Permissions.TrustStoreManage, Permissions.TrustStoreSync, Permissions.UsersManage, Permissions.AuditRead, Permissions.RolesManage, Permissions.SettingsManage],
-        [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CrossBorderRequest],
+        [Officer] = [Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CitizensRead, Permissions.CitizensDecide, Permissions.WorkflowControl, Permissions.CrossBorderRequest],
         [Supervisor] =
         [
-            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.ApplicationsSupervise, Permissions.AuthorisationsManage,
+            Permissions.ApplicationsRead, Permissions.ApplicationsDecide, Permissions.CitizensRead, Permissions.CitizensDecide, Permissions.ApplicationsSupervise, Permissions.AuthorisationsManage,
             Permissions.ProductsManage, Permissions.VerifiersManage, Permissions.NotificationsManage, Permissions.AuditRead, Permissions.ReportsRead,
             Permissions.CrossBorderRequest, Permissions.CrossBorderDecide, Permissions.IntegrationsManage,
             Permissions.WorkflowControl,
@@ -193,11 +210,13 @@ public static class PermissionCatalogue
 {
     public static readonly IReadOnlyList<PermissionDescriptor> All =
     [
-        new(Permissions.ApplicationsRead, "cases", "Read applications", "قراءة الطلبات", true, false, true),
-        new(Permissions.ApplicationsDecide, "cases", "Decide applications", "البت في الطلبات", true, false, false),
+        new(Permissions.ApplicationsRead, "cases", "Foreign applicants: see cases", "المتقدمون الأجانب: عرض الحالات", true, false, true),
+        new(Permissions.ApplicationsDecide, "cases", "Foreign applicants: decide cases", "المتقدمون الأجانب: البت في الحالات", true, false, false),
+        new(Permissions.CitizensRead, "cases", "Our citizens: see cases", "مواطنونا: عرض الحالات", true, false, true),
+        new(Permissions.CitizensDecide, "cases", "Our citizens: decide cases", "مواطنونا: البت في الحالات", true, false, false),
         new(Permissions.ApplicationsSupervise, "cases", "Reassign or release any claim", "إعادة إسناد أي طلب أو تحريره", true, false, false),
-        new(Permissions.WorkflowControl, "cases", "Return or terminate a case's workflow", "إرجاع سير عمل الطلب أو إنهاؤه", true, false, false),
-        new(Permissions.AuthorisationsManage, "cases", "Manage authorisations", "إدارة التصاريح", true, false, false),
+        new(Permissions.WorkflowControl, "cases", "Run the checks of a case again", "إعادة إجراء فحوصات الحالة", true, false, false),
+        new(Permissions.AuthorisationsManage, "cases", "Suspend, reinstate and revoke approvals, and confirm an officer's request", "إيقاف الموافقات وإعادتها وإلغاؤها، وتأكيد طلب الضابط", true, false, false),
         new(Permissions.CrossBorderRequest, "cases", "Send country requests", "إرسال طلبات للدول", true, false, false),
         new(Permissions.CrossBorderDecide, "cases", "Decide country requests", "البت في طلبات الدول", true, false, false),
         new(Permissions.ProductsManage, "workflow", "Design products and workflows", "تصميم المنتجات وسير العمل", true, false, false),

@@ -225,6 +225,23 @@ public class ApplicationRulesTests
     }
 
     [Fact]
+    public void The_traveller_is_told_when_an_approval_is_suspended_revoked_or_valid_again()
+    {
+        var submission = Submission(Line("JM", "Suspended"), Line("TT", "Granted"), Line("BB", "Granted") with { ReinstatedAt = Now }, Line("JO", "Revoked") with { Role = "HomeApproval" });
+        Assert.Equal([("revoked", "JO"), ("suspended", "JM"), ("reinstated", "BB")], ApplicationRules.ApprovalChanges(submission).Select(c => (c.Kind, c.Line.Destination)));
+    }
+
+    [Fact]
+    public void A_trip_without_an_answer_is_told_only_after_the_arrival_day()
+    {
+        var day = new DateOnly(2027, 3, 1);
+        var trip = new TripView(Guid.NewGuid(), Guid.NewGuid(), "JM", null, "air", null, null, day, null, "checking", [], null, Now);
+        Assert.False(ApplicationRules.Unanswered(trip, day));
+        Assert.True(ApplicationRules.Unanswered(trip, day.AddDays(1)));
+        Assert.False(ApplicationRules.Unanswered(trip with { Status = "clear" }, day.AddDays(1)));
+    }
+
+    [Fact]
     public void The_paid_checkout_is_confirming_until_the_country_says_so()
     {
         Assert.Equal("c1", PaymentReturn.Paid(new Uri("https://travel.test/applications?paid=c1")));

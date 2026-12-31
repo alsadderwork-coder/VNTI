@@ -30,14 +30,22 @@ export function defaultRange(today: string) {
 	return { from: addDays(today, -(defaultDays - 1)), to: today };
 }
 
-export function checkRange(from: string, to: string, today: string): RangeErrors {
+/** ADR-093: arrival days, today to one month ahead. */
+export function arrivalRange(today: string) {
+	const [y, m, d] = today.split('-').map(Number);
+	const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+	return { from: today, to: new Date(Date.UTC(y, m, Math.min(d, last))).toISOString().slice(0, 10) };
+}
+
+/** @param future days after today are allowed (a list of what is still to come). */
+export function checkRange(from: string, to: string, today: string, future = false): RangeErrors {
 	if (!from && !to) return {};
 	if (!from) return { from: 'incomplete' };
 	if (!to) return { to: 'incomplete' };
 	if (!iso.test(from) || Number.isNaN(day(from))) return { from: 'invalid' };
 	if (!iso.test(to) || Number.isNaN(day(to))) return { to: 'invalid' };
-	if (from > today) return { from: 'fromFuture' };
-	if (to > today) return { to: 'toFuture' };
+	if (!future && from > today) return { from: 'fromFuture' };
+	if (!future && to > today) return { to: 'toFuture' };
 	if (from > to) return { from: 'reversed' };
 	if (day(to) - day(from) + 1 > maxDays) return { to: 'tooLong' };
 	return {};
@@ -47,11 +55,11 @@ export function checkRange(from: string, to: string, today: string): RangeErrors
  * Reads the range from the page address for a list load: missing both = the default range; a bad range is reported
  * (the list is not loaded with it) so the page shows the message under the field.
  */
-export function rangeFromUrl(url: URL, timeZone?: string | null) {
+export function rangeFromUrl(url: URL, timeZone?: string | null, future = false) {
 	const today = todayIn(timeZone);
 	const given = url.searchParams.has('from') || url.searchParams.has('to');
-	const range = given ? { from: url.searchParams.get('from') ?? '', to: url.searchParams.get('to') ?? '' } : defaultRange(today);
-	const errors = checkRange(range.from, range.to, today);
+	const range = given ? { from: url.searchParams.get('from') ?? '', to: url.searchParams.get('to') ?? '' } : future ? arrivalRange(today) : defaultRange(today);
+	const errors = checkRange(range.from, range.to, today, future);
 	return { ...range, today, errors, valid: !errors.from && !errors.to };
 }
 

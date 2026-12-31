@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { countriesOf, inOrder, renewable, waitingOf } from '../src/lib/applications.ts';
+import { approvalChanges, countriesOf, inOrder, renewable, waitingOf } from '../src/lib/applications.ts';
 
 const now = Date.parse('2026-12-29T00:00:00Z');
 const line = (id, destination, status, more = {}) => ({ id, destination, status, role: 'Destination', checkoutUrl: null, renewsDraftId: null, validUntil: null, informationRequest: null, identityCheckUrl: null, ...more });
@@ -21,4 +21,9 @@ test('a country can be renewed from 90 days before the end, and again after a re
 	assert.deepEqual(renewable(application(soon, line('3', 'JM', 'InAssessment', { renewsDraftId: '1' })), now), []);
 	assert.deepEqual(renewable(application(soon, line('3', 'JM', 'Withdrawn', { renewsDraftId: '1' })), now), [soon]);
 	assert.deepEqual(waitingOf(application(soon), now).map((w) => w.kind), ['renew']);
+});
+
+test('a suspended, revoked or restored approval is told; an ordinary grant is not', () => {
+	const sub = application(line('1', 'JM', 'Granted'), line('2', 'TT', 'Suspended'), line('3', 'BB', 'Granted', { reinstatedAt: '2026-12-28T00:00:00Z' }), line('4', 'GY', 'Revoked'));
+	assert.deepEqual(approvalChanges(sub).map((c) => [c.kind, c.line.destination]), [['suspended', 'TT'], ['reinstated', 'BB'], ['revoked', 'GY']]);
 });

@@ -6,6 +6,7 @@ using Vnti.Core.Services.Catalogue;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
 using Vnti.Infra.NHibernate.Types;
+using Vnti.Infra.Services.Applications;
 
 namespace Vnti.Infra.Services.Workflow;
 
@@ -34,14 +35,14 @@ public sealed record RunDetail(RunSummary Run, IReadOnlyList<WorkflowStep> Workf
 /// Workflow runs of this node (ADR-038 C9): a paged list and one run with its definition, so the portal can draw the
 /// route over the canvas. Two queries per page (count and page) with a projection; no per-row lookups.
 /// </summary>
-public sealed class SvcWorkflowRuns(UnitOfWork unitOfWork)
+public sealed class SvcWorkflowRuns(UnitOfWork unitOfWork, CaseAccess access)
 {
     public async Task<Paged<RunSummary>> SearchAsync(RunFilter filter, CancellationToken cancellationToken)
     {
         var (page, size) = Paging.Clamp(filter.Page, filter.Size);
         var session = unitOfWork.Session;
         var query = from i in session.Query<WorkflowInstance>()
-                    join a in session.Query<DestinationApplication>() on i.ApplicationId equals a.Id
+                    join a in access.Visible(session.Query<DestinationApplication>()) on i.ApplicationId equals a.Id
                     select new { i, a };
         if (!string.IsNullOrWhiteSpace(filter.ProductCode))
         {
@@ -81,6 +82,7 @@ public sealed class SvcWorkflowRuns(UnitOfWork unitOfWork)
         var session = unitOfWork.Session;
         var instance = await session.GetAsync<WorkflowInstance>(id, cancellationToken) ?? throw ServiceProblemException.NotFound("workflow run");
         var application = await session.GetAsync<DestinationApplication>(instance.ApplicationId, cancellationToken);
+        access.Require(application.Nationality);
         var product = await session.GetAsync<ProductVersion>(instance.ProductVersionId, cancellationToken);
         var history = await session.Query<WorkflowStepLog>().Where(l => l.InstanceId == id).OrderBy(l => l.OccurredAt)
             .Select(l => new RunStepView(l.StepId, l.StepType, l.Outcome, l.Detail, l.OccurredAt)).ToListAsync(cancellationToken);
@@ -88,7 +90,7 @@ public sealed class SvcWorkflowRuns(UnitOfWork unitOfWork)
             .Select(w => new RunWaitView(w.StepId, w.Kind, w.EventName, w.DueAt, w.Status, w.CreatedAt)).ToListAsync(cancellationToken);
         return new RunDetail(
             new RunSummary(instance.Id, application.Id, application.ApplicationNumber, application.ProductCode, application.ProductVersionNumber, instance.Status, instance.CurrentStepId, instance.StartedAt, instance.UpdatedAt),
-            ProductDefinition.Parse(product.DefinitionJson).Workflow.Steps,
+            ProductDefinition.Parse(product.DefinitionJson).WorkflowFor(instance).Steps,
             history,
             waits,
             SvcWorkflowFacts.Saved(instance));

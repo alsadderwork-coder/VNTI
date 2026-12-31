@@ -25,6 +25,8 @@ export type Step = {
 	cases?: BranchCase[];
 	outcomes?: HumanOutcome[];
 	dueHours?: number;
+	/** ADR-092: the checks run again from this step. */
+	firstCheck?: boolean;
 	http?: HttpStepConfig;
 	notification?: { message: string; recipients?: string; officerRole?: string };
 	block?: string;
@@ -262,6 +264,28 @@ export function addStep(steps: Step[], type: StepType, afterId: string | null): 
 	}
 	const endIndex = steps.findIndex((s) => s.type === 'end');
 	return { steps: endIndex < 0 ? [...steps, step] : [...steps.slice(0, endIndex), step, ...steps.slice(endIndex)], id };
+}
+
+/**
+ * ADR-093: the steps of an application or of a trip clearance. A definition holds both: the trip's steps are those behind its
+ * entry step. A step that nothing leads to yet is shown with the application.
+ */
+export function stepsOf(steps: Step[], tripEntry: string | null, part: 'application' | 'trip'): Step[] {
+	const reach = (from: string | null | undefined) => {
+		const seen = new Set<string>();
+		const open = from ? [from] : [];
+		for (let id = open.pop(); id; id = open.pop()) {
+			const step = seen.has(id) ? undefined : steps.find((s) => s.id === id);
+			if (!step) continue;
+			seen.add(id);
+			open.push(...targets(step).flatMap((l) => (l.to ? [l.to] : [])));
+		}
+		return seen;
+	};
+	const trip = reach(tripEntry);
+	if (part === 'trip') return steps.filter((s) => trip.has(s.id)).sort((a, b) => Number(b.id === tripEntry) - Number(a.id === tripEntry));
+	const own = reach(steps[0]?.id);
+	return steps.filter((s) => own.has(s.id) || !trip.has(s.id));
 }
 
 /** Removes a step; links to it move to its next step where it has exactly one. */

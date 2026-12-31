@@ -6,6 +6,7 @@ using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Applications;
 using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Notifications;
 using Vnti.Infra.Messaging;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
@@ -41,7 +42,10 @@ public sealed record StatusExtras(
     string? IdentityCheckUrl = null,
     LocalText? ReasonLabel = null,
     string? TravellerNote = null,
-    bool PaidAfterDiscard = false);
+    bool PaidAfterDiscard = false,
+    DateOnly? SuspendedUntil = null,
+    bool Reinstated = false,
+    HomeAssessmentV1? HomeAssessment = null);
 
 /// <summary>
 /// Moves applications through their lifecycle (only allowed transitions), keeps the status history
@@ -65,6 +69,11 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
             application.DecidedAt = now;
         }
 
+        if (ApplicationLifecycle.IsFinal(to) || to == ApplicationStatus.InformationRequested)
+        {
+            application.ResubmittedAt = null;
+        }
+
         var session = unitOfWork.Session;
         await session.SaveAsync(ApplicationEvent.Create(Guid.CreateVersion7(), application.Id, from, to, actor, reason, now), cancellationToken);
         await audit.AppendAsync(session, new AuditEntry(actor, "application.status-changed", AuditOutcomes.Succeeded, TargetType: nameof(DestinationApplication), TargetId: application.Id.ToString(), Reason: $"{from} -> {to}{(reason is null ? string.Empty : $": {reason}")}", CorrelationId: application.HomeDraftId.ToString()), cancellationToken);
@@ -81,6 +90,13 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
     public async Task NotifyHomeAsync(DestinationApplication application, StatusExtras extras, CancellationToken cancellationToken)
     {
         var status = extras.TravellerStatus ?? ApplicationLifecycle.ToTravellerStatus(application.Status);
+        if (status == DraftStatus.InAssessment && application.ResubmittedAt is not null)
+        {
+            // ADR-092: the traveller's answer waits for the country until it decides or asks again.
+            status = DraftStatus.Resubmitted;
+        }
+
+        var shown = extras.Reinstated ? NotificationTemplateRules.Reinstated : status.ToString();
         var payload = new StatusChangedV1(
             application.HomeDraftId,
             application.ApplicationNumber,
@@ -94,7 +110,7 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
             extras.ValidUntil,
             timeProvider.GetUtcNow(),
             extras.WalletOffer,
-            await templates.RenderAsync(status.ToString(), new Dictionary<string, string?>
+            await templates.RenderAsync(shown, new Dictionary<string, string?>
             {
                 ["applicationNumber"] = application.ApplicationNumber,
                 ["destination"] = node.CountryValue,
@@ -105,7 +121,10 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
             extras.IdentityCheckUrl,
             extras.ReasonLabel,
             extras.TravellerNote,
-            extras.PaidAfterDiscard);
+            extras.PaidAfterDiscard,
+            extras.SuspendedUntil,
+            extras.Reinstated,
+            extras.HomeAssessment);
         await unitOfWork.Session.EnqueueAsync(application.HomeDeployment, MessageTypes.StatusChanged, MessagePurposes.StatusNotification, application.HomeDraftId.ToString(), payload, timeProvider.GetUtcNow(), cancellationToken);
     }
 

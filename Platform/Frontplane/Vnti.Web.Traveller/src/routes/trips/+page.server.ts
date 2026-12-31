@@ -4,6 +4,7 @@ import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { entryRightCheckout } from '#lib/server/checkout.js';
 import { captureUrlTo } from '#lib/server/capture.js';
+import { i18n } from '#lib/i18n.js';
 import { leaveTo } from '#lib/server/leave.js';
 import type { TripClearanceOption, TripView } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
@@ -46,6 +47,7 @@ function departureAt(data: FormData): string | null {
 export const actions: Actions = {
 	add: async ({ locals, cookies, request, url }) => {
 		requireAccount(locals, url);
+		const { t } = i18n(locals.locale);
 		const data = await request.formData();
 		const stay = Number(text(data, 'stayDays'));
 		try {
@@ -62,14 +64,17 @@ export const actions: Actions = {
 					purpose: text(data, 'purpose'),
 					stayDays: Number.isInteger(stay) && stay > 0 ? stay : null,
 					faceToken: text(data, 'faceToken'),
-					entryType: text(data, 'entryType')
+					entryType: text(data, 'entryType'),
+					passportConfirmed: data.get('passportConfirmed') === 'on'
 				})
 			});
 			// ADR-087: the identity check passed. A trip that needs an entry right first goes on to the destination's payment page.
 			if (trip.status !== 'waitingEntryRight') return { added: true };
 			return { added: true, waiting: true, checkout: await entryRightCheckout(cookies, trip.id) };
 		} catch (error) {
-			return fail(400, { error: message(error), newSelfie: error instanceof ApiError && error.code === 'faceToken' });
+			const code = error instanceof ApiError ? error.code : undefined;
+			const said = code === 'passport-changed' ? t('trips.passport.replaced') : code === 'passportConfirmed' ? t('trips.passport.confirmFirst') : message(error);
+			return fail(400, { error: said, newSelfie: error instanceof ApiError && error.code === 'faceToken' });
 		}
 	},
 	// ADR-087: the trip's details are filled in (kept by the page), now the provider's hosted capture page; it comes back to this page for the same authorisation.

@@ -110,7 +110,8 @@ public sealed partial class SvcCrossBorder(
     SvcCaseStatus caseStatus,
     IMemberDirectory members,
     Settings.CountrySettingsCache countrySettings,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider,
+    CaseAccess access)
 {
     public const int MaxExtraText = 2000;
     public const int MaxPageSize = 100;
@@ -138,6 +139,12 @@ public sealed partial class SvcCrossBorder(
         var number = (input.ApplicationNumber ?? string.Empty).Trim();
         var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.ApplicationNumber == number, cancellationToken)
             ?? throw ServiceProblemException.Invalid("applicationNumber", "no application of this country has this number");
+        // ADR-095: a case of a kind the person may not see answers as if it did not exist.
+        if (!access.MaySee(application.Nationality))
+        {
+            throw ServiceProblemException.Invalid("applicationNumber", "no application of this country has this number");
+        }
+
         if (application.ContentRedactedAt is not null)
         {
             throw ServiceProblemException.Conflict("redacted", "this application's content was removed under the retention rules");

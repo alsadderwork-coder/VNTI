@@ -6,9 +6,9 @@ import { apiRangeCodes, rangeFromUrl, type RangeErrors } from '@vnti/ui/date-ran
  * OP item 1: the date range of a list page from its address, in the country's local days (its time zone comes with the
  * branding). Opening the page with no range shows the last 30 days. `query` holds from/to for the API, only when valid.
  */
-export async function listRange(url: URL) {
+export async function listRange(url: URL, future = false) {
 	const branding = await loadBranding(process.env.NODE_API_URL ?? 'http://localhost:5201');
-	const range = rangeFromUrl(url, branding?.timeZone);
+	const range = rangeFromUrl(url, branding?.timeZone, future);
 	return { range: { from: range.from, to: range.to, today: range.today, errors: range.errors as RangeErrors }, valid: range.valid, from: range.from, to: range.to };
 }
 

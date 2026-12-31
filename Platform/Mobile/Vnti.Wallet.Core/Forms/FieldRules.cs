@@ -33,6 +33,12 @@ public sealed class FieldRules(TextCatalogue texts)
         return valid ? null : texts.T("app.rule.emailShape");
     }
 
+    /// <summary>ADR-096: the whole name as in the passport, the rule of the home service: letters, and no digits.</summary>
+    public string? PassportName(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? texts.T("app.rule.required")
+        : !value.Any(char.IsLetter) || value.Any(c => char.IsDigit(c) || char.IsControl(c)) ? texts.T("register.nameLetters")
+        : null;
+
     public string? NewPassword(string? value) => value switch
     {
         null or "" => texts.T("app.rule.password"),

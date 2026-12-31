@@ -51,6 +51,8 @@ export interface ProfileView {
 	vettingBasis?: string | null;
 	/** ADR-063: the nationality chosen when the account was created; the profile keeps it. */
 	registeredNationality?: string | null;
+	/** ADR-096: the name given at registration, while the profile has none yet. */
+	registeredName?: string | null;
 	/** ADR-051: postal address and phone. */
 	contact?: ContactDetails | null;
 	/** ADR-076: the passport photo and the selfie of the identity check, as the officers see them. */
@@ -265,6 +267,11 @@ export interface DraftView {
 	decisionReason?: string | null;
 	decisionReasonLabel?: Record<string, string> | null;
 	decisionNote?: string | null;
+	/** ADR-092: the question answered last and what was sent, to read back. */
+	informationAnswer?: { requestId: string; question: string; response: string | null; answers: { label: string; value: string }[]; files: string[]; sentAt: string } | null;
+	/** ADR-094: the last day of a suspension, and for 14 days when a suspension ended. */
+	suspendedUntil?: string | null;
+	reinstatedAt?: string | null;
 }
 
 /** ADR-049: one submission to several countries, with its external status only. */
@@ -378,6 +385,8 @@ export interface CardView {
 	/** ADR-082: offered in the app. */
 	phoneWallet: boolean;
 	printOrders: CardPrintOrderView[];
+	/** ADR-096: the photo on the card: from the passport chip, else the one of the identity check. */
+	photo?: 'passport' | 'live' | null;
 }
 
 /** ADR-041: a trip the traveller declared and the destination's pre-travel answer. */
@@ -416,6 +425,8 @@ export interface TripClearanceOption {
 	entryRights?: TravellerEntryRight[] | null;
 	/** False while the nationality needs an entry right and holds no usable one. */
 	entryRightReady?: boolean;
+	/** ADR-093: the passport the approval is linked to. */
+	passport?: { number: string; fullName: string; issuingCountry: string; expiresOn: string; replaced: boolean } | null;
 }
 
 export interface EntryTypeOffer {

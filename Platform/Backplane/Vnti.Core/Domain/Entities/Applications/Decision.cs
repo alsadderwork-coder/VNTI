@@ -19,6 +19,9 @@ public class Decision
     public virtual DecisionStage Stage { get; protected set; }
     public virtual DateTimeOffset DecidedAt { get; protected set; }
 
+    /// <summary>ADR-095: the officer's note for the officers of the countries that wait for this approval; the traveller never sees it.</summary>
+    public virtual string? NoteForCountries { get; set; }
+
     protected Decision()
     {
     }

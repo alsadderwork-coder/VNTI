@@ -28,6 +28,12 @@ public class WorkflowInstance
     /// <summary>OP item 11: the country's screening workflow followed by the service's workflow, copied at receipt (JSON); null when none was set.</summary>
     public virtual string? WorkflowJson { get; set; }
 
+    /// <summary>ADR-092: an officer asked for the checks to run again. The run then ends at an officer, never at an automatic decision.</summary>
+    public virtual bool ChecksAgain { get; set; }
+
+    /// <summary>ADR-093: the workflow of the trip being checked, copied from Country settings when it started (JSON); null: the trip path of the case's own workflow.</summary>
+    public virtual string? TripWorkflowJson { get; set; }
+
     protected WorkflowInstance()
     {
     }

@@ -890,7 +890,7 @@
     "productCode": "TT-PRECLEARANCE",
     "productVersion": 1,
     "expedited": false,
-    "status": "InAssessment",
+    "status": "Resubmitted",
     "applicationNumber": "TT-2026-H9463E7R",
     "nextAction": null,
     "quote": {
@@ -912,7 +912,17 @@
     "prepaid": false,
     "decisionReason": null,
     "decisionReasonLabel": null,
-    "decisionNote": null
+    "decisionNote": null,
+    "informationAnswer": {
+     "requestId": "01a2ac0b-0000-7000-8000-000000000092",
+     "question": "Where will you stay in Port of Spain?",
+     "response": "At the Synthetic Hotel, 1 Test Street.",
+     "answers": [],
+     "files": [
+      "Hotel booking"
+     ],
+     "sentAt": "2026-12-25T07:20:00+00:00"
+    }
    }
   ],
   "/api/traveller/attachments": [
@@ -1001,7 +1011,8 @@
     "canOrder": true,
     "orderBlocked": null,
     "phoneWallet": true,
-    "printOrders": []
+    "printOrders": [],
+    "photo": "live"
    }
   },
   "/api/traveller/data-requests": [],
@@ -1380,7 +1391,7 @@
       "productCode": "TT-PRECLEARANCE",
       "productVersion": 1,
       "expedited": false,
-      "status": "InAssessment",
+      "status": "Resubmitted",
       "applicationNumber": "TT-2026-H9463E7R",
       "nextAction": null,
       "quote": {
@@ -1402,7 +1413,17 @@
       "prepaid": false,
       "decisionReason": null,
       "decisionReasonLabel": null,
-      "decisionNote": null
+      "decisionNote": null,
+      "informationAnswer": {
+       "requestId": "01a2ac0b-0000-7000-8000-000000000092",
+       "question": "Where will you stay in Port of Spain?",
+       "response": "At the Synthetic Hotel, 1 Test Street.",
+       "answers": [],
+       "files": [
+        "Hotel booking"
+       ],
+       "sentAt": "2026-12-25T07:20:00+00:00"
+      }
      }
     ],
     "open": true,
@@ -1555,7 +1576,14 @@
       "createdAt": "2026-12-25T07:12:44.12841+00:00"
      }
     ],
-    "entryRightReady": true
+    "entryRightReady": true,
+    "passport": {
+     "number": "N7654137",
+     "fullName": "RANA SYNTHETIC",
+     "issuingCountry": "JOR",
+     "expiresOn": "2034-01-01",
+     "replaced": false
+    }
    }
   ]
  }

@@ -67,7 +67,7 @@ public sealed class WorkflowLibraryTests(PostgresFixture postgres)
     }
 
     [Fact]
-    public async Task A_supervisor_returns_a_run_to_an_earlier_step_and_terminates_it_into_manual_review()
+    public async Task An_officer_runs_the_checks_again_and_the_case_comes_back_to_them()
     {
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
@@ -79,42 +79,29 @@ public sealed class WorkflowLibraryTests(PostgresFixture postgres)
         await TravellerFlow.ApplyAndPayAsync(home, sim, ["JM"], ct);
 
         var officer = await TravellerFlow.SignedInAsync(stack, "JM", "officer@jm.vnti.test");
-        var supervisor = await TravellerFlow.SignedInAsync(stack, "JM", "supervisor@jm.vnti.test");
         var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM case under review");
         var caseId = queue[0].GetProperty("id").GetGuid();
 
-        var actions = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/workflow/actions", ct);
+        var actions = await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/workflow/actions", ct);
         Assert.Equal("WaitingHuman", actions.GetProperty("status").GetString());
-        Assert.True(actions.GetProperty("canTerminate").GetBoolean());
-        var target = actions.GetProperty("returnTargets")[0].GetProperty("stepId").GetString()!;
+        Assert.True(actions.GetProperty("canRunAgain").GetBoolean());
+        var before = (await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct)).GetProperty("checks").GetArrayLength();
 
-        // An officer has no workflow.control; the supervisor returns the run, which assesses the case again.
-        Assert.Equal(HttpStatusCode.Forbidden, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = target, reason = "Evidence was replaced" }, ct)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = "no-such-step", reason = "Evidence was replaced" }, ct)).StatusCode);
-        // ADR-085: no action on a case nobody claimed, whatever the role.
-        var unclaimed = await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = target, reason = "Evidence was replaced" }, ct);
-        Assert.Contains("claim-first", await unclaimed.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
-        (await supervisor.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/return", new { stepId = target, reason = "Evidence was replaced" }, ct)).EnsureSuccessStatusCode();
-        await PilotStack.WaitForAsync(
-            () => supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/workflow/run", ct),
-            r => r.GetProperty("run").GetProperty("status").GetString() == "WaitingHuman" && r.GetProperty("history").EnumerateArray().Any(h => h.GetProperty("outcome").GetString() == "returned"),
-            "run back at the human task");
+        // ADR-092: a reason and a claim, nothing else; the run goes through its checks again and comes back to the officer.
+        Task<HttpResponseMessage> AgainAsync(string reason) => officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/run-again", new { reason }, ct);
+        Assert.Contains("claim-first", await (await AgainAsync("The register was down")).Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+        (await officer.PostAsync($"/api/countries/JM/applications/{caseId}/open", null, ct)).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.BadRequest, (await AgainAsync(" ")).StatusCode);
+        (await AgainAsync("The register was down")).EnsureSuccessStatusCode();
+        var detail = await PilotStack.WaitForAsync(
+            () => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct),
+            d => d.GetProperty("checks").GetArrayLength() > before && d.GetProperty("summary").GetProperty("status").GetString() == "UnderReview" && d.GetProperty("summary").GetProperty("openTaskId").ValueKind == JsonValueKind.String,
+            "run back at the officer with new results");
+        Assert.Equal("mine", detail.GetProperty("claim").GetProperty("state").GetString()); // the officer keeps the case
 
-        // Terminated: no automatic outcome; a supervisor decides by hand.
-        Assert.Equal(HttpStatusCode.Conflict, (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/terminate", new { reason = "Policy changed during review" }, ct)).StatusCode);
-        (await supervisor.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        (await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/workflow/terminate", new { reason = "Policy changed during review" }, ct)).EnsureSuccessStatusCode();
-        actions = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/workflow/actions", ct);
-        Assert.Equal("Terminated", actions.GetProperty("status").GetString());
-        Assert.False(actions.GetProperty("canTerminate").GetBoolean());
-        var detail = await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}", ct);
-        Assert.Equal("UnderReview", detail.GetProperty("summary").GetProperty("status").GetString());
-        Assert.False(detail.TryGetProperty("allowedOutcomes", out var outcomes) && outcomes.ValueKind == JsonValueKind.Array);
-        (await supervisor.PostAsync($"/api/countries/JM/applications/{caseId}/claim", null, ct)).EnsureSuccessStatusCode();
-        var decided = await supervisor.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct);
+        var decided = await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/decision", new { outcome = "Grant", reasonCode = "criteria-met", reasonText = (string?)null }, ct);
         Assert.True(decided.IsSuccessStatusCode, await decided.Content.ReadAsStringAsync(ct));
         await TravellerFlow.WaitForStatusAsync(home, "JM", "Granted", ct);
-        Assert.Equal("Terminated", (await supervisor.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/workflow/run", ct)).GetProperty("run").GetProperty("status").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await AgainAsync("After the decision")).StatusCode);
     }
 }

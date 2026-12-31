@@ -7,10 +7,11 @@ import { P, HP, can } from '#lib/permissions.js';
 import type { ArrivingTrip, OurTravellerTrip } from '#lib/types.js';
 import type { PageServerLoad } from './$types';
 
-const statuses = ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime', 'WaitingEntryRight'];
+const statuses = ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime', 'WaitingEntryRight', 'NeedsOfficer', 'PassportChanged'];
 
 /**
- * OP item 16: Trip clearances. "Coming to us" (this country as destination, its own trip checks only) and "Our travellers"
+ * OP item 16, ADR-093: trips by arrival day, today to one month ahead unless other days are chosen; the service puts the
+ * ones an officer must decide first. "Coming to us" (this country as destination, its own trip checks only) and "Our travellers"
  * (this country as profile owner: its profile holders' requests to every destination, status only, audited at home).
  */
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -24,7 +25,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const destination = (url.searchParams.get('destination') ?? '').trim().toUpperCase().slice(0, 2);
 	const pageNumber = Math.max(1, Number(url.searchParams.get('page')) || 1);
 	const size = 50;
-	const { range, valid, from, to } = await listRange(url);
+	const { range, valid, from, to } = await listRange(url, true);
 	const base = { tab, tabs: { incoming, ours }, status, destination, range, paging: { page: pageNumber, size, total: 0 }, arriving: [] as ArrivingTrip[], travellers: [] as OurTravellerTrip[] };
 	if (!valid) return base;
 	const query = new URLSearchParams({ page: String(pageNumber), size: String(size), from, to });

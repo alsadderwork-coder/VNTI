@@ -5,6 +5,9 @@
 export const P = {
 	applicationsRead: 'applications.read',
 	applicationsDecide: 'applications.decide',
+	/** ADR-095: the country's own citizens, apart from the foreign applicants above. */
+	citizensRead: 'citizens.read',
+	citizensDecide: 'citizens.decide',
 	applicationsSupervise: 'applications.supervise',
 	authorisationsManage: 'authorisations.manage',
 	crossBorderRequest: 'cross-border.request',
@@ -39,9 +42,9 @@ export const HP = {
 
 /** What the built-in roles held before sign-in returned permissions; used only for a session cookie from before. */
 const legacy: Record<string, string[]> = {
-	officer: [P.applicationsRead, P.applicationsDecide, P.crossBorderRequest],
+	officer: [P.applicationsRead, P.applicationsDecide, P.citizensRead, P.citizensDecide, P.crossBorderRequest],
 	supervisor: [
-		P.applicationsRead, P.applicationsDecide, P.authorisationsManage, P.productsManage, P.verifiersManage, P.notificationsManage,
+		P.applicationsRead, P.applicationsDecide, P.citizensRead, P.citizensDecide, P.authorisationsManage, P.productsManage, P.verifiersManage, P.notificationsManage,
 		P.auditRead, P.reportsRead, P.crossBorderRequest, P.crossBorderDecide, P.integrationsManage
 	],
 	'country-admin': [
@@ -57,4 +60,13 @@ export function permissionsOf(account: Account): Set<string> {
 	return new Set(account.permissions ?? legacy[account.role] ?? []);
 }
 
-export const can = (account: Account, permission: string) => permissionsOf(account).has(permission);
+/** What the API opens an address with: the case permissions open with either kind, and the case itself is checked after. */
+const opensWith: Record<string, string> = { [P.applicationsRead]: P.citizensRead, [P.applicationsDecide]: P.citizensDecide };
+
+export const can = (account: Account, permission: string) => {
+	const held = permissionsOf(account);
+	return held.has(permission) || held.has(opensWith[permission] ?? permission);
+};
+
+/** Whether the person may decide a case of this kind (ADR-095). */
+export const mayDecide = (account: Account, kind: string | null | undefined) => permissionsOf(account).has(kind === 'citizens' ? P.citizensDecide : P.applicationsDecide);

@@ -42,6 +42,9 @@ public static class NationalSystem
     }
 }
 
+/// <summary>ADR-093: the question about unpaid fines: the passport and date of birth of the person who travels.</summary>
+public sealed record NationalFinesRequest(string? DocumentNumber, string? IssuingCountry, string? DateOfBirth);
+
 /// <summary>What a workflow HTTP step sends to the simulated national register (ADR-042 seed packs): case references and nationality only.</summary>
 public sealed record NationalCaseRequest(string? ApplicationNumber, string? Nationality);
 
@@ -100,6 +103,15 @@ public static class NationalRegister
     /// <summary>The destination's online arrival card: required, or already on file for half of the applications.</summary>
     public static object ArrivalCard(string country, NationalCaseRequest request) =>
         new { country = country.ToUpperInvariant(), status = Bucket(request.ApplicationNumber) % 2 == 0 ? "submitted" : "required" };
+
+    /// <summary>Unpaid fines, synthetic: a passport number that ends in 7 has one, every other has none.</summary>
+    public static object UnpaidFines(string country, NationalFinesRequest request)
+    {
+        var number = request.DocumentNumber?.Trim().ToUpperInvariant() ?? string.Empty;
+        return number.EndsWith('7')
+            ? new { unpaid = true, amount = (decimal?)100, currency = "USD", reference = $"SIM-FINE-{country.ToUpperInvariant()}-{Bucket(number):D2}" }
+            : new { unpaid = false, amount = (decimal?)null, currency = (string)null!, reference = (string)null! };
+    }
 
     private static int Bucket(string? value)
     {

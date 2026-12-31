@@ -34,7 +34,40 @@ public sealed record QueueQuery(
     string? Sort = null,
     bool Descending = false,
     int Page = 1,
-    int Size = 50);
+    int Size = 50,
+    string? Kind = null,
+    string? Shown = null);
+
+/// <summary>
+/// ADR-092: how the case stands for the person who opened its page. <paramref name="State"/> is one of
+/// <see cref="Mine"/>, <see cref="Other"/> (somebody holds it: read only), <see cref="Free"/> (nobody holds it) and
+/// <see cref="ReadOnly"/> (nothing on it waits for this person).
+/// </summary>
+/// <param name="ReleasedAt">When the claim ends without further activity; null when claims are not released here.</param>
+public sealed record CaseClaimView(string State, Identity.StaffRef? Holder = null, DateTimeOffset? ReleasedAt = null)
+{
+    public const string Mine = "mine";
+    public const string Other = "other";
+    public const string Free = "free";
+    public const string ReadOnly = "read-only";
+}
+
+/// <summary>ADR-092, ADR-094: what the list shows in place of the stored status, and may be filtered by.</summary>
+public static class ShownStatuses
+{
+    /// <summary>The traveller answered; nobody decided or asked again since.</summary>
+    public const string Resubmitted = "Resubmitted";
+
+    /// <summary>Somebody asked to suspend, reinstate or revoke the approval, and a supervisor has to agree.</summary>
+    public const string AwaitingSupervisor = "AwaitingSupervisor";
+    public const string Suspended = "Suspended";
+    public const string Revoked = "Revoked";
+
+    public static readonly IReadOnlyList<string> All = [Resubmitted, AwaitingSupervisor, Suspended, Revoked];
+
+    /// <summary>The statuses in which an answer still waits for the officer.</summary>
+    public static readonly IReadOnlyList<ApplicationStatus> Answered = [ApplicationStatus.InAssessment, ApplicationStatus.UnderReview];
+}
 
 public sealed partial class SvcCaseReview
 {
@@ -68,17 +101,33 @@ public sealed partial class SvcCaseReview
             throw ServiceProblemException.Invalid("risk-unknown", $"risk is one of {string.Join(", ", Core.Services.Assessments.RiskLevels.All)}");
         }
 
+        if (q.Shown is { Length: > 0 } wanted && !ShownStatuses.All.Contains(wanted))
+        {
+            throw ServiceProblemException.Invalid("status-unknown", $"the shown status is one of {string.Join(", ", ShownStatuses.All)}");
+        }
+
         var handling = (await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings();
         var now = timeProvider.GetUtcNow();
-        var range = DateRange.Parse(q.From, q.To, handling.Zone, now);
+        // ADR-094: a request that waits for a supervisor is found whatever the date range says.
+        var range = q.Shown == ShownStatuses.AwaitingSupervisor ? null : DateRange.Parse(q.From, q.To, handling.Zone, now);
 
         var session = unitOfWork.Session;
-        var query = session.Query<DestinationApplication>();
-        if (q.Status is not null)
+        var approvals = session.Query<Authorisation>();
+        var query = access.Visible(session.Query<DestinationApplication>(), CaseAccess.CheckKind(q.Kind));
+        if (!string.IsNullOrEmpty(q.Shown))
+        {
+            query = q.Shown switch
+            {
+                ShownStatuses.Resubmitted => query.Where(a => a.ResubmittedAt != null && (a.Status == ApplicationStatus.InAssessment || a.Status == ApplicationStatus.UnderReview)),
+                ShownStatuses.AwaitingSupervisor => query.Where(a => approvals.Any(x => x.ApplicationId == a.Id && x.PendingBy != null)),
+                ShownStatuses.Suspended => query.Where(a => approvals.Any(x => x.ApplicationId == a.Id && x.Status == AuthorisationStatus.Suspended)),
+                _ => query.Where(a => approvals.Any(x => x.ApplicationId == a.Id && x.Status == AuthorisationStatus.Revoked)),
+            };
+        }
+        else if (q.Status is not null)
         {
             query = query.Where(a => a.Status == q.Status);
         }
-
         else if (string.IsNullOrWhiteSpace(q.Number))
         {
             // ADR-083: an unpaid application is the traveller's draft. An officer finds it by its number or that status.
@@ -99,7 +148,8 @@ public sealed partial class SvcCaseReview
         if (!string.IsNullOrWhiteSpace(q.Number))
         {
             var number = q.Number.Trim().ToUpperInvariant();
-            query = query.Where(a => a.ApplicationNumber == number);
+            // ADR-094: the number of the approval finds its application too.
+            query = query.Where(a => a.ApplicationNumber == number || approvals.Any(x => x.ApplicationId == a.Id && x.AuthorisationNumber == number));
             searched.Add($"number {number}");
         }
 
@@ -160,11 +210,18 @@ public sealed partial class SvcCaseReview
         var ids = applications.Select(a => a.Id).ToList();
         var open = await session.Query<ReviewTask>().Where(t => ids.Contains(t.ApplicationId) && (t.Status == ReviewTaskStatus.Open || t.Status == ReviewTaskStatus.Claimed)).ToListAsync(cancellationToken);
         var names = await staff.NamesAsync(open.Select(t => t.ClaimedBy), cancellationToken);
+        var approved = ids.Count == 0 ? [] : await session.Query<Authorisation>().Where(x => ids.Contains(x.ApplicationId)).Select(x => new { x.ApplicationId, x.Status, x.PendingAction }).ToListAsync(cancellationToken);
         return (applications.Select(a =>
         {
             var tasks = open.Where(t => t.ApplicationId == a.Id).ToList();
             var claimedBy = tasks.Select(t => t.ClaimedBy).FirstOrDefault(c => c is not null);
-            return Summarise(a, CaseClaims.Shown(tasks), claimedBy) with { Claimant = claimedBy is null ? null : names[claimedBy] };
+            var approval = approved.FirstOrDefault(x => x.ApplicationId == a.Id);
+            return Summarise(a, CaseClaims.Shown(tasks), claimedBy) with
+            {
+                Claimant = claimedBy is null ? null : names[claimedBy],
+                ApprovalStatus = approval?.Status,
+                PendingAction = approval?.PendingAction,
+            };
         }).ToList(), total);
     }
 
@@ -257,21 +314,108 @@ public sealed partial class SvcCaseReview
         || await unitOfWork.Session.Query<ScreeningHit>().AnyAsync(h => h.ApplicationId == application.Id && h.Status == ScreeningHitStatus.Unresolved, cancellationToken)
         || await unitOfWork.Session.Query<TripCheck>().AnyAsync(c => c.ApplicationId == application.Id && c.Status == TripCheckStatus.AwaitingOfficer, cancellationToken);
 
-    private async Task ClaimTasksAsync(IEnumerable<ReviewTask> tasks, string actor, DateTimeOffset now, string? how, CancellationToken cancellationToken)
+    private async Task ClaimTasksAsync(IEnumerable<ReviewTask> tasks, string actor, DateTimeOffset now, string? how, CancellationToken cancellationToken, bool openedOnly = false)
     {
         foreach (var task in tasks)
         {
-            CaseClaims.Claim(task, actor, now);
+            CaseClaims.Claim(task, actor, now, openedOnly);
             await audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, "review-task.claimed", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(), Reason: how), cancellationToken);
         }
     }
 
-    /// <summary>Whether "Claim next" has a case to give this person; the queue shows the button only then (Ahmad, 25 December 2026).</summary>
-    public async Task<bool> CanClaimNextAsync(string actor, string role, CancellationToken cancellationToken)
+    /// <summary>
+    /// ADR-092: the person opened the page of a case. It is claimed for them when it waits for an officer, they may decide it
+    /// and nobody holds it; a supervisor only looks. A case they had opened before and done nothing on is let go of.
+    /// </summary>
+    public async Task<CaseClaimView> OpenAsync(Guid applicationId, string actor, string role, bool supervisor, CancellationToken cancellationToken)
     {
+        var session = unitOfWork.Session;
+        var application = await session.GetAsync<DestinationApplication>(applicationId, LockMode.Upgrade, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
+        var now = timeProvider.GetUtcNow();
+        foreach (var task in await session.Query<ReviewTask>().Where(t => t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy == actor && t.OpenedOnly && t.ApplicationId != applicationId).ToListAsync(cancellationToken))
+        {
+            CaseClaims.Release(task, now);
+            await audit.AppendAsync(session, new AuditEntry(actor, "review-task.released", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(), Reason: "opened another case; nothing was done on this one"), cancellationToken);
+        }
+
+        var open = await CaseClaims.OpenTasksAsync(session, applicationId, cancellationToken);
+        if (!supervisor && access.MayDecide(application.Nationality) && open.Count > 0 && open.All(t => t.Status == ReviewTaskStatus.Open))
+        {
+            var held = await HeldRolesAsync(actor, role, cancellationToken);
+            await ClaimTasksAsync(open.Where(t => MayTake(t, held)), actor, now, "opened the case", cancellationToken, openedOnly: true);
+        }
+
+        return await ClaimViewAsync(application, open, actor, role, cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-092: the person is still working on the page (<paramref name="edited"/>: they typed something). The page asks at
+    /// most once a minute, and an earlier note is not written again. The answer tells the page whether the claim still stands.
+    /// </summary>
+    public async Task<CaseClaimView> ActivityAsync(Guid applicationId, bool edited, string actor, string role, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.GetAsync<DestinationApplication>(applicationId, cancellationToken) ?? throw ServiceProblemException.NotFound("application");
+        var now = timeProvider.GetUtcNow();
+        var open = await CaseClaims.OpenTasksAsync(session, applicationId, cancellationToken);
+        var mine = open.Where(t => t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy == actor).ToList();
+        if (edited && mine.Any(t => t.OpenedOnly))
+        {
+            await CaseClaims.MarkWorkedOnAsync(session, applicationId, actor, cancellationToken);
+        }
+
+        if (mine.Any(t => t.LastActivityAt is not { } last || last < now.AddSeconds(-ActivitySeconds)))
+        {
+            await CaseClaims.TouchAsync(session, applicationId, actor, now, cancellationToken);
+            foreach (var task in mine)
+            {
+                await session.RefreshAsync(task, cancellationToken);
+            }
+        }
+
+        return await ClaimViewAsync(application, open, actor, role, cancellationToken);
+    }
+
+    private const int ActivitySeconds = 50;
+
+    /// <summary>Who holds the case, for the page of one of its trips (ADR-093).</summary>
+    public async Task<CaseClaimView> ClaimOfAsync(DestinationApplication application, string actor, string role, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(application);
+        return await ClaimViewAsync(application, await CaseClaims.OpenTasksAsync(unitOfWork.Session, application.Id, cancellationToken), actor, role, cancellationToken);
+    }
+
+    private async Task<CaseClaimView> ClaimViewAsync(DestinationApplication application, IReadOnlyList<ReviewTask> open, string actor, string role, CancellationToken cancellationToken)
+    {
+        if (open.FirstOrDefault(t => t.Status == ReviewTaskStatus.Claimed) is { } claimed)
+        {
+            var minutes = ((await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings()).ClaimReleaseMinutes;
+            DateTimeOffset? until = minutes == 0 ? null : (claimed.LastActivityAt ?? claimed.ClaimedAt ?? claimed.CreatedAt).AddMinutes(minutes);
+            return claimed.ClaimedBy == actor
+                ? new CaseClaimView(CaseClaimView.Mine, ReleasedAt: until)
+                : new CaseClaimView(CaseClaimView.Other, (await staff.NamesAsync([claimed.ClaimedBy], cancellationToken))[claimed.ClaimedBy!], until);
+        }
+
+        var may = access.MayDecide(application.Nationality) && (open.Count > 0
+            ? await MayTakeAnyAsync(open, actor, role, cancellationToken)
+            : await unitOfWork.Session.Query<WorkflowInstance>().AnyAsync(i => i.ApplicationId == application.Id, cancellationToken) && await MayControlAsync(application, cancellationToken));
+        return new CaseClaimView(may ? CaseClaimView.Free : CaseClaimView.ReadOnly);
+    }
+
+    /// <summary>Whether "Claim next" has a case to give this person; the queue shows the button only then (Ahmad, 25 December 2026).</summary>
+    public async Task<bool> CanClaimNextAsync(string actor, string role, CancellationToken cancellationToken, string? kind = null)
+    {
+        kind = CaseAccess.CheckKind(kind);
+        if (access.Decidable(kind).Count == 0)
+        {
+            return false;
+        }
+
+        var cases = access.DecidableOf(unitOfWork.Session.Query<DestinationApplication>(), kind);
         var held = await HeldRolesAsync(actor, role, cancellationToken);
         var any = held.Contains(Roles.Supervisor) || held.Contains(Roles.TechnicalAdmin);
         return await unitOfWork.Session.Query<ReviewTask>().AnyAsync(t => t.Status == ReviewTaskStatus.Open && (any || held.Contains(t.RequiredRole))
+            && cases.Any(a => a.Id == t.ApplicationId)
             && !unitOfWork.Session.Query<ReviewTask>().Any(h => h.ApplicationId == t.ApplicationId && h.Status == ReviewTaskStatus.Claimed), cancellationToken);
     }
 
@@ -280,14 +424,21 @@ public sealed partial class SvcCaseReview
     /// Two officers pressing at once never get the same case: the row is locked and a locked row is skipped.
     /// </summary>
     /// <returns>The application claimed, or null when nothing is waiting.</returns>
-    public async Task<Guid?> ClaimNextAsync(string actor, string role, CancellationToken cancellationToken)
+    public async Task<Guid?> ClaimNextAsync(string actor, string role, CancellationToken cancellationToken, string? kind = null)
     {
+        var kinds = access.Decidable(CaseAccess.CheckKind(kind));
+        if (kinds.Count == 0)
+        {
+            return null;
+        }
+
         var held = await HeldRolesAsync(actor, role, cancellationToken);
         var any = held.Contains(Roles.Supervisor) || held.Contains(Roles.TechnicalAdmin);
         var session = unitOfWork.Session;
         var roleFilter = any ? string.Empty : "AND t.required_role IN (:roles) ";
+        var kindFilter = kinds.Count > 1 ? string.Empty : kinds[0] == CaseKinds.Citizens ? "AND a.nationality = :own " : "AND a.nationality <> :own ";
         var sql = "SELECT CAST(t.id AS text) AS task_id FROM review_task t JOIN destination_application a ON a.id = t.application_id "
-            + $"WHERE t.status = 'Open' {roleFilter}"
+            + $"WHERE t.status = 'Open' {roleFilter}{kindFilter}"
             + "AND NOT EXISTS (SELECT 1 FROM review_task h WHERE h.application_id = t.application_id AND h.status = 'Claimed') "
             + "ORDER BY (a.decision_due_at IS NULL), a.decision_due_at, a.priority DESC, a.expedited DESC, a.received_at, a.id "
             + "LIMIT 1 FOR UPDATE OF t SKIP LOCKED";
@@ -295,6 +446,11 @@ public sealed partial class SvcCaseReview
         if (!any)
         {
             query.SetParameterList("roles", held.Distinct().ToArray());
+        }
+
+        if (kindFilter.Length > 0)
+        {
+            query.SetParameter("own", access.Own);
         }
 
         var found = await query.UniqueResultAsync<string?>(cancellationToken);
@@ -349,11 +505,14 @@ public sealed partial class SvcCaseReview
     {
         var task = await OpenTaskAsync(applicationId, cancellationToken);
         var accounts = await unitOfWork.Session.Query<UserAccount>().Where(a => a.Kind != AccountKind.Traveller && a.Active)
-            .Select(a => new { a.Id, a.DisplayName, a.Email, a.Role }).ToListAsync(cancellationToken);
+            .ToListAsync(cancellationToken);
+        var nationality = await unitOfWork.Session.Query<DestinationApplication>().Where(a => a.Id == applicationId).Select(a => a.Nationality).SingleAsync(cancellationToken);
         var result = new List<Identity.StaffRef>();
         foreach (var a in accounts)
         {
-            if (MayTake(task, await HeldRolesAsync(a.Id.ToString(), a.Role, cancellationToken)))
+            // ADR-095: only somebody who may decide this kind of case.
+            if (MayTake(task, await HeldRolesAsync(a.Id.ToString(), a.Role, cancellationToken))
+                && (await AccessResolver.EffectiveAsync(unitOfWork.Session, a, timeProvider.GetUtcNow(), cancellationToken)).Contains(access.DecidePermissionOf(nationality)))
             {
                 result.Add(new Identity.StaffRef(a.Id.ToString(), string.IsNullOrWhiteSpace(a.DisplayName) ? a.Email : a.DisplayName, a.Email));
             }
@@ -383,6 +542,13 @@ public sealed partial class SvcCaseReview
             throw ServiceProblemException.Invalid("assignee-role", $"this task needs the {task.RequiredRole} role");
         }
 
+        // ADR-095: the new holder must be allowed to decide this kind of case.
+        var nationality = await session.Query<DestinationApplication>().Where(a => a.Id == applicationId).Select(a => a.Nationality).SingleAsync(cancellationToken);
+        if (!(await AccessResolver.EffectiveAsync(session, account, timeProvider.GetUtcNow(), cancellationToken)).Contains(access.DecidePermissionOf(nationality)))
+        {
+            throw ServiceProblemException.Invalid("assignee-role", "this person may not decide this kind of case");
+        }
+
         // ADR-085: the whole case changes hands; a task the new holder may not take is open again.
         var now = timeProvider.GetUtcNow();
         foreach (var open in await CaseClaims.OpenTasksAsync(session, applicationId, cancellationToken))
@@ -408,12 +574,12 @@ public sealed partial class SvcCaseReview
     public async Task<int> ReleaseIdleClaimsAsync(CancellationToken cancellationToken)
     {
         var handling = (await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings();
-        if (handling.ClaimIdleHours is not { } hours)
+        if (handling.ClaimReleaseMinutes is not (> 0 and var minutes))
         {
             return 0;
         }
 
-        var cutoff = timeProvider.GetUtcNow().AddHours(-hours);
+        var cutoff = timeProvider.GetUtcNow().AddMinutes(-minutes);
         var session = unitOfWork.Session;
         var idle = await session.Query<ReviewTask>().Where(t => t.Status == ReviewTaskStatus.Claimed && (t.LastActivityAt ?? t.ClaimedAt ?? t.CreatedAt) < cutoff).Take(200).ToListAsync(cancellationToken);
         foreach (var task in idle)
@@ -421,7 +587,7 @@ public sealed partial class SvcCaseReview
             var previous = task.ClaimedBy;
             CaseClaims.Release(task, timeProvider.GetUtcNow());
             await audit.AppendAsync(session, new AuditEntry("system:claim-release", "review-task.released-idle", AuditOutcomes.Succeeded, TargetType: nameof(ReviewTask), TargetId: task.Id.ToString(),
-                Reason: $"claim of {previous} idle over {hours} hours"), cancellationToken);
+                Reason: $"claim of {previous} idle over {minutes} minutes"), cancellationToken);
         }
 
         return idle.Count;
