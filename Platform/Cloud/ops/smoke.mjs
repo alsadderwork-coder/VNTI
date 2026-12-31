@@ -140,7 +140,7 @@ if (homeCc && destinationCc) {
 		const nationality = nationalities[homeCc];
 		await call(`${home}/api/traveller/profile/personal`, { method: 'PUT', token, body: { givenNames: 'Synthetic', surname, dateOfBirth: '1991-03-03', nationality }, expect: [200, 204] });
 		await call(`${home}/api/traveller/profile/employer`, { method: 'PUT', token, body: { employer: { organisation: 'Synthetic Trading Co', role: '2', country: nationality, status: 'employed' } }, expect: [200, 204] });
-		await call(`${home}/api/traveller/profile/contact`, { method: 'PUT', token, body: { contact: { addressLine1: '1 Sample Street', city: 'Sample City', country: nationality, phone: '+18765550100' } }, expect: [200, 204] });
+		await call(`${home}/api/traveller/profile/contact`, { method: 'PUT', token, body: { contact: { addressLine1: '1 Sample Street', city: 'Sample City', cityNotListed: true, country: nationality, phone: '+18765550100' } }, expect: [200, 204] });
 		await call(`${home}/api/traveller/profile/documents`, { method: 'POST', token, body: { documentType: 'P', issuingCountry: nationality, number: `S${run}`.slice(0, 9).toUpperCase(), expiresOn: '2034-01-01' }, expect: [200, 201, 204] });
 		await call(`${home}/api/traveller/profile/verify-identity`, { method: 'POST', token, body: { faceToken: `face-smoke-${run}` }, expect: [200, 201, 202, 204] });
 		const profile = await call(`${home}/api/traveller/profile`, { token });
