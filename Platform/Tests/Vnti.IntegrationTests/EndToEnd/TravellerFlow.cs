@@ -34,7 +34,7 @@ internal static class TravellerFlow
     public static async Task StateWorkAndContactAsync(HttpClient home, CancellationToken ct)
     {
         (await home.PutAsJsonAsync("/api/traveller/profile/employer", new { employer = new { organisation = "Synthetic Trading Co", role = "2", country = "JAM", status = "employed" } }, ct)).EnsureSuccessStatusCode();
-        (await home.PutAsJsonAsync("/api/traveller/profile/contact", new { contact = new { addressLine1 = "1 Sample Street", city = "Sample City", country = "JAM", phone = "+18765550100" } }, ct)).EnsureSuccessStatusCode();
+        (await home.PutAsJsonAsync("/api/traveller/profile/contact", new { contact = new { addressLine1 = "1 Sample Street", city = "Sample City", cityNotListed = true, country = "JAM", phone = "+18765550100" } }, ct)).EnsureSuccessStatusCode();
     }
 
     /// <summary>ADR-086: the identity check a new application or a renewal needs first; before it, the service refuses.</summary>

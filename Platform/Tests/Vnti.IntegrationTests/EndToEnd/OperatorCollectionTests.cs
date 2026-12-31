@@ -101,6 +101,24 @@ public sealed class OperatorCollectionTests(PostgresFixture postgres)
         Assert.Equal(1, shown.GetProperty("version").GetInt32());
         Assert.Equal("Pre-cleared travel", shown.GetProperty("content").GetProperty("hero").GetProperty("title").GetProperty("en").GetString());
         Assert.Equal("warning", shown.GetProperty("content").GetProperty("notices")[0].GetProperty("level").GetString());
+
+        // ADR-098: terms are published with their version; an application that agreed to an older text is refused.
+        PilotStack.UseToken(home, await TravellerFlow.RegisterAndSignInAsync(home, stack.Client("simulators"), $"terms-{Guid.NewGuid():N}@example.test", ct));
+        async Task<string> ApplyAsync(int agreed) => await (await home.PostAsJsonAsync("/api/traveller/submissions", new { consentGiven = true, termsVersion = agreed, items = new[] { new { destination = "JM", productCode = "JM-PRECLEARANCE", expedited = false } } }, ct)).Content.ReadAsStringAsync(ct);
+        async Task PublishTermsAsync(string text, string note)
+        {
+            (await editor.PutAsJsonAsync("/operator/v1/staff/content/draft", new { terms = new { text = new Dictionary<string, string> { ["en"] = text } } }, ct)).EnsureSuccessStatusCode();
+            (await editor.PostAsJsonAsync("/operator/v1/staff/content/publish", new { changeNote = note }, ct)).EnsureSuccessStatusCode();
+            await sync.SyncOnceAsync(ct);
+        }
+
+        Assert.DoesNotContain("terms-changed", await ApplyAsync(0), StringComparison.Ordinal);
+        await PublishTermsAsync("## Fees\nFees are not refunded.", "Terms");
+        Assert.Contains("terms-changed", await ApplyAsync(0), StringComparison.Ordinal);
+        var terms = (await home.GetFromJsonAsync<JsonElement>("/shared-content", ct)).GetProperty("content").GetProperty("terms");
+        Assert.Equal(2, terms.GetProperty("version").GetInt32());
+        await PublishTermsAsync("## Fees\nFees are not refunded.", "The same terms again");
+        Assert.DoesNotContain("terms-changed", await ApplyAsync(2), StringComparison.Ordinal);
     }
 
     private static async Task<HttpClient> SignInAsync(HttpClient client, string email, CancellationToken ct)

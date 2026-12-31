@@ -2,6 +2,9 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
+using Vnti.Api.Common;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -32,6 +35,16 @@ public sealed class OfficerQueueTests(PostgresFixture postgres)
         var queue = await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?status=UnderReview", ct), q => q.GetArrayLength() == 1, "JM queue");
         var id = queue[0].GetProperty("id").GetGuid();
         var number = queue[0].GetProperty("applicationNumber").GetString();
+
+        // ADR-098: the number in the menu for this person; a citizen of another country is a foreign applicant.
+        async Task<(int Citizens, int Foreign, bool Late)> WaitingAsync(HttpClient who)
+        {
+            var waiting = await who.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications/waiting", ct);
+            return (waiting.GetProperty("citizens").GetProperty("count").GetInt32(), waiting.GetProperty("foreign").GetProperty("count").GetInt32(), waiting.GetProperty("foreign").GetProperty("late").GetBoolean());
+        }
+
+        Assert.Equal((0, 1, false), await WaitingAsync(officer));
+        Assert.Equal((0, 1, false), await WaitingAsync(supervisor));
 
         // Item 1: the range is checked on the server, whatever the page sent.
         var today = DateTime.UtcNow.Date;
@@ -84,6 +97,31 @@ public sealed class OfficerQueueTests(PostgresFixture postgres)
         Assert.False(await ClaimableAsync(officer));
         Assert.Equal(id, (await next.Content.ReadFromJsonAsync<JsonElement>(ct)).GetProperty("applicationId").GetGuid());
         Assert.Equal(HttpStatusCode.NoContent, (await supervisor.PostAsync("/api/countries/JM/applications/claim-next", null, ct)).StatusCode);
+        Assert.Equal((0, 1, false), await WaitingAsync(officer));
+        Assert.Equal((0, 0, false), await WaitingAsync(supervisor)); // a colleague holds it
+
+        // ADR-098: the time to decide is over: the number turns red, the supervisors are told once, nothing is decided.
+        await using (var connection = new NpgsqlConnection(stack.NodeDatabases["JM"]))
+        {
+            await connection.OpenAsync(ct);
+            await using var late = new NpgsqlCommand("UPDATE destination_application SET decision_due_at = now() - interval '1 minute', decision_warn_at = now() - interval '1 hour'", connection);
+            Assert.Equal(1, await late.ExecuteNonQueryAsync(ct));
+        }
+
+        Assert.Equal((0, 1, true), await WaitingAsync(officer));
+        var jobs = stack.Nodes["JM"].Services.GetRequiredService<NodeJobsWorker>();
+        await jobs.RunOnceAsync(ct);
+        await jobs.RunOnceAsync(ct);
+        var told = (await supervisor.GetFromJsonAsync<JsonElement>("/api/countries/JM/staff-notifications", ct)).ToString();
+        Assert.Equal(2, told.Split("decision-late").Length);
+        Assert.DoesNotContain("decision-late", (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/staff-notifications", ct)).ToString(), StringComparison.Ordinal);
+
+        // ADR-098: the small picture of a file on the case page.
+        var photo = (await officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{id}", ct)).GetProperty("photos")[0].GetProperty("id").GetGuid();
+        var picture = await officer.GetAsync($"/api/countries/JM/applications/{id}/attachments/{photo}/picture", ct);
+        Assert.True(picture.StatusCode is HttpStatusCode.OK or HttpStatusCode.NotFound, picture.StatusCode.ToString());
+        Assert.Equal(HttpStatusCode.NotFound, (await officer.GetAsync($"/api/countries/JM/applications/{id}/attachments/{Guid.NewGuid()}/picture", ct)).StatusCode);
+
         var mine = await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications?view=mine", ct);
         var claimant = Assert.Single(mine.EnumerateArray()).GetProperty("claimant");
         // Item 8: the claimant by name and email, not by account id.

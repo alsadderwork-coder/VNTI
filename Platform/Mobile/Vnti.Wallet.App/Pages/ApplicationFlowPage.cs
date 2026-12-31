@@ -377,6 +377,11 @@ public sealed class ApplicationFlowPage : LivePage
         // What is due now: the first approver's fee, and of a chosen country that charges one. The country's own quote decides.
         var fees = ApplicationRules.FeesOf(data.First, data.Chosen, data.Nationality);
         rows.AddRange(fees.Select(f => Ui.Row(fees.Count > 1 ? $"{L.T("flow.fee")} · {Countries.Name(f.Country)}" : L.T("flow.fee"), L.Money(f.Amount, f.Currency), bold: true)));
+        if (fees.Count > 0)
+        {
+            rows.Add(new Label { Text = L.T("apply.noRefund"), FontAttributes = FontAttributes.Bold, FontSize = 14 });
+        }
+
         if (data.Replaces)
         {
             rows.Add(Ui.Notice(null, L.T("applications.draft.replaces"), "Warning"));
