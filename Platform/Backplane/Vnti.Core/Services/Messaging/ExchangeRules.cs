@@ -29,6 +29,7 @@ public static class ExchangeRules
         [MessageTypes.CountryRequestWithdrawn] = Permissions.ExchangeDataRequests,
         [MessageTypes.DataAccessResponse] = Permissions.ExchangeDataRequests,
         [MessageTypes.TripDeclared] = Permissions.ExchangeTrips,
+        [MessageTypes.TripCancelled] = Permissions.ExchangeTrips,
         [MessageTypes.TripCheckResult] = Permissions.ExchangeTrips,
         [MessageTypes.EntryRightRequested] = Permissions.ExchangeTrips,
         [MessageTypes.EntryRightStatus] = Permissions.ExchangeTrips,

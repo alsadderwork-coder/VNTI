@@ -9,6 +9,7 @@ using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Messaging;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.Services.Audit;
+using Vnti.Infra.Services.Exchange;
 using Vnti.Infra.Settings;
 
 namespace Vnti.Infra.Services.Workflow;
@@ -46,9 +47,12 @@ public sealed record LookupImportResult(IReadOnlyList<string> Created, IReadOnly
 /// copied in, ADR-059), so the library changes freely and never changes a submitted or published version. Items are
 /// never deleted: an end date retires one.
 /// </summary>
-public sealed class SvcCountryLookups(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, TimeProvider timeProvider)
+public sealed class SvcCountryLookups(UnitOfWork unitOfWork, SvcAudit audit, NodeSettings node, SvcCountryProfile profile, TimeProvider timeProvider)
 {
     public const int MaxLookups = 200;
+
+    /// <summary>ADR-098: the lookup the travellers' address form offers for this country; a change of it is published to every home service.</summary>
+    public const string Cities = "cities";
 
     /// <summary>Labels and names need text in this language; the others are optional.</summary>
     public const string DefaultLanguage = ContentLanguages.Default;
@@ -144,6 +148,7 @@ public sealed class SvcCountryLookups(UnitOfWork unitOfWork, SvcAudit audit, Nod
         Touch(lookup, actor);
         await AuditAsync(actor, "lookup.item-added", lookup.Code, itemCode, cancellationToken);
         await unitOfWork.Session.FlushAsync(cancellationToken);
+        await PublishAsync(lookup.Code, cancellationToken);
         return await ToViewAsync(lookup, cancellationToken);
     }
 
@@ -169,6 +174,7 @@ public sealed class SvcCountryLookups(UnitOfWork unitOfWork, SvcAudit audit, Nod
         Touch(lookup, actor);
         await AuditAsync(actor, "lookup.item-updated", lookup.Code, item.Code, cancellationToken);
         await unitOfWork.Session.FlushAsync(cancellationToken);
+        await PublishAsync(lookup.Code, cancellationToken);
         return await ToViewAsync(lookup, cancellationToken);
     }
 
@@ -186,6 +192,7 @@ public sealed class SvcCountryLookups(UnitOfWork unitOfWork, SvcAudit audit, Nod
             Touch(lookup, actor);
             await AuditAsync(actor, "lookup.item-retired", lookup.Code, item.Code, cancellationToken);
             await unitOfWork.Session.FlushAsync(cancellationToken);
+            await PublishAsync(lookup.Code, cancellationToken);
         }
 
         return await ToViewAsync(lookup, cancellationToken);
@@ -308,10 +315,23 @@ public sealed class SvcCountryLookups(UnitOfWork unitOfWork, SvcAudit audit, Nod
         }
 
         await session.FlushAsync(cancellationToken);
+        if (created.Concat(merged).Contains(Cities, StringComparer.Ordinal))
+        {
+            await PublishAsync(Cities, cancellationToken);
+        }
+
         return new LookupImportResult(created, merged, skipped);
     }
 
-    private static bool IsActive(CountryLookupItem item, DateTimeOffset now) => item.ActiveFrom <= now && (item.ActiveTo is null || item.ActiveTo > now);
+    private async Task PublishAsync(string code, CancellationToken cancellationToken)
+    {
+        if (code == Cities)
+        {
+            await profile.PublishAsync(cancellationToken);
+        }
+    }
+
+    internal static bool IsActive(CountryLookupItem item, DateTimeOffset now) => item.ActiveFrom <= now && (item.ActiveTo is null || item.ActiveTo > now);
 
     private static IEnumerable<CountryLookupItem> Ordered(IEnumerable<CountryLookupItem> items) => items.OrderBy(i => i.SortIndex).ThenBy(i => i.Code, StringComparer.Ordinal);
 
@@ -429,7 +449,7 @@ public sealed class SvcCountryLookups(UnitOfWork unitOfWork, SvcAudit audit, Nod
 
     private static LocalText Name(CountryLookup lookup) => JsonSerializer.Deserialize<LocalText>(lookup.NameJson, ProductDefinition.JsonOptions) ?? [];
 
-    private static LocalText Label(CountryLookupItem item) => JsonSerializer.Deserialize<LocalText>(item.LabelJson, ProductDefinition.JsonOptions) ?? [];
+    internal static LocalText Label(CountryLookupItem item) => JsonSerializer.Deserialize<LocalText>(item.LabelJson, ProductDefinition.JsonOptions) ?? [];
 
     private Task AuditAsync(string actor, string action, string code, string? detail, CancellationToken cancellationToken) =>
         audit.AppendAsync(unitOfWork.Session, new AuditEntry(actor, action, AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(CountryLookup), TargetId: code, Reason: detail), cancellationToken);

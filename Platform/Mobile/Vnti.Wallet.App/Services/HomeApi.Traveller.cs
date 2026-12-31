@@ -102,6 +102,9 @@ public sealed partial class HomeApi
     /// <summary>ADR-073: notices, questions and home texts the operator published; null before any.</summary>
     public Task<SharedContentView?> SharedContentAsync(CancellationToken ct, bool quiet = false) => PublicAsync<SharedContentView>("/shared-content", ct, quiet);
 
+    /// <summary>ADR-098: the cities each member country lists for the address form, by its passport code.</summary>
+    public async Task<IReadOnlyDictionary<string, List<City>>> CitiesAsync(CancellationToken ct) => await PublicAsync<Dictionary<string, List<City>>>("/cities", ct) ?? [];
+
     /// <summary>ADR-037: the destinations' keys for sealed answers.</summary>
     public async Task<AnswerKeys> AnswerKeysAsync(CancellationToken ct) => await PublicAsync<AnswerKeys>("/answer-keys", ct) ?? new AnswerKeys(false, []);
 
@@ -110,19 +113,20 @@ public sealed partial class HomeApi
     /// <summary>ADR-049: whether the home country approves first, or the country that holds the profile.</summary>
     public Task<FirstApprovalPreview> FirstApprovalAsync(CancellationToken ct) => GetAsync<FirstApprovalPreview>("/api/traveller/submissions/first-approval", ct);
 
-    public Task SubmitAsync(IReadOnlyList<SubmissionItem> items, IReadOnlyDictionary<string, string>? homeAnswers, CancellationToken ct) =>
-        SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/submissions", new { items, consentGiven = true, homeAnswers }, ct);
+    /// <param name="termsVersion">ADR-098: the version of the terms the traveller agreed to, here and below.</param>
+    public Task SubmitAsync(IReadOnlyList<SubmissionItem> items, IReadOnlyDictionary<string, string>? homeAnswers, int termsVersion, CancellationToken ct) =>
+        SendAsync<JsonNode>(HttpMethod.Post, "/api/traveller/submissions", new { items, consentGiven = true, homeAnswers, termsVersion }, ct);
 
     /// <summary>ADR-051: the traveller's applications, each with its country lines.</summary>
     public Task<List<SubmissionView>> SubmissionsAsync(CancellationToken ct, bool quiet = false) => GetAsync<List<SubmissionView>>("/api/traveller/submissions", ct, quiet);
 
     /// <summary>ADR-051 decision 3: add countries to the open application; only the new countries decide.</summary>
-    public Task AddCountriesAsync(Guid submissionId, IReadOnlyList<SubmissionItem> items, CancellationToken ct) =>
-        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/countries", new { items, consentGiven = true }, ct);
+    public Task AddCountriesAsync(Guid submissionId, IReadOnlyList<SubmissionItem> items, int termsVersion, CancellationToken ct) =>
+        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/countries", new { items, consentGiven = true, termsVersion }, ct);
 
     /// <summary>ADR-051 decision 4: renew the given country lines of the application at once.</summary>
-    public Task RenewApplicationAsync(Guid submissionId, IReadOnlyList<Guid> applications, CancellationToken ct) =>
-        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/renew", new { consentGiven = true, applications }, ct);
+    public Task RenewApplicationAsync(Guid submissionId, IReadOnlyList<Guid> applications, int termsVersion, CancellationToken ct) =>
+        SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/renew", new { consentGiven = true, applications, termsVersion }, ct);
 
     /// <summary>ADR-083: drops an application that was not paid yet.</summary>
     public Task DiscardAsync(Guid submissionId, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Post, $"/api/traveller/submissions/{submissionId}/discard", null, ct);

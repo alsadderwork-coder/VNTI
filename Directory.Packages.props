@@ -10,6 +10,8 @@
     <PackageVersion Include="Npgsql" Version="10.0.4" />
     <!-- ADR-058: S3 client for RustFS, as AMAN uses -->
     <PackageVersion Include="AWSSDK.S3" Version="4.1.100" />
+    <!-- ADR-098: the first page of a PDF as a small picture on the case page. MIT; brings PDFium and SkiaSharp. -->
+    <PackageVersion Include="PDFtoImage" Version="6.1.0" />
     <!-- Structured logging in Infra services without referencing ASP.NET Core -->
     <PackageVersion Include="Microsoft.Extensions.Logging.Abstractions" Version="10.0.16" />
     <!-- Tokens and JWS (ADR-020, federation envelope) -->

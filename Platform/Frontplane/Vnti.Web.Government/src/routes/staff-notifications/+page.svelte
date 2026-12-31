@@ -14,6 +14,10 @@
 	let { data, form }: PageProps = $props();
 	const { t, f: fmt } = $derived(i18n(page.data.locale));
 	/** ADR-097: about the CSCA trust store, not a case; the message holds who, how many and which countries. */
+	const known = (n: { code?: string | null; message: string }) => {
+		const text = n.code ? t(`sn.code.${n.code}` as never) : '';
+		return text && text !== `sn.code.${n.code}` ? text : n.message;
+	};
 	const trust = (n: { code?: string | null }) => !!n.code?.startsWith('trust-store-');
 </script>
 
@@ -40,7 +44,7 @@
 						<input type="hidden" name="applicationId" value={n.applicationId ?? ''} />
 						<span class={['mt-1.5 size-2 shrink-0 rounded-full', n.readAt ? 'bg-transparent' : 'bg-primary']} aria-hidden="true"></span>
 						<div class="min-w-0 flex-1 space-y-1">
-							<p class={n.readAt ? 'text-muted-foreground' : 'font-medium'}>{trust(n) ? t(`sn.code.${n.code}` as never) : n.message}</p>
+							<p class={n.readAt ? 'text-muted-foreground' : 'font-medium'}>{known(n)}</p>
 							{#if trust(n)}<p class="text-sm"><bdi>{n.message}</bdi></p>{/if}
 							<p class="text-xs text-muted-foreground">
 								{#if n.applicationNumber}<span class="font-mono" dir="ltr">{n.applicationNumber}</span> · {/if}{fmt.dateTime(n.createdAt)}

@@ -1,7 +1,7 @@
 namespace Vnti.Wallet.App.Pages;
 
 /// <summary>
-/// The combined card (ADR-028): every valid authorisation in one view, each still signed by its own destination.
+/// The combined card (ADR-028, ADR-098): the issued card, turned with its button, and what can be done with it.
 /// The moving watermark and the refresh time make a photo of an old screen easier to spot; screenshots are
 /// blocked app-wide (FLAG_SECURE in MainActivity). This view is not a travel document.
 /// </summary>
@@ -19,10 +19,7 @@ public sealed class CardPage : LivePage
         _home = home;
         _time = time;
         Title = L.T("nav.card");
-        var grid = new Grid();
-        grid.Children.Add(Pulled(_content));
-        grid.Children.Add(_watermark);
-        Content = grid;
+        Content = Pulled(_content);
     }
 
     protected override void OnAppearing()
@@ -44,6 +41,7 @@ public sealed class CardPage : LivePage
     protected override async Task LoadAsync()
     {
         var card = await _home.CardAsync(CancellationToken.None);
+        (_watermark.Parent as Layout)?.Children.Remove(_watermark);
         _content.Children.Clear();
         foreach (var view in card is null ? None() : Views(card))
         {
@@ -56,55 +54,22 @@ public sealed class CardPage : LivePage
         Ui.Empty(L.T("card.noProfile"), Ui.Pressed(new Button { Text = L.T("nav.profile") }, () => Shell.Current.GoToAsync(AppShell.Profile))),
     ];
 
+    /// <summary>The card and what can be done with it; nothing on it is repeated below (ADR-098).</summary>
     private IEnumerable<IView> Views(CombinedCard card)
     {
-        if (card.Card is { } issued)
+        if (card.Card is not { } issued)
         {
-            // ADR-035: the card number and validity from the home service, on VNTI's own card design.
-            yield return Ui.SectionTitle(L.T("card.issued.title"));
-            yield return CardFace.Of(_home, card, issued);
-            yield return Back(card);
-            if (issued.PhoneWallet && card.Destinations.Count > 0 && DeviceInfo.Current.Platform == DevicePlatform.Android)
-            {
-                yield return PhoneWallet();
-            }
-
-            foreach (var view in Printed(issued))
-            {
-                yield return view;
-            }
+            return [Ui.Empty(L.T("card.none"))];
         }
 
-        var passport = card.DocumentNumberMasked is { } number
-            ? $"{L.T("card.passport")}: {Countries.Name(card.DocumentIssuingCountry)} {number}{(card.DocumentExpiresOn is { } expires ? $" · {L.Date(expires)}" : string.Empty)}"
-            : string.Empty;
-        yield return Ui.Card(
-            Ui.Heading($"{card.Surname}, {card.GivenNames}"),
-            Ui.Note($"{L.T("card.born", ("when", L.Date(card.DateOfBirth)))} · {Countries.Name(card.Nationality)}"),
-            Ui.Note(passport));
-        if (card.Destinations.Count == 0)
+        List<IView> views = [new Grid { Children = { new CardFace(_home, card, issued, turns: true), _watermark } }];
+        if (issued.PhoneWallet && card.Destinations.Count > 0 && DeviceInfo.Current.Platform == DevicePlatform.Android)
         {
-            yield return Ui.Note(L.T("card.none"));
+            views.Add(PhoneWallet());
         }
 
-        foreach (var d in card.Destinations)
-        {
-            var until = d.ValidUntil is { } at ? L.T("card.until", ("when", L.Date(at))) : string.Empty;
-            yield return d.FastTrack
-                ? Ui.Card(Ui.TitleWithChip(Countries.Name(d.Destination), L.T("card.fastTrack"), "Success"), Ui.Note($"{d.ProductCode} · {d.AuthorisationReference}"), Ui.Note(until), Ui.Note(d.FastTrackLanes ?? string.Empty))
-                : Ui.Card(Ui.SectionTitle(Countries.Name(d.Destination)), Ui.Note($"{d.ProductCode} · {d.AuthorisationReference}"), Ui.Note(until));
-        }
-
-        yield return Ui.Note(L.T("card.lead"));
-        yield return Ui.Note(L.T("card.note", ("when", L.DateTime(card.GeneratedAt))));
+        return [.. views, .. Printed(issued)];
     }
-
-    private static Border Back(CombinedCard card) => Ui.Card(
-    [
-        Ui.SectionTitle(L.T("card.issued.back")),
-        .. card.Destinations.Select(d => Ui.Row(d.FastTrack ? $"{Countries.Name(d.Destination)} · {L.T("card.fastTrack")}" : Countries.Name(d.Destination), d.ValidUntil is { } until ? L.Date(until) : string.Empty)),
-        Ui.Note(L.T("card.issued.backNote")),
-    ]);
 
     /// <summary>ADR-082: says what Google will receive, then opens Google Wallet with the card in the link.</summary>
     private ImageButton PhoneWallet()
@@ -130,26 +95,14 @@ public sealed class CardPage : LivePage
         return add;
     }
 
-    /// <summary>The printed card, where the country prints one: each order, its state and its address, and a new order once every country has decided.</summary>
+    /// <summary>The printed card, where the country prints one: each order and its state, and a new order once every country has decided.</summary>
     private IEnumerable<IView> Printed(IssuedCard issued)
     {
-        if (!issued.PhysicalCards)
-        {
-            yield return Ui.Note(L.T("card.issued.walletOnly"));
-            yield break;
-        }
-
-        if (issued.PrintOrders.Count == 0)
-        {
-            yield return Ui.Note(L.T("card.issued.noOrders"));
-        }
-
         foreach (var order in issued.PrintOrders.OrderByDescending(o => o.RequestedAt))
         {
             yield return Ui.Card(
                 Ui.TitleWithChip(L.T(order.Reason == "reprint" ? "card.issued.reprint" : "card.issued.firstIssue", ("version", order.CardVersion)), L.T($"card.print.{order.Status}"), Ui.ToneOf(order.Status)),
-                Ui.Note(order.Detail is { } detail ? $"{L.DateTime(order.UpdatedAt)} · {detail}" : L.DateTime(order.UpdatedAt)),
-                Ui.Note(order.Delivery is { } to ? L.T("card.order.to", ("address", L.Join([to.AddressLine1, to.City, Countries.Name(to.Country)]))) : string.Empty));
+                Ui.Note(order.Detail is { } detail ? $"{L.DateTime(order.UpdatedAt)} · {detail}" : L.DateTime(order.UpdatedAt)));
         }
 
         if (issued.OrderBlocked == "undecided")
@@ -159,9 +112,9 @@ public sealed class CardPage : LivePage
 
         if (issued.CanOrder)
         {
-            var order = new Button { Text = L.T("card.order.button") };
+            var order = new Button { Text = L.T("card.order.button"), Style = Ui.Style("SecondaryButton") };
             order.Clicked += async (_, _) => await Ui.RunAsync(this, order, async () =>
-                await Navigation.PushAsync(new CardOrderPage(_home, await _home.ProfileAsync(CancellationToken.None), issued.PrintOrders.Count > 0)));
+                await Navigation.PushAsync(new CardOrderPage(_home, await _home.ProfileAsync(CancellationToken.None), await _home.CitiesAsync(CancellationToken.None), issued.PrintOrders.Count > 0)));
             yield return order;
         }
     }

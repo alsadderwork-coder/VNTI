@@ -37,12 +37,12 @@ public sealed class DataPage : LivePage
             await File.WriteAllBytesAsync(HomeApi.ExportFile, content);
             await Share.Default.RequestAsync(new ShareFileRequest(L.T("data.download.title"), new ShareFile(HomeApi.ExportFile, "application/json")));
         });
-        return Ui.Card(Ui.SectionTitle(L.T("data.download.title")), Ui.Note(L.T("data.download.lead")), button);
+        return Ui.Card(Ui.SectionTitle(L.T("data.download.title")), button);
     }
 
     private static Border Log(IReadOnlyList<DisclosureView> disclosures)
     {
-        List<IView> rows = [Ui.SectionTitle(L.T("data.log.title")), Ui.Note(L.T("data.log.lead"))];
+        List<IView> rows = [Ui.SectionTitle(L.T("data.log.title"))];
         if (disclosures.Count == 0)
         {
             rows.Add(Ui.Note(L.T("data.log.none")));
@@ -108,7 +108,7 @@ public sealed class DataPage : LivePage
             Ui.Toast(L.T("data.request.sent"));
             await LoadAgainAsync();
         });
-        return Ui.Card(Ui.SectionTitle(L.T("data.request.title")), Ui.Note(L.T("data.request.lead")), FormField.Choice(L.T("data.request.kind"), kind), corrections, deletion, reasonField, send);
+        return Ui.Card(Ui.SectionTitle(L.T("data.request.title")), FormField.Choice(L.T("data.request.kind"), kind), corrections, deletion, reasonField, send);
     }
 
     private static VerticalStackLayout Line(DataRequestView r)

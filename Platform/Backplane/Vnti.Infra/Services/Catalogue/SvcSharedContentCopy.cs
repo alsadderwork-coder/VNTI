@@ -29,7 +29,7 @@ public sealed class OperatorContentSource(Uri? baseUrl, ECDsa? key)
 /// ADR-073 decision 6: the home service keeps the latest operator content whose signature verifies against the pinned
 /// key, and serves it to its traveller portal with this country's hidden sections removed and its own notice first.
 /// </summary>
-public sealed class SvcSharedContentCopy(UnitOfWork unitOfWork, OperatorContentSource source, HomeSharedContentOptions options, TimeProvider timeProvider)
+public sealed class SvcSharedContentCopy(UnitOfWork unitOfWork, OperatorContentSource source, HomeSharedContentOptions options, CatalogueCache cache, TimeProvider timeProvider)
 {
     /// <summary>Stores a fetched bundle when it verifies and is newer; returns the stored version or null when refused.</summary>
     public async Task<int?> AcceptAsync(string bundle, CancellationToken cancellationToken)
@@ -57,6 +57,7 @@ public sealed class SvcSharedContentCopy(UnitOfWork unitOfWork, OperatorContentS
         copy.SignedBundle = bundle;
         copy.PublishedAt = payload.PublishedAt;
         copy.FetchedAt = timeProvider.GetUtcNow();
+        unitOfWork.AfterCommit(cache.InvalidateTermsAsync);
         return copy.VersionNumber;
     }
 

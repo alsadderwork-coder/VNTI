@@ -89,6 +89,8 @@ export interface SharedContent {
 	questions?: { question?: LocalText | null; answer?: LocalText | null }[] | null;
 	notices?: { title?: LocalText | null; text?: LocalText | null; level: string }[] | null;
 	potentialCountries?: unknown;
+	/** ADR-098: plain text; the version is the content version it was first published with. */
+	terms?: { text?: LocalText | null; version?: number } | null;
 }
 
 export interface ContentVersion {

@@ -1,0 +1,175 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "aba",
+          "label": {
+            "en": "Aba",
+            "ar": "آبا"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "abeokuta",
+          "label": {
+            "en": "Abeokuta",
+            "ar": "أبيوكوتا"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "abuja",
+          "label": {
+            "en": "Abuja",
+            "ar": "أبوجا"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "benin-city",
+          "label": {
+            "en": "Benin City",
+            "ar": "بنين سيتي"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "enugu",
+          "label": {
+            "en": "Enugu",
+            "ar": "إينوغو"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ibadan",
+          "label": {
+            "en": "Ibadan",
+            "ar": "إبادان"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ilorin",
+          "label": {
+            "en": "Ilorin",
+            "ar": "إيلورين"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "jos",
+          "label": {
+            "en": "Jos",
+            "ar": "جوس"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kaduna",
+          "label": {
+            "en": "Kaduna",
+            "ar": "كادونا"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kano",
+          "label": {
+            "en": "Kano",
+            "ar": "كانو"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lagos",
+          "label": {
+            "en": "Lagos",
+            "ar": "لاغوس"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "maiduguri",
+          "label": {
+            "en": "Maiduguri",
+            "ar": "مايدوغوري"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "oyo",
+          "label": {
+            "en": "Oyo",
+            "ar": "أويو"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "port-harcourt",
+          "label": {
+            "en": "Port Harcourt",
+            "ar": "بورت هاركورت"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "sokoto",
+          "label": {
+            "en": "Sokoto",
+            "ar": "سوكوتو"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "zaria",
+          "label": {
+            "en": "Zaria",
+            "ar": "زاريا"
+          },
+          "sortIndex": 15,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

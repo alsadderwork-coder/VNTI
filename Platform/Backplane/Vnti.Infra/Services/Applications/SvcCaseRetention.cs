@@ -115,6 +115,7 @@ public sealed class SvcCaseRetention(UnitOfWork unitOfWork, SvcAudit audit, SvcC
         foreach (var attachment in await session.Query<CaseAttachment>().Where(a => a.ApplicationId == applicationId && (a.ContentProtected != null || a.ContentKey != null)).ToListAsync(cancellationToken))
         {
             await documents.RemoveAsync(attachment, cancellationToken);
+            attachment.PictureProtected = null;
         }
 
         await audit.AppendAsync(session, new AuditEntry(Actor, "retention.case-content-redacted", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(DestinationApplication), TargetId: applicationId.ToString(), Reason: $"case-content after {options.CaseContentDays} days"), cancellationToken);

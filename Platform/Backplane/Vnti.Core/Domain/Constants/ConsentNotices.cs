@@ -25,6 +25,9 @@ public static class ConsentNotices
     /// <summary>ADR-097 (31 December 2026): the text above, and that one's own country receives the employment, the address and the phone with its approval.</summary>
     public const string SubmissionHomeDetails = "submission-2026-12-31";
 
+    /// <summary>ADR-098 (31 December 2026): one short line for the terms and the sharing; what is shared stands in the terms, whose version the record keeps.</summary>
+    public const string SubmissionWithTerms = "submission-2026-12-31-terms";
+
     /// <summary>The text shown today.</summary>
-    public const string Submission = SubmissionHomeDetails;
+    public const string Submission = SubmissionWithTerms;
 }

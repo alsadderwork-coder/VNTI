@@ -48,7 +48,9 @@ public sealed class ApplicationFlowPage : LivePage
         var first = _api.FirstApprovalAsync(ct);
         var uploads = _api.AttachmentsAsync(ct);
         var employer = _api.EmployerAsync(ct);
-        await Task.WhenAll(profile, catalogue, countries, first, uploads, employer);
+        var cities = _api.CitiesAsync(ct);
+        var shared = _api.SharedContentAsync(ct);
+        await Task.WhenAll(profile, catalogue, countries, first, uploads, employer, cities, shared);
         MemberDirectory.Take(await countries);
         var draft = await FlowDraft.ReadAsync();
         if (!_started && (await profile).IdentityCheckDue && draft.Countries.Count == 0)
@@ -59,7 +61,7 @@ public sealed class ApplicationFlowPage : LivePage
 
         _started = true;
         Show(new Data(await profile, ApplicationRules.Offered(await catalogue, await countries, await first), ApplicationRules.WithheldBy(await countries, AppSettings.HomeCountry),
-            await first, await uploads, await employer, draft, submissions.Any(s => s.IsDraft)));
+            await first, await uploads, await employer, draft, submissions.Any(s => s.IsDraft), await cities, (await shared)?.Content.Terms));
     }
 
     private void Show(Data data)
@@ -71,7 +73,7 @@ public sealed class ApplicationFlowPage : LivePage
         _asked = Steps[step];
         _keep = static () => Task.FromResult(true);
         _body.Children.Clear();
-        _body.Children.Add(Ui.Hero(L.T("flow.title"), null, L.T("flow.lead")));
+        _body.Children.Add(Ui.Hero(L.T("flow.title"), null, null));
         _body.Children.Add(StepBar(done, step, firstOpen));
         IEnumerable<IView> views = Steps[step] switch
         {
@@ -170,12 +172,6 @@ public sealed class ApplicationFlowPage : LivePage
         List<IView> rows =
         [
             Ui.SectionTitle(L.T("flow.countries.title")),
-            Ui.Note(data.First.Kind switch
-            {
-                "home" => L.T("apply.first.home", ("country", Countries.Name(data.First.Country))),
-                "primary" => L.T("apply.first.host", ("country", Countries.Name(data.First.Country))),
-                _ => L.T("flow.countries.lead"),
-            }),
         ];
         foreach (var item in data.Offered)
         {
@@ -224,31 +220,29 @@ public sealed class ApplicationFlowPage : LivePage
 
     private IEnumerable<IView> Requirements(Data data)
     {
-        var documents = new DocumentsSection(this, _api, data.Documents(), data.Uploads, L.T("flow.docs.title"), L.T("flow.docs.lead"), L.T("flow.docs.none"));
+        var documents = new DocumentsSection(this, _api, data.Documents(), data.Uploads, L.T("flow.docs.title"), L.T("flow.docs.none"));
         List<IView> views = [documents];
         EmployerSection? employer = null;
         if (data.EmployerAsked)
         {
             // What was typed before going back, when it was not complete enough for the profile.
-            employer = new EmployerSection(data.Draft.Employer ?? data.Employer, data.Employer is not null, Lead("flow.employer.home", "flow.employer.lead"), data.EmployerRequired);
+            employer = new EmployerSection(data.Draft.Employer ?? data.Employer, data.Employer is not null, data.EmployerRequired);
             views.Add(employer);
         }
 
         ContactSection? contact = null;
         if (data.ContactAsked)
         {
-            contact = new ContactSection(data.Profile, Lead("flow.contact.home", "flow.contact.lead"), data.ContactRequired, data.Draft.Contact);
+            contact = new ContactSection(data.Profile, data.Cities, data.ContactRequired, data.Draft.Contact);
             views.Add(contact);
         }
-
-        string Lead(string home, string other) => data.HomeApproves ? L.T(home, ("country", Countries.Name(data.First.Country))) : L.T(other);
 
         var asked = new Dictionary<string, AnswerFields>();
         foreach (var item in data.Chosen.Where(i => ApplicationRules.HasQuestions(i.Publication, data.Nationality)))
         {
             var key = FlowDraft.KeyOf(item);
             var fields = asked[key] = AnswerFields.Of(item.Publication, data.Nationality, data.Draft.Answers.GetValueOrDefault(key));
-            views.Add(Ui.Card(Ui.SectionTitle(Countries.Name(item.Destination)), Ui.Note(L.T("flow.questions.lead")), fields));
+            views.Add(Ui.Card(Ui.SectionTitle(Countries.Name(item.Destination)), fields));
         }
 
         var missing = new ContentView();
@@ -313,7 +307,7 @@ public sealed class ApplicationFlowPage : LivePage
         if (verified)
         {
             rows.AddRange(IdentitySection.News(data.Profile, _answer));
-            rows.Add(Ui.Notice(L.T("flow.identity.done"), L.T("flow.identity.doneBody"), "Success"));
+            rows.Add(Ui.Notice(L.T("flow.identity.done"), null, "Success"));
             if (ApplicationRules.CanCheckIdentity(data.Profile))
             {
                 // ADR-086: not asked twice in one application, but the traveller may repeat it.
@@ -325,7 +319,6 @@ public sealed class ApplicationFlowPage : LivePage
         }
         else
         {
-            rows.Add(Ui.Note(L.T("app.identity.lead")));
             rows.AddRange(IdentitySection.News(data.Profile, _answer));
             if (ApplicationRules.CanCheckIdentity(data.Profile))
             {
@@ -356,7 +349,6 @@ public sealed class ApplicationFlowPage : LivePage
         List<IView> rows =
         [
             Ui.SectionTitle(L.T("flow.review.title")),
-            Ui.Note(L.T("flow.review.lead")),
             Ui.Fact(person.Name, $"{L.Date(person.DateOfBirth)} · {Countries.Name(data.Nationality)}"),
             .. data.Chosen.Select(i => Ui.Row(Countries.Name(i.Destination), i.Name)),
         ];
@@ -382,24 +374,21 @@ public sealed class ApplicationFlowPage : LivePage
             rows.Add(Ui.Notice(null, L.T("apply.first.hostMissing", ("country", Countries.Name(data.First.Country))), "Danger"));
         }
 
-        if (data.First.Kind != "none")
-        {
-            rows.Add(Ui.Note(L.T("apply.first.payEach", ("country", Countries.Name(data.First.Country)))));
-        }
-
-        if (data.First.Publication is { Fees.Count: > 0 } || data.Chosen.Any(i => i.Publication.Fees.Count > 0))
+        // What is due now: the first approver's fee, and of a chosen country that charges one. The country's own quote decides.
+        var fees = ApplicationRules.FeesOf(data.First, data.Chosen, data.Nationality);
+        rows.AddRange(fees.Select(f => Ui.Row(fees.Count > 1 ? $"{L.T("flow.fee")} · {Countries.Name(f.Country)}" : L.T("flow.fee"), L.Money(f.Amount, f.Currency), bold: true)));
+        if (fees.Count > 0)
         {
             rows.Add(new Label { Text = L.T("apply.noRefund"), FontAttributes = FontAttributes.Bold, FontSize = 14 });
         }
 
-        rows.Add(Ui.Note(L.T("apply.first.card")));
         if (data.Replaces)
         {
             rows.Add(Ui.Notice(null, L.T("applications.draft.replaces"), "Warning"));
         }
 
-        var consent = Consent();
-        rows.Add(consent);
+        var consent = new Consent(this, _api, data.Terms);
+        rows.Add(consent.Field);
 
         async Task<bool> KeepAsync()
         {
@@ -417,27 +406,23 @@ public sealed class ApplicationFlowPage : LivePage
         {
             // Kept first, so a refusal does not empty them.
             await KeepAsync();
-            if (await FormField.CheckAsync([.. home?.Fields ?? [], consent]))
+            if (await FormField.CheckAsync([.. home?.Fields ?? [], consent.Field]))
             {
-                await SubmitAsync(data, home?.Answers);
+                await SubmitAsync(data, home?.Answers, consent);
             }
         });
         return [Ui.Card([.. rows]), Buttons("identity", submit)];
     }
 
-    /// <summary>The traveller's consent, without which nothing is sent.</summary>
-    internal static FormField Consent()
-    {
-        var box = new CheckBox();
-        return new FormField(null, Ui.Tick(box, FormField.Caption(L.T("apply.consent"), required: true)), required: true, () => box.IsChecked ? null : L.T("apply.consentRequired"));
-    }
-
-    private async Task SubmitAsync(Data data, IReadOnlyDictionary<string, string>? homeAnswers)
+    private async Task SubmitAsync(Data data, IReadOnlyDictionary<string, string>? homeAnswers, Consent consent)
     {
         var items = data.Chosen.Select(i => new SubmissionItem(i.Destination, i.ProductCode, Expedited: false, data.Draft.Answers.GetValueOrDefault(FlowDraft.KeyOf(i)) ?? [], TravelDocument: "P")).ToList();
         try
         {
-            await _api.SubmitAsync(await SealedItems.OfAsync(_api, items), homeAnswers, CancellationToken.None);
+            if (!await consent.SendAsync(this, async version => await _api.SubmitAsync(await SealedItems.OfAsync(_api, items), homeAnswers, version, CancellationToken.None)))
+            {
+                return;
+            }
         }
         catch (HomeException e) when (e.Code == "application-open")
         {
@@ -474,7 +459,7 @@ public sealed class ApplicationFlowPage : LivePage
     }
 
     /// <summary>What the steps show and decide on, read together.</summary>
-    private sealed record Data(ProfileView Profile, IReadOnlyList<CatalogueItem> Offered, IReadOnlySet<string> Withheld, FirstApprovalPreview First, IReadOnlyList<AttachmentView> Uploads, EmployerDetails? Employer, FlowDraft Draft, bool Replaces)
+    private sealed record Data(ProfileView Profile, IReadOnlyList<CatalogueItem> Offered, IReadOnlySet<string> Withheld, FirstApprovalPreview First, IReadOnlyList<AttachmentView> Uploads, EmployerDetails? Employer, FlowDraft Draft, bool Replaces, IReadOnlyDictionary<string, List<City>> Cities, SharedTerms? Terms)
     {
         public IReadOnlyList<CatalogueItem> Chosen { get; } = [.. Offered.Where(i => Draft.Countries.Contains(i.Destination))];
 

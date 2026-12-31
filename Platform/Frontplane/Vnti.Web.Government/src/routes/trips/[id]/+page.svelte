@@ -56,7 +56,7 @@
 	const has = (code: string) => p.recordProblems.includes(code);
 	const record = $derived([
 		{ name: 'active', ok: p.approval?.status === 'Active', note: p.approval?.number ?? '' },
-		{ name: 'valid', ok: !!p.approval && !has('not-yet-valid') && !has('expires-before-arrival'), note: p.approval ? t('trip.until', { date: f.date(p.approval.validUntil) }) : '' },
+		{ name: 'valid', ok: !!p.approval && !has('not-yet-valid') && !has('expires-before-arrival'), note: p.approval ? t('trip.until', { date: f.endDate(p.approval.validUntil) }) : '' },
 		{ name: 'entries', ok: !has('entries-used'), note: p.maxEntries === null ? t('case.travel.entries', { used: p.entriesUsed }) : t('case.travel.entriesOf', { used: p.entriesUsed, max: p.maxEntries }) },
 		...(trip.stayDays && p.maxStayDays ? [{ name: 'stay', ok: !has('stay-too-long'), note: t('trip.stayOf', { days: trip.stayDays, max: p.maxStayDays }) }] : [])
 	]);
@@ -181,7 +181,7 @@
 			</CaseCard>
 			{#if p.entryRights.length}
 				<CaseCard icon={ReceiptText} title={t('trip.entryRight')} description={t('trip.entryRight.help')}>
-					<ul>{#each p.entryRights as r, i (i)}<Row title={r.typeCode} note={[r.entriesAllowed === null ? '' : t('case.travel.entriesOf', { used: r.entriesUsed, max: r.entriesAllowed }), r.validUntil ? t('trip.until', { date: f.date(r.validUntil) }) : '', r.evisaReference].filter(Boolean).join(', ')}><Badge variant={statusVariant(r.status) as never}>{status(r.status)}</Badge></Row>{/each}</ul>
+					<ul>{#each p.entryRights as r, i (i)}<Row title={r.typeCode} note={[r.entriesAllowed === null ? '' : t('case.travel.entriesOf', { used: r.entriesUsed, max: r.entriesAllowed }), r.validUntil ? t('trip.until', { date: f.endDate(r.validUntil) }) : '', r.evisaReference].filter(Boolean).join(', ')}><Badge variant={statusVariant(r.status) as never}>{status(r.status)}</Badge></Row>{/each}</ul>
 				</CaseCard>
 			{/if}
 		</div>

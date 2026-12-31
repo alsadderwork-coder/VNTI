@@ -38,7 +38,6 @@ public sealed class CredentialsPage : ContentPage
                 Children =
                 {
                     Ui.CountryHeader(),
-                    Ui.Note(L.T("app.wallet.lead")),
                     _list,
                     scan,
                     new BoxView { HeightRequest = 1 }.Themed(BoxView.ColorProperty, "Outline"),
@@ -68,20 +67,18 @@ public sealed class CredentialsPage : ContentPage
 
         foreach (var credential in credentials)
         {
-            var remove = new Button { Text = L.T("trips.remove"), Style = Ui.Style("DangerButton"), HorizontalOptions = LayoutOptions.End };
-            remove.Clicked += async (_, _) =>
+            var remove = Icon.Delete(this, L.T("ui.remove"), async () =>
             {
-                if (await DisplayAlertAsync(L.T("app.wallet.remove"), L.T("app.wallet.removeBody"), L.T("trips.remove"), L.T("ui.cancel")))
+                if (await DisplayAlertAsync(L.T("app.wallet.remove"), L.T("app.wallet.removeBody"), L.T("ui.remove"), L.T("ui.keep")))
                 {
                     await _wallet.RemoveAsync(credential, CancellationToken.None);
                     await RefreshAsync();
                 }
-            };
+            });
             _list.Children.Add(Ui.Card(
-                Ui.SectionTitle(new Uri(credential.Issuer).Host),
-                Ui.Note(credential.ValidUntil is { } until ? L.T("applications.validUntil", ("when", L.Date(until))) : L.T("app.wallet.noExpiry")),
-                Ui.Note(L.T("app.wallet.claims", ("list", L.Join(credential.DisclosableClaims.Select(PresentPage.NameOf))))),
-                remove));
+                Ui.TitleWithIcon(Ui.SectionTitle(new Uri(credential.Issuer).Host), remove),
+                Ui.Note(credential.ValidUntil is { } until ? L.T("applications.validUntil", ("when", L.EndDate(until))) : L.T("app.wallet.noExpiry")),
+                Ui.Note(L.T("app.wallet.claims", ("list", L.Join(credential.DisclosableClaims.Select(PresentPage.NameOf)))))));
         }
     }
 }

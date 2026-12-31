@@ -17,7 +17,8 @@
 		variant = 'outline',
 		size = 'sm',
 		class: className,
-		children
+		children,
+		details
 	}: {
 		/** The portal's own address of the file. */
 		href: string;
@@ -29,6 +30,8 @@
 		class?: string;
 		/** What the button shows; an eye and "View" when left out. */
 		children?: Snippet;
+		/** More about the file, under it. */
+		details?: Snippet;
 	} = $props();
 
 	let open = $state(false);
@@ -47,6 +50,7 @@
 	{:else}
 		<p class="text-sm text-muted-foreground">{t('ui.viewer.unsupported')}</p>
 	{/if}
+	{#if details}<div class="grid gap-1 text-xs break-words text-muted-foreground">{@render details()}</div>{/if}
 	{#snippet footer()}
 		<a class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" href={`${href}${href.includes('?') ? '&' : '?'}download=1`} download={name}><Download class="size-4" />{t('ui.viewer.download')}</a>
 		{#if image || pdf}<a class="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline" {href} target="_blank" rel="noopener noreferrer"><ExternalLink class="size-4" />{t('ui.viewer.newTab')}</a>{/if}

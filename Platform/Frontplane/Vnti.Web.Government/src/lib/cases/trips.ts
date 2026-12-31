@@ -5,4 +5,4 @@ export function tripReason(code: string, t: (key: never) => string) {
 	return text === key ? code : text;
 }
 
-export const tripVariant = (state: string) => ({ Clear: 'success', ActionNeeded: 'destructive', PassportChanged: 'destructive', NoAnswerInTime: 'outline', WaitingEntryRight: 'outline' })[state] ?? 'warning';
+export const tripVariant = (state: string) => ({ Clear: 'success', ActionNeeded: 'destructive', PassportChanged: 'destructive', NoAnswerInTime: 'outline', WaitingEntryRight: 'outline', Cancelled: 'outline' })[state] ?? 'warning';

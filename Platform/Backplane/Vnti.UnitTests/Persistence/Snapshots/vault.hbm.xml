@@ -390,6 +390,7 @@
     <property name="NoticeVersion">
       <column name="notice_version" not-null="true" unique="false" sql-type="text" />
     </property>
+    <property name="TermsVersion" column="terms_version" />
   </class>
   <class name="DestinationDraft" table="destination_draft">
     <id name="Id" column="id" type="Guid">

@@ -5,7 +5,6 @@
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
-	import CardDescription from '@vnti/ui/card-description.svelte';
 	import CardContent from '@vnti/ui/card-content.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
@@ -27,7 +26,6 @@
 	let { data, form, action = '', embedded = false }: { data: Data; form?: { section?: string; error?: string; saved?: boolean } | null; action?: string; embedded?: boolean } = $props();
 	const profile = $derived(data.profile);
 	const { t, f } = $derived(i18n(data.locale));
-	const scopeWorld = $derived(t('country.scope.world'));
 	const world = $derived(worldCountryOptions(data.locale));
 	const today = new Date().toISOString().slice(0, 10);
 	// A member's citizen holds the profile with their own country, so other members' nationalities are not offered.
@@ -44,7 +42,6 @@
 <Card>
 	<CardHeader icon={UserRound}>
 		<CardTitle>{t('profile.personal.title')}</CardTitle>
-		<CardDescription>{t('profile.personal.lead')}</CardDescription>
 	</CardHeader>
 	<CardContent>
 		<svelte:element this={embedded ? 'div' : 'form'} method={embedded ? undefined : 'POST'} action={embedded ? undefined : `${action}?/personal`} class="grid gap-4 sm:grid-cols-2">
@@ -56,7 +53,7 @@
 			</Label>
 			<Label>{t('field.dateOfBirth')}<DatePicker name="dateOfBirth" required min="1900-01-01" max={today} locale={data.locale} placeholder={t('date.choose')} value={profile.personal?.dateOfBirth ?? ''} /></Label>
 			<Label>{t('field.nationality')}
-				<CountrySelect name="nationality" required bind:value={nationality} options={nationalityOptions} locked={!!lockedNationality} scopeLabel={lockedNationality ? t('profile.personal.nationalityLocked') : scopeWorld} placeholder={t('country.search')} noResults={t('country.none')} />
+				<CountrySelect name="nationality" required bind:value={nationality} options={nationalityOptions} locked={!!lockedNationality} placeholder={t('country.search')} noResults={t('country.none')} />
 			</Label>
 			{#if nonMember && !verified}
 				<!-- ADR-063: no visit question. A resident declares the permit; anyone else is partially verified until a border confirms them in person (ADR-061). -->
@@ -71,7 +68,7 @@
 				</div>
 			{/if}
 			{#if profile.residence}
-				<Alert class="sm:col-span-2" title={t('profile.personal.residenceTitle')}>{t('profile.personal.residenceBody', { number: profile.residence.permitNumberMasked, date: f.date(profile.residence.validUntil) })}</Alert>
+				<Alert class="sm:col-span-2" title={t('profile.personal.residenceTitle')}>{t('profile.personal.residenceBody', { number: profile.residence.permitNumberMasked, date: f.endDate(profile.residence.validUntil) })}</Alert>
 			{/if}
 			{#if !embedded}<div class="sm:col-span-2"><Button type="submit">{t('profile.personal.save')}</Button></div>{/if}
 		</svelte:element>

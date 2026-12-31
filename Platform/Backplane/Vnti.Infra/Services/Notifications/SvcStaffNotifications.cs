@@ -68,6 +68,10 @@ public sealed class SvcStaffNotifications(UnitOfWork unitOfWork, TimeProvider ti
         }
     }
 
+    /// <summary>ADR-098: the active supervisors who may read cases of this kind.</summary>
+    public Task<List<string>> SupervisorsAsync(string read, CancellationToken cancellationToken) =>
+        HoldersAsync(held => held.Contains(Permissions.ApplicationsSupervise) && held.Contains(read), string.Empty, cancellationToken);
+
     private async Task<List<string>> HoldersAsync(Func<IReadOnlyCollection<string>, bool> tells, string except, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;

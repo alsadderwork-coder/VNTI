@@ -29,7 +29,7 @@
 						{#each data.granted as d, i (d.id)}
 							<label class="flex items-center gap-2 text-sm">
 								<input type="radio" name="draftId" value={d.id} checked={i === 0} />
-								{d.productCode} · {d.applicationNumber ?? ''}{d.validUntil ? ` · ${f.date(d.validUntil)}` : ''}
+								{d.productCode} · {d.applicationNumber ?? ''}{d.validUntil ? ` · ${f.endDate(d.validUntil)}` : ''}
 							</label>
 						{/each}
 					</fieldset>

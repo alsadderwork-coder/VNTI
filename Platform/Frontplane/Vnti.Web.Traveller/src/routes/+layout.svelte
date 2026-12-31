@@ -44,7 +44,11 @@
 	const items = $derived(data.applied ? after : before);
 	const path = $derived(page.url.pathname.replace(/\/$/, ''));
 	// ADR-054: the pages a traveller uses most sit in the phone tab bar; the rest are in the account menu.
-	const tabs = $derived(data.applied ? ['/applications', '/trips', '/card', '/profile'] : before.map((i) => i.href));
+	const tabs = $derived(
+		data.applied
+			? [{ href: '/applications' }, { href: '/trips' }, { href: '/card' }, { href: '/profile' }]
+			: [{ href: '/application', label: t('nav.short.application') }, { href: '/services', label: t('nav.short.services') }, { href: '/data' }]
+	);
 
 	/** The signed-out forms, with the title over the country's colour (ADR-096). */
 	const authTitles: Record<string, string> = { '/login': 'login.welcome', '/register': 'register.title', '/verify-email': 'verify.title', '/start': 'start.title', '/forgot-password': 'reset.forgotTitle', '/reset-password': 'reset.title' };
@@ -104,7 +108,7 @@
 			{@render languages()}
 		{/snippet}
 		{#snippet menu()}{@render signOut()}{/snippet}
-		{#snippet footer()}<p class="text-xs text-pretty text-muted-foreground">{t('app.footer')}</p>{/snippet}
+		{#snippet footer()}<p class="text-xs text-pretty text-muted-foreground">{t('app.footer')} <a class="underline underline-offset-4 hover:text-foreground" href="/terms">{t('terms.title')}</a></p>{/snippet}
 		{@render children()}
 	</TravellerShell>
 {:else if path in authTitles}
@@ -139,6 +143,7 @@
 			<nav class="flex flex-wrap gap-x-5 gap-y-2 text-muted-foreground" aria-label={t('ui.footerNav')}>
 				<a class="hover:text-foreground" href="/services">{t('nav.services')}</a>
 				<a class="hover:text-foreground" href="/potential-countries">{t('pc.menu')}</a>
+				<a class="hover:text-foreground" href="/terms">{t('terms.title')}</a>
 				<a class="hover:text-foreground" href="/login">{t('nav.signIn')}</a>
 			</nav>
 		</footer>

@@ -1,0 +1,165 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "arima",
+          "label": {
+            "en": "Arima",
+            "ar": "أريما"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "arouca",
+          "label": {
+            "en": "Arouca",
+            "ar": "أروكا"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "chaguanas",
+          "label": {
+            "en": "Chaguanas",
+            "ar": "تشاغواناس"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "laventille",
+          "label": {
+            "en": "Laventille",
+            "ar": "لافنتيل"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "marabella",
+          "label": {
+            "en": "Marabella",
+            "ar": "مارابيلا"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "paradise",
+          "label": {
+            "en": "Paradise",
+            "ar": "باراديس"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "penal",
+          "label": {
+            "en": "Penal",
+            "ar": "بينال"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "point-fortin",
+          "label": {
+            "en": "Point Fortin",
+            "ar": "بوينت فورتين"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "port-of-spain",
+          "label": {
+            "en": "Port of Spain",
+            "ar": "بورت أوف سبين"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "princes-town",
+          "label": {
+            "en": "Princes Town",
+            "ar": "برينسز تاون"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "rio-claro",
+          "label": {
+            "en": "Rio Claro",
+            "ar": "ريو كلارو"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "san-fernando",
+          "label": {
+            "en": "San Fernando",
+            "ar": "سان فرناندو"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "sangre-grande",
+          "label": {
+            "en": "Sangre Grande",
+            "ar": "سانغري غراندي"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "scarborough",
+          "label": {
+            "en": "Scarborough",
+            "ar": "سكاربورو"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "tunapuna",
+          "label": {
+            "en": "Tunapuna",
+            "ar": "تونابونا"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

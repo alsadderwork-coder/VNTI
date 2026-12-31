@@ -1,0 +1,145 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "cap-haitien",
+          "label": {
+            "en": "Cap-Haïtien",
+            "ar": "كاب هايتيان"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "croix-des-bouquets",
+          "label": {
+            "en": "Croix-des-Bouquets",
+            "ar": "كروا دي بوكيه"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "gonaives",
+          "label": {
+            "en": "Gonaïves",
+            "ar": "غوناييف"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "jacmel",
+          "label": {
+            "en": "Jacmel",
+            "ar": "جاكميل"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "jeremie",
+          "label": {
+            "en": "Jérémie",
+            "ar": "جيريمي"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "les-cayes",
+          "label": {
+            "en": "Les Cayes",
+            "ar": "ليه كاي"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "leogane",
+          "label": {
+            "en": "Léogâne",
+            "ar": "ليوغان"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "miragoane",
+          "label": {
+            "en": "Miragoâne",
+            "ar": "ميراغوان"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "petit-goave",
+          "label": {
+            "en": "Petit-Goâve",
+            "ar": "بتي غواف"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "petion-ville",
+          "label": {
+            "en": "Pétion-Ville",
+            "ar": "بيتيون فيل"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "port-au-prince",
+          "label": {
+            "en": "Port-au-Prince",
+            "ar": "بورت أو برنس"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "port-de-paix",
+          "label": {
+            "en": "Port-de-Paix",
+            "ar": "بور دو بيه"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "saint-marc",
+          "label": {
+            "en": "Saint-Marc",
+            "ar": "سان مارك"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

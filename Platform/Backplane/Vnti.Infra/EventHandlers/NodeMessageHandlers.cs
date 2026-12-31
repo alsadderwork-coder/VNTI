@@ -286,6 +286,21 @@ public sealed class TripDeclaredHandler(SvcTripChecks trips) : IMessageHandler
         trips.ReceiveAsync(message.Sender, message.Read<TripDeclaredV1>(), cancellationToken);
 }
 
+/// <summary>ADR-098: the traveller cancelled a declared trip.</summary>
+public sealed class TripCancelledHandler(SvcTripChecks trips) : IMessageHandler
+{
+    public string MessageType => MessageTypes.TripCancelled;
+
+    public string Purpose => MessagePurposes.PreTravelCheck;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => Deployments.IsHome(sender);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        trips.CancelAsync(message.Sender, message.Read<TripCancelledV1>(), cancellationToken);
+}
+
 /// <summary>ADR-074: a traveller asks for an entry right under an application of this destination.</summary>
 public sealed class EntryRightRequestedHandler(Services.Trips.SvcEntryRights rights) : IMessageHandler
 {

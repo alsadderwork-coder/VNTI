@@ -6,14 +6,24 @@
 	let { src, t }: { src: string; t: (key: string) => string } = $props();
 	let shown = $state(false);
 	let photo = $state<HTMLImageElement>();
-	// The browser may have loaded it before this page's script ran, and then says nothing more.
+	// The browser may have loaded it before this page's script ran, and then says nothing more. Listeners, because the
+	// page's security policy blocks handlers written into the element.
 	$effect(() => {
-		if (photo?.complete && photo.naturalWidth) shown = true;
+		const image = photo;
+		if (!image) return;
+		const look = () => (shown = image.complete && image.naturalWidth > 0);
+		look();
+		image.addEventListener('load', look);
+		image.addEventListener('error', look);
+		return () => {
+			image.removeEventListener('load', look);
+			image.removeEventListener('error', look);
+		};
 	});
 </script>
 
 <div class={shown ? 'flex flex-wrap items-center gap-4 rounded-lg border p-3 text-sm' : 'sr-only'} aria-hidden={!shown}>
-	<img bind:this={photo} {src} alt={t('profile.passport.portrait')} class="aspect-[3/4] w-28 rounded-lg border bg-muted object-cover" onload={() => (shown = true)} onerror={() => (shown = false)} />
+	<img bind:this={photo} {src} alt={t('profile.passport.portrait')} class="aspect-[3/4] w-28 rounded-lg border bg-muted object-cover" />
 	<div class="grid max-w-md gap-1">
 		<span class="font-medium">{t('profile.passport.portrait')}</span>
 		<span class="text-xs text-muted-foreground">{t('profile.passport.portraitHelp')}</span>

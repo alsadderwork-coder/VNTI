@@ -125,6 +125,9 @@ internal sealed class Icon : Grid
 /// <summary>A drop-down: the chosen text in a box, and a page with the options, searchable when there are many.</summary>
 internal sealed class ChoiceBox : Border
 {
+    /// <summary>The value of "not in the list", which stays in the list whatever is searched for.</summary>
+    public const string Other = "*";
+
     private const int SearchFrom = 12;
     private readonly Label _text = new() { VerticalOptions = LayoutOptions.Center, LineBreakMode = LineBreakMode.TailTruncation, FontSize = 16 };
     private readonly string _placeholder;
@@ -231,7 +234,7 @@ internal sealed class ChoiceBox : Border
             search.TextChanged += (_, e) =>
             {
                 var words = e.NewTextValue?.Trim() ?? string.Empty;
-                list.ItemsSource = words.Length == 0 ? shown : shown.Where(o => o.Text.Contains(words, StringComparison.OrdinalIgnoreCase) || o.Code?.StartsWith(words, StringComparison.OrdinalIgnoreCase) == true).ToList();
+                list.ItemsSource = words.Length == 0 ? shown : shown.Where(o => o.Value == Other || o.Text.Contains(words, StringComparison.OrdinalIgnoreCase) || o.Code?.StartsWith(words, StringComparison.OrdinalIgnoreCase) == true).ToList();
             };
             ToolbarItems.Add(new ToolbarItem(L.T("ui.close"), null, async () => await FinishAsync(null)));
             var grid = new Grid { SafeAreaEdges = SafeAreaEdges.All, RowDefinitions = [new RowDefinition(GridLength.Auto), new RowDefinition(GridLength.Star)] };
@@ -350,7 +353,7 @@ internal sealed class PhoneBox : VerticalStackLayout
         Number = new Entry { Keyboard = Keyboard.Telephone, MaxLength = 20, Text = PhoneNumbers.National(stored, iso), FlowDirection = FlowDirection.LeftToRight };
         SemanticProperties.SetHint(Number, L.T("phone.number"));
         Children.Add(Code);
-        Children.Add(Number);
+        Children.Add(FormField.Framed(Number));
     }
 
     public ChoiceBox Code { get; }

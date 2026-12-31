@@ -2,10 +2,10 @@ using Vnti.Core.Services.Messaging;
 
 namespace Vnti.Api.Main.Models.Home;
 
-public sealed record ConsentRequest(bool ConsentGiven);
+public sealed record ConsentRequest(bool ConsentGiven, int? TermsVersion = null);
 
 /// <summary>Renewal of an application: the country lines to renew; without any, every line that can be renewed.</summary>
-public sealed record RenewApplicationRequest(bool ConsentGiven, IReadOnlyList<Guid>? Applications = null);
+public sealed record RenewApplicationRequest(bool ConsentGiven, IReadOnlyList<Guid>? Applications = null, int? TermsVersion = null);
 
 public sealed record EmployerRequest(EmployerV1? Employer);
 

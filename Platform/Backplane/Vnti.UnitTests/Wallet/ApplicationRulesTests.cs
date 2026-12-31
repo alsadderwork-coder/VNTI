@@ -251,6 +251,55 @@ public class ApplicationRulesTests
         Assert.False(ApplicationRules.IsConfirming(null, "https://pay.test/checkout/c1"));
     }
 
+    [Fact]
+    public void The_page_says_when_the_first_renewal_opens_only_when_nothing_can_be_renewed_yet()
+    {
+        var jm = Line("JM", "Granted") with { ValidUntil = Now.AddDays(200) };
+        var tt = Line("TT", "Granted") with { ValidUntil = Now.AddDays(100) };
+        Assert.Equal(Now.AddDays(10), ApplicationRules.RenewalOpens(Submission(jm, tt), Now));
+        Assert.Equal(Now.AddDays(110), ApplicationRules.RenewalOpens(Submission(jm, tt, Line("TT", "InReview") with { RenewsDraftId = tt.Id }), Now));
+        Assert.Null(ApplicationRules.RenewalOpens(Submission(jm, tt with { ValidUntil = Now.AddDays(5) }), Now));
+        Assert.Null(ApplicationRules.RenewalOpens(Submission(Line("JM", "InReview")), Now));
+        Assert.Null(ApplicationRules.RenewalOpens(Submission(jm) with { Open = false }, Now));
+    }
+
+    [Fact]
+    public void A_country_can_be_added_until_every_member_is_in_the_application()
+    {
+        CatalogueItem[] catalogue = [Service("JO"), Service("JM"), Service("TT")];
+        var first = new FirstApprovalPreview("home", "JO", "JO-PRECLEARANCE", "Pre-clearance");
+        Assert.True(ApplicationRules.CanAddCountry(catalogue, [], first, Submission(Line("JM", "InReview"))));
+        Assert.False(ApplicationRules.CanAddCountry(catalogue, [], first, Submission(Line("JM", "Granted"), Line("TT", "InReview"))));
+        Assert.Null(ApplicationRules.CanAddCountry([], [], first, Submission(Line("JM", "InReview"))));
+        Assert.Null(ApplicationRules.CanAddCountry(catalogue, [], first, Submission(Line("JM", "InReview")) with { Open = false }));
+        Assert.Null(ApplicationRules.CanAddCountry(catalogue, [], first, null));
+    }
+
+    [Fact]
+    public void Trips_are_upcoming_until_the_day_of_arrival_is_over_or_they_are_cancelled()
+    {
+        var today = new DateOnly(2027, 3, 1);
+        TripView Trip(int days, string status = "clear") => new(Guid.NewGuid(), Guid.NewGuid(), "JM", null, "air", null, null, today.AddDays(days), null, status, [], null, Now);
+        var (upcoming, past) = ApplicationRules.SortTrips([Trip(9), Trip(0), Trip(-9), Trip(3, "cancelled"), Trip(-1)], today);
+        Assert.Equal([0, 9], upcoming.Select(t => t.ArrivalDate.DayNumber - today.DayNumber));
+        Assert.Equal([3, -1, -9], past.Select(t => t.ArrivalDate.DayNumber - today.DayNumber));
+    }
+
+    [Fact]
+    public void The_terms_are_read_as_headings_and_paragraphs() =>
+        Assert.Equal([(true, "Fees"), (false, "One\ntwo"), (false, "Three"), (true, "Data"), (false, "Four")],
+            ApplicationRules.TermsBlocks("## Fees\n One\r\ntwo\n\n\nThree\n## Data\nFour\n"));
+
+    [Fact]
+    public void The_fees_name_each_country_that_charges_the_home_country_first()
+    {
+        var charging = Service("JM");
+        charging = charging with { Publication = charging.Publication with { Fees = [new FeeLineDefinition("base", "Fee", 50, "always")] } };
+        var own = new FirstApprovalPreview("home", "JO", "JO-PRECLEARANCE", "Pre-clearance", Publication: charging.Publication with { Currency = "JOD" });
+        Assert.Equal([("JO", 50m, "JOD"), ("JM", 50m, "USD")], ApplicationRules.FeesOf(own, [charging, Service("TT")], "JOR"));
+        Assert.Empty(ApplicationRules.FeesOf(new FirstApprovalPreview("none", null, null, null), [Service("TT")], null));
+    }
+
     private static Dictionary<string, string> Label(string text) => new() { ["en"] = text };
 
     private static CatalogueItem Service(string country, AttachmentRequirement? document = null, string? kind = null) =>

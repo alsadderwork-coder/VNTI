@@ -5,7 +5,6 @@
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
-	import CardDescription from '@vnti/ui/card-description.svelte';
 	import CardContent from '@vnti/ui/card-content.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Textarea from '@vnti/ui/textarea.svelte';
@@ -28,12 +27,12 @@
 	{#if form?.done}<Alert>{form.done}</Alert>{/if}
 
 	<Card>
-		<CardHeader icon={Download}><CardTitle>{t('data.download.title')}</CardTitle><CardDescription>{t('data.download.lead')}</CardDescription></CardHeader>
+		<CardHeader icon={Download}><CardTitle>{t('data.download.title')}</CardTitle></CardHeader>
 		<CardContent><Button href="/data/export" variant="outline">{t('data.download.button')}</Button></CardContent>
 	</Card>
 
 	<Card>
-		<CardHeader icon={History}><CardTitle>{t('data.log.title')}</CardTitle><CardDescription>{t('data.log.lead')}</CardDescription></CardHeader>
+		<CardHeader icon={History}><CardTitle>{t('data.log.title')}</CardTitle></CardHeader>
 		<CardContent>
 			<Table columns={[t('data.log.when'), t('data.log.recipient'), t('data.log.purpose'), t('data.log.fields')]}>
 					{#each data.disclosures as d, i (i)}
@@ -58,7 +57,7 @@
 	</Card>
 
 	<Card>
-		<CardHeader icon={PenLine}><CardTitle>{t('data.request.title')}</CardTitle><CardDescription>{t('data.request.lead')}</CardDescription></CardHeader>
+		<CardHeader icon={PenLine}><CardTitle>{t('data.request.title')}</CardTitle></CardHeader>
 		<CardContent>
 			<form method="POST" action="?/request" class="grid gap-4">
 				<Label>{t('data.request.kind')}<Select name="kind" bind:value={kind}>

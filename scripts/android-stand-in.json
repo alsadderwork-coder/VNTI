@@ -733,7 +733,85 @@
     "withheldDocuments": null,
     "colours": null
    }
-  ]
+  ],
+  "/cities": {
+   "JAM": [
+    {
+     "code": "bog-walk",
+     "name": {
+      "en": "Bog Walk",
+      "ar": "بوغ ووك"
+     }
+    },
+    {
+     "code": "constant-spring",
+     "name": {
+      "en": "Constant Spring",
+      "ar": "كونستانت سبرينغ"
+     }
+    },
+    {
+     "code": "ewarton",
+     "name": {
+      "en": "Ewarton",
+      "ar": "إيوارتون"
+     }
+    },
+    {
+     "code": "half-way-tree",
+     "name": {
+      "en": "Half Way Tree",
+      "ar": "هاف واي تري"
+     }
+    },
+    {
+     "code": "hayes",
+     "name": {
+      "en": "Hayes",
+      "ar": "هايز"
+     }
+    },
+    {
+     "code": "kingston",
+     "name": {
+      "en": "Kingston",
+      "ar": "كينغستون"
+     }
+    },
+    {
+     "code": "linstead",
+     "name": {
+      "en": "Linstead",
+      "ar": "لينستيد"
+     }
+    },
+    {
+     "code": "mandeville",
+     "name": {
+      "en": "Mandeville",
+      "ar": "ماندفيل"
+     }
+    }
+   ]
+  },
+  "/shared-content": {
+   "version": 2,
+   "publishedAt": "2026-12-31T08:00:00+00:00",
+   "content": {
+    "hero": null,
+    "steps": [],
+    "questions": [],
+    "notices": [],
+    "potentialCountries": null,
+    "terms": {
+     "text": {
+      "en": "## Synthetic terms\nFor the walk only.",
+      "ar": "## شروط تجريبية\nلهذا الاختبار فقط."
+     },
+     "version": 2
+    }
+   }
+  }
  },
  "flow": {
   "/api/traveller/attachments": [],

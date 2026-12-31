@@ -19,6 +19,7 @@
 	const earlier = $derived(d.earlierApproval);
 	// Of an own citizen the Travel card names the countries (ADR-097).
 	const others = $derived(sub?.stage === 'firstApproval' && d.summary.kind !== 'citizens' ? sub.waitingDestinations : []);
+	const sameTime = $derived(d.taskDueAt?.slice(0, 16) === d.summary.decisionDueAt?.slice(0, 16));
 	const reason = $derived.by(() => {
 		const label = d.decisionReasons?.find((r) => r.code === x?.reasonCode)?.label;
 		return label?.[page.data.locale] ?? label?.en ?? x?.reasonCode ?? '';
@@ -36,18 +37,18 @@
 			{#if x.noteForCountries}<Row title={t('case.decision.countriesNote')} note={x.noteForCountries} />{/if}
 		{:else}
 			<Row title={t('case.decisions.this')} note={decidable ? outcomes : undefined}><Badge variant="secondary">{t('case.decisions.none')}</Badge></Row>
-			{#if decidable && d.taskDueAt}<Row title={t('case.task.due', { when: fmt.dateTime(d.taskDueAt) })} />{/if}
+			{#if decidable && d.taskDueAt && !sameTime}<Row title={t('case.task.due', { when: fmt.dateTime(d.taskDueAt) })} />{/if}
 		{/if}
 		{#if auth}
-			<Row title={t('case.decisions.authorisation', { number: auth.authorisationNumber })} note={t('common.range', { from: fmt.date(auth.validFrom), to: fmt.date(auth.validUntil) })}><Badge variant={statusVariant(auth.status) as never}>{status(auth.status)}</Badge>{#if auth.fastTrack}<Badge variant="success">{t('case.fastTrack')}</Badge>{/if}</Row>
+			<Row title={t('case.decisions.authorisation', { number: auth.authorisationNumber })} note={t('common.range', { from: fmt.date(auth.validFrom), to: fmt.endDate(auth.validUntil) })}><Badge variant={statusVariant(auth.status) as never}>{status(auth.status)}</Badge>{#if auth.fastTrack}<Badge variant="success">{t('case.fastTrack')}</Badge>{/if}</Row>
 			{#if auth.border}
 				{@const b = auth.border}
 				<Row title={t('case.decisions.border')} note={[b.state === 'Failing' ? t('case.border.failing', { attempts: b.attempts, next: fmt.dateTime(b.nextAttemptAt) }) : '', b.syncedAt ? t('case.border.synced', { revision: b.syncedRevision ?? 0, at: fmt.dateTime(b.syncedAt) }) : ''].filter(Boolean).join('. ')}><Badge variant={b.state === 'Synced' ? 'success' : b.state === 'Failing' ? 'destructive' : 'secondary'}>{t(`case.border.${b.state}`)}</Badge></Row>
 			{/if}
 		{/if}
-		{#if !x && d.summary.decisionDueAt}<Row title={t('case.head.decideBy')} note={fmt.dateTime(d.summary.decisionDueAt)} />{/if}
+		{#if !x && d.summary.decisionDueAt}<Row title={t('case.head.decideBy')} note={d.summary.decisionPausedAt ? t('case.head.clockStopped') : fmt.dateTime(d.summary.decisionDueAt)} />{/if}
 		{#if renews}
-			<Row title={t('case.renews', { number: renews })} note={earlier ? t('case.renews.note', { number: earlier.authorisationNumber, granted: fmt.date(earlier.grantedAt), ends: fmt.date(earlier.validUntil) }) : t('case.renews.unknown')}>
+			<Row title={t('case.renews', { number: renews })} note={earlier ? t('case.renews.note', { number: earlier.authorisationNumber, granted: fmt.date(earlier.grantedAt), ends: fmt.endDate(earlier.validUntil) }) : t('case.renews.unknown')}>
 				{#if earlier}<Badge variant={statusVariant(earlier.status) as never}>{status(earlier.status)}</Badge><a class="text-sm font-medium text-primary hover:underline" href={`/applications/${earlier.applicationId}`}>{t('case.renews.open')}</a>{/if}
 			</Row>
 		{/if}

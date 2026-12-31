@@ -12,7 +12,7 @@ internal sealed class DocumentsSection : ContentView
     private readonly VerticalStackLayout _rows = new() { Spacing = 14 };
     private readonly IReadOnlyList<DocumentNeed> _needs;
 
-    public DocumentsSection(Page page, HomeApi api, IReadOnlyList<DocumentNeed> needs, IEnumerable<AttachmentView> uploads, string title, string lead, string none)
+    public DocumentsSection(Page page, HomeApi api, IReadOnlyList<DocumentNeed> needs, IEnumerable<AttachmentView> uploads, string title, string none)
     {
         _page = page;
         _api = api;
@@ -25,7 +25,7 @@ internal sealed class DocumentsSection : ContentView
 
         Content = needs.Count == 0
             ? Ui.Card(Ui.SectionTitle(title), Ui.Note(none))
-            : Ui.Card(Ui.SectionTitle(title), Ui.Note(lead), _rows, Ui.Note(L.T("profile.docs.privacy")));
+            : Ui.Card(Ui.SectionTitle(title), _rows);
     }
 
     /// <summary>A document was added or removed.</summary>
@@ -86,6 +86,11 @@ internal sealed class DocumentsSection : ContentView
                     await ViewerPage.OpenAsync(_page, held.FileName, held.MediaType, await _api.AttachmentContentAsync(held.Id, CancellationToken.None))),
                 Icon.Delete(_page, $"{L.T("apply.docs.remove")}: {held.FileName}", async () =>
                 {
+                    if (!await Ui.RemovesAsync(_page, "apply.docs.removeAsk"))
+                    {
+                        return;
+                    }
+
                     await _api.DeleteAttachmentAsync(held.Id, CancellationToken.None);
                     _uploads.Remove(held);
                     Redraw(row, need);

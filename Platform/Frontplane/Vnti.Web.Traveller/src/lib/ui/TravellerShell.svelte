@@ -8,7 +8,7 @@
 	/**
 	 * Frame of the signed-in traveller pages (ADR-054). A traveller uses a handful of pages, so instead of the
 	 * government portal's sidebar: a glass top bar with the pages as pills (from lg), and on phones and tablets a
-	 * tab bar at the bottom with the pages used most, the others in the account menu. Logical properties only, so
+	 * bar at the bottom with the pages used most, the others in the account menu. Logical properties only, so
 	 * Arabic mirrors without extra rules.
 	 */
 	let {
@@ -27,8 +27,8 @@
 		brand: string;
 		subtitle?: string;
 		items: NavItem[];
-		/** The hrefs shown in the phone tab bar, at most five. */
-		tabs: string[];
+		/** The pages of the phone tab bar, at most five, with a short word where the page's own name is too long. */
+		tabs: { href: string; label?: string }[];
 		current: string;
 		user: { name: string; detail?: string };
 		labels: { main: string; tabs: string; account: string };
@@ -40,11 +40,11 @@
 	} = $props();
 
 	const active = $derived(items.filter((i) => current === i.href || current.startsWith(i.href + '/')).sort((a, b) => b.href.length - a.href.length)[0]?.href);
-	const tabItems = $derived(tabs.map((h) => items.find((i) => i.href === h)).filter((i): i is NavItem => !!i));
-	const others = $derived(items.filter((i) => !tabs.includes(i.href)));
+	const tabItems = $derived(tabs.flatMap((tab) => items.filter((i) => i.href === tab.href).map((i) => ({ ...i, label: tab.label ?? i.label }))));
+	const others = $derived(items.filter((i) => !tabs.some((tab) => tab.href === i.href)));
 </script>
 
-<div class="min-h-screen bg-background pb-[calc(4.75rem+env(safe-area-inset-bottom))] lg:pb-0">
+<div class="min-h-screen bg-background pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-0">
 	<header class="glass sticky top-0 z-30 border-b print:hidden">
 		<div class="mx-auto flex h-14 max-w-7xl items-center gap-3 px-4">
 			<a href="/" class="flex min-w-0 items-center gap-2.5 leading-tight" aria-label={brand}>
@@ -90,16 +90,17 @@
 	{#if footer}<footer class="mx-auto max-w-7xl px-4 pt-6 pb-5 print:hidden">{@render footer()}</footer>{/if}
 
 	<nav aria-label={labels.tabs} class="glass fixed inset-x-0 bottom-0 z-30 border-t pb-[env(safe-area-inset-bottom)] lg:hidden print:hidden">
-		<ul class="mx-auto grid max-w-xl" style:grid-template-columns="repeat({tabItems.length}, minmax(0, 1fr))">
+		<!-- ADR-098 (Ahmad 31 December 2026): only the open page has its word, so no word is ever cut off; the others are read out. -->
+		<ul class="mx-auto flex max-w-xl items-center justify-around gap-1 px-2">
 			{#each tabItems as item (item.href)}
 				{@const on = item.href === active}
 				{@const Icon = item.icon}
-				<li>
-					<a href={item.href} aria-current={on ? 'page' : undefined} class={cn('group flex h-16 flex-col items-center justify-center gap-1 text-[0.6875rem] leading-none text-muted-foreground transition-colors', on && 'font-semibold text-foreground')}>
-						<span class={cn('flex h-7 w-12 items-center justify-center rounded-full transition-colors duration-200', on && 'bg-primary/12 text-primary')}>
-							{#if Icon}<Icon class="size-5" />{/if}
+				<li class={on ? 'min-w-0' : 'shrink-0'}>
+					<a href={item.href} aria-current={on ? 'page' : undefined} aria-label={on ? undefined : item.label} class="flex h-18 items-center outline-none [&:focus-visible>span]:ring-[3px] [&:focus-visible>span]:ring-ring/60">
+						<span class={cn('flex h-12 min-w-12 items-center justify-center gap-2.5 rounded-full transition-colors duration-200', on ? 'bg-primary px-5 font-semibold text-primary-foreground' : 'text-muted-foreground')}>
+							{#if Icon}<Icon class="size-6.5 shrink-0" />{/if}
+							{#if on}<span class="truncate text-[min(0.9375rem,18px)]">{item.label}</span>{/if}
 						</span>
-						<span class="max-w-full truncate px-1">{item.label}</span>
 					</a>
 				</li>
 			{/each}

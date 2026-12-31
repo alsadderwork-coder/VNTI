@@ -35,7 +35,8 @@ for line in [*ANSWERS["unpaid"]["/api/traveller/applications"],
     if line["destination"] == "TT":
         line.update(status="PaymentRequired", checkoutUrl=CHECKOUT)
 # ADR-087: a trip whose identity check passed waits for its entry right, whose fee is due.
-WAITING = {**json.loads(json.dumps(ANSWERS["granted"]["/api/traveller/trips"][0])), "status": "waitingEntryRight", "reasons": [], "checkedAt": None}
+SOON = time.strftime("%Y-%m-%d", time.gmtime(time.time() + 5 * 86400))
+WAITING = {**json.loads(json.dumps(ANSWERS["granted"]["/api/traveller/trips"][0])), "status": "waitingEntryRight", "reasons": [], "checkedAt": None, "arrivalDate": SOON, "departureDate": SOON}
 RIGHT = {"id": "01a2ac0b-a336-7843-bd3d-000000000087", "draftId": WAITING["draftId"], "destination": "JM", "typeCode": "tourist-30", "status": "payment-required", "number": "JM-EV-SYNTHETIC1",
          "checkoutUrl": CHECKOUT.replace("walk", "trip"), "evisaReference": None, "entriesAllowed": 1, "entriesUsed": 0, "stayDays": 30, "validUntil": None, "reason": None, "createdAt": WAITING["createdAt"]}
 WAITING["entryRight"] = RIGHT
@@ -219,6 +220,11 @@ def button(text):
     return next((n for n in nodes() if n.get("text") == text and n.get("class") == "android.widget.Button"), None)
 
 
+def on_screen(text):
+    """Whether the words are on the screen: the menu shows the word of the open page only and names the others for screen readers (ADR-098)."""
+    return any(text in (n.get("text"), n.get("content-desc")) for n in nodes())
+
+
 def restart():
     adb("shell", "am", "force-stop", PACKAGE)
     adb("shell", "monkey", "-p", PACKAGE, "-c", "android.intent.category.LAUNCHER", "1")
@@ -266,6 +272,8 @@ def field(label):
 def calendar(name):
     """Opens Android's calendar at the arrival, where every day of the next month can be chosen (days that cannot are pale on purpose),
     and closes it, with a picture. Checks that a day and the buttons can be read."""
+    tap(find("My trips"))
+    tap(reach("New trip"))
     tap(field("Arrival date"))
     expect(find("OK").get("enabled") == "true" and find("Cancel").get("enabled") == "true", "The calendar's buttons are switched off.")
     tap(find("Next month"))
@@ -278,6 +286,8 @@ def calendar(name):
         print(f"calendar {words}: contrast {ratio:.1f}", flush=True)
         expect(ratio >= 4.5, f"{words!r} in the calendar can hardly be read: contrast {ratio:.1f}.")
     tap(find("Cancel"))
+    adb("shell", "input", "keyevent", "BACK")
+    time.sleep(1)
 
 
 def close_keyboard():
@@ -386,7 +396,8 @@ tap(reach("Sign in"))
 tap(find("Turn on", 40))
 confirm_pin()
 find("Choose the countries", 40)
-expect(not any(n.get("text") == "My trips" for n in nodes()), "Trips is in the menu before the first application.")
+expect(on_screen("Settings"), "The menu does not name its pages for screen readers.")
+expect(not on_screen("My trips"), "Trips is in the menu before the first application.")
 shot("7-guided-application")
 
 # Paying: the provider's page opens in the app, and its way back closes it once (it ended the app, Ahmad 29 December 2026).
@@ -416,8 +427,8 @@ expect(adb("shell", f"pidof {PACKAGE} || true").strip(), "The app ended after th
 shot("7b-paid")
 adb("shell", "input", "keyevent", "BACK")
 tap(find("My trips", 40))
-find("Waiting for the entry right", 40)
-expect(button("Pay now") is not None, "The trip that waits for its entry right has no Pay button.")
+find("Payment due", 40)
+expect(button("Pay the entry right") is not None, "The trip that waits for its entry right has no Pay button.")
 shot("7c-trip-waits")
 
 # The same phone after a country granted: every page of the menu opens.
@@ -454,7 +465,7 @@ below("At the Synthetic Hotel")
 shot("8c-answer")
 adb("shell", "input", "keyevent", "BACK")
 # ADR-096: countries are added from the application, not from a tab.
-expect(not any(n.get("text") == "Apply" for n in nodes()), "The Apply tab is still there.")
+expect(not on_screen("Apply"), "The Apply tab is still there.")
 find("You have applied to all member countries", 40)
 # One more country joins: the button is there, and its page.
 joined = json.loads(json.dumps(next(i for i in ANSWERS["always"]["/catalogue"] if i["destination"] == "TT")))
@@ -463,16 +474,35 @@ ANSWERS["granted"]["/catalogue"] = [*ANSWERS["always"]["/catalogue"], joined]
 tap(find("My trips"))
 tap(find("Applications"))
 tap(reach("Add a country"))
-find("Already in your application", 40)
+find("Add countries to your application", 40)
 shot("9-add-a-country")
+# ADR-098: the terms open from the consent, on their own page.
+# The link is a word inside the sentence of the box, so its place depends on the width of the letters.
+for share in (40, 34, 46, 28):
+    left, top, right, bottom = edges(below("I agree to the terms"))
+    adb("shell", "input", "tap", str(left + (right - left) * share // 100), str(top + (bottom - top) // 4))
+    time.sleep(3)
+    if on_screen("Synthetic terms"):
+        break
+find("Synthetic terms", 40)
+shot("9a-terms")
 adb("shell", "input", "keyevent", "BACK")
-for number, (tab, words) in enumerate([("My trips", "Get clearance"), ("Wallet", "Born"), ("Account", "Your profile")], 10):
+find("I agree to the terms", 40)
+adb("shell", "input", "keyevent", "BACK")
+for number, (tab, words) in enumerate([("My trips", "New trip"), ("Wallet", "Turn the card"), ("Account", "Your profile")], 10):
     tap(find(tab))
     find(words, 40)
     shot(f"{number}-{tab.lower().replace(' ', '-')}")
 tap(find("My trips"))
+tap(reach("Past"))
+find("Cleared for this trip", 40)
+shot("10b-past-trips")
 calendar("10a-calendar")
 tap(find("Wallet"))
+tap(find("Turn the card", 40))
+find("Approved countries", 40)
+shot("11a-card-back")
+tap(find("Turn the card"))
 find("Add to Google Wallet", 40)
 shot("12-google-wallet")
 tap(find("Order printed card", 40))
@@ -496,7 +526,6 @@ for page in ("Your data", "Member countries", "Settings"):
 tap(find("Light or dark"))
 time.sleep(2)
 shot("13a-dark")
-tap(find("My trips"))
 calendar("13b-calendar-dark")
 tap(find("Account"))
 tap(find("Settings"))

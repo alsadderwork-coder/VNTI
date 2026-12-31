@@ -48,10 +48,10 @@ internal sealed class PersonalSection : ContentView
         [
             FormField.Text(L.T("field.passportName"), _name, required: true, hint: L.T(!read ? "field.passportNameHint" : passport!.NameShortened ? "app.passport.nameShortened" : "app.passport.fromChip")),
             FormField.Date(L.T("field.dateOfBirth"), _birth),
-            FormField.Choice(L.T("app.nationality"), _nationality, hint: profile.RegisteredNationality is not null ? L.T("profile.personal.nationalityLocked") : null),
+            FormField.Choice(L.T("app.nationality"), _nationality),
             new FormField(null, residence, required: false, () => residence.IsVisible && _resident.IsChecked ? L.Rules.PermitNumber(_permit.Text) : null),
         ];
-        List<IView> children = [Ui.SectionTitle(L.T("profile.personal.title")), Ui.Note(L.T("profile.personal.lead")), .. _fields];
+        List<IView> children = [Ui.SectionTitle(L.T("profile.personal.title")), .. _fields];
         if (profile.Residence is { } confirmed)
         {
             children.Add(Ui.Notice(L.T("profile.personal.residenceTitle"), L.T("profile.personal.residenceBody", ("number", confirmed.PermitNumberMasked), ("date", L.Date(confirmed.ValidUntil))), "Success"));

@@ -60,6 +60,10 @@
 			"types": "./src/flag-colours.ts",
 			"default": "./src/flag-colours.ts"
 		},
+		"./flags": {
+			"types": "./src/flags.ts",
+			"default": "./src/flags.ts"
+		},
 		"./content-languages": {
 			"types": "./src/content-languages.ts",
 			"default": "./src/content-languages.ts"

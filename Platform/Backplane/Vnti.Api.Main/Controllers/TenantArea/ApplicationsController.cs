@@ -5,6 +5,7 @@ using Vnti.Api.Common.Mvc;
 using Vnti.Api.Main.Models.Node;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Security;
+using Vnti.Infra.Storage;
 using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Assessments;
 using Vnti.Infra.Services.Authorisations;
@@ -37,6 +38,15 @@ public sealed class ApplicationsController : ControllerBase
         var (items, total) = await svc.QueuePageAsync(new QueueQuery(status, view, number, passport, name, nationality, risk, overdue == true, expedited == true, from, to, sort, dir == "desc", page ?? 1, size ?? 200, kind, shown, type), user.Subject(), ct);
         response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Ok(items);
+    }
+
+    // ADR-098: the numbers in the officer menu, for this person.
+    [HttpGet("applications/waiting")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> Waiting([FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.WaitingAsync(user.Subject(), user.RoleOf(), ct));
     }
 
     [HttpGet("applications/claim-next")]
@@ -89,6 +99,12 @@ public sealed class ApplicationsController : ControllerBase
         var (fileName, mediaType, content) = await svc.OpenAttachmentAsync(id, attachmentId, user.Subject(), ct);
         return Results.File(content, mediaType, fileName);
     }
+
+    // ADR-098: the small picture of a document on the case page; 404 when none can be made of it.
+    [HttpGet("applications/{id:guid}/attachments/{attachmentId:guid}/picture")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> AttachmentPicture([FromRoute] Guid id, [FromRoute] Guid attachmentId, [FromServices] SvcCaseReview svc, CancellationToken ct) =>
+        await svc.AttachmentPictureAsync(id, attachmentId, ct) is { } picture ? Results.File(picture, FilePictures.MediaType) : Results.NotFound();
 
     // ADR-041: pre-travel checks of trips the traveller declared under this application.
     [HttpGet("applications/{id:guid}/trips")]

@@ -86,7 +86,7 @@
 				<td>{#if c.riskLevel}<Badge variant={riskVariant(c.riskLevel) as never}>{t(`risk.level.${c.riskLevel}`)}</Badge>{/if}</td>
 				<td>{f.dateTime(c.receivedAt)}</td>
 				<td><span class="flex flex-wrap gap-1">{#each shownStatuses(c) as x (x)}<Badge variant={statusVariant(x) as never}>{status(x)}</Badge>{/each}</span></td>
-				<td>{#if c.decisionDueAt}<span>{f.dateTime(c.decisionDueAt)}</span>{#if new Date(c.decisionDueAt) < now}<Badge variant="destructive">{t('apps.overdue')}</Badge>{/if}{/if}</td>
+				<td>{#if c.decisionDueAt}<span>{f.dateTime(c.decisionDueAt)}</span>{#if !c.decisionPausedAt && new Date(c.decisionDueAt) < now}<Badge variant="destructive">{t('apps.overdue')}</Badge>{/if}{/if}</td>
 				<td>{#if c.claimant}<Staff who={c.claimant} />{:else if c.openTaskId}{t('apps.unclaimed')}{/if}</td>
 			</tr>
 		{:else}

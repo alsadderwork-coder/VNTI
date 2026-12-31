@@ -13,6 +13,9 @@ export interface CaseSummary {
 	openTaskId: string | null;
 	claimedBy: string | null;
 	decisionDueAt?: string | null;
+	/** ADR-098: when the last quarter of the time begins, and since when the clock stands still for the traveller's answer. */
+	decisionWarnAt?: string | null;
+	decisionPausedAt?: string | null;
 	/** ADR-028: the traveller asked for this destination first among their own applications. */
 	priority?: boolean;
 	/** The step of the open task, for example employer-change (ADR-028). */
@@ -91,7 +94,7 @@ export interface CaseDetail {
 		priority?: boolean;
 		employer?: Employer | null;
 		/** ADR-051: address and phone, when the service asks for them. */
-		contact?: { addressLine1: string; addressLine2: string | null; city: string; region: string | null; postalCode: string | null; country: string; phone: string } | null;
+		contact?: { addressLine1: string; addressLine2: string | null; city: string; region: string | null; postalCode: string | null; country: string; phone: string; cityCode?: string | null; cityNotListed?: boolean } | null;
 		/** OP item 25: the country that approved the application first, where the service uses it. */
 		firstApprovedBy?: { country: string; kind: 'home' | 'primary'; approvedAt: string } | null;
 		renewsApplicationNumber?: string | null;
@@ -503,7 +506,7 @@ export interface TripCheckView {
 	carrier: string | null;
 	serviceNumber: string | null;
 	arrivalDate: string;
-	status: 'Queued' | 'Running' | 'AwaitingOfficer' | 'Clear' | 'ActionNeeded';
+	status: 'Queued' | 'Running' | 'AwaitingOfficer' | 'Clear' | 'ActionNeeded' | 'Cancelled';
 	reasons: string[];
 	requestedAt: string;
 	completedAt: string | null;
@@ -696,4 +699,11 @@ export interface StaffNotification {
 export interface StaffNotifications {
 	unread: number;
 	items: StaffNotification[];
+}
+
+/** ADR-098: the numbers in the menu. */
+export interface MenuCounts {
+	citizens: { count: number; late: boolean };
+	foreign: { count: number; late: boolean };
+	trips: { count: number; late: boolean };
 }

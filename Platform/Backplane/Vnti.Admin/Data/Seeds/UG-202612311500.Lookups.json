@@ -1,0 +1,165 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "arua",
+          "label": {
+            "en": "Arua",
+            "ar": "أروا"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "entebbe",
+          "label": {
+            "en": "Entebbe",
+            "ar": "عنتيبي"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "gulu",
+          "label": {
+            "en": "Gulu",
+            "ar": "غولو"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "iganga",
+          "label": {
+            "en": "Iganga",
+            "ar": "إيغانغا"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "jinja",
+          "label": {
+            "en": "Jinja",
+            "ar": "جينجا"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kampala",
+          "label": {
+            "en": "Kampala",
+            "ar": "كمبالا"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kasese",
+          "label": {
+            "en": "Kasese",
+            "ar": "كاسيسي"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kitgum",
+          "label": {
+            "en": "Kitgum",
+            "ar": "كيتغوم"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lira",
+          "label": {
+            "en": "Lira",
+            "ar": "ليرا"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "masaka",
+          "label": {
+            "en": "Masaka",
+            "ar": "ماساكا"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mbale",
+          "label": {
+            "en": "Mbale",
+            "ar": "مبالي"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mbarara",
+          "label": {
+            "en": "Mbarara",
+            "ar": "مبارارا"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mukono",
+          "label": {
+            "en": "Mukono",
+            "ar": "موكونو"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "njeru",
+          "label": {
+            "en": "Njeru",
+            "ar": "نجيرو"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "soroti",
+          "label": {
+            "en": "Soroti",
+            "ar": "سوروتي"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

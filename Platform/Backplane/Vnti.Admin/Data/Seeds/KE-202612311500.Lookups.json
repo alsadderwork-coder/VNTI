@@ -1,0 +1,155 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "bungoma",
+          "label": {
+            "en": "Bungoma",
+            "ar": "بونغوما"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "busia",
+          "label": {
+            "en": "Busia",
+            "ar": "بوسيا"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "eldoret",
+          "label": {
+            "en": "Eldoret",
+            "ar": "إلدوريت"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "garissa",
+          "label": {
+            "en": "Garissa",
+            "ar": "غاريسا"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kakamega",
+          "label": {
+            "en": "Kakamega",
+            "ar": "كاكاميغا"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kisumu",
+          "label": {
+            "en": "Kisumu",
+            "ar": "كيسومو"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kitale",
+          "label": {
+            "en": "Kitale",
+            "ar": "كيتالي"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "malindi",
+          "label": {
+            "en": "Malindi",
+            "ar": "ماليندي"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "meru",
+          "label": {
+            "en": "Meru",
+            "ar": "ميرو"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mombasa",
+          "label": {
+            "en": "Mombasa",
+            "ar": "مومباسا"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "nairobi",
+          "label": {
+            "en": "Nairobi",
+            "ar": "نيروبي"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "nakuru",
+          "label": {
+            "en": "Nakuru",
+            "ar": "ناكورو"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "nyeri",
+          "label": {
+            "en": "Nyeri",
+            "ar": "نييري"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "thika",
+          "label": {
+            "en": "Thika",
+            "ar": "ثيكا"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

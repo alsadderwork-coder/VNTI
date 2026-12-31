@@ -32,7 +32,7 @@ namespace Vnti.Infra.Services.Applications;
 public sealed record SubmissionItem(string Destination, string ProductCode, bool Expedited, Dictionary<string, string> Answers, bool Priority = false, string? TravelDocument = null, string? SealedAnswers = null, bool Primary = false);
 
 /// <param name="HomeAnswers">ADR-049: answers to the questions of the home country's approval product, when it asks any.</param>
-public sealed record SubmissionInput(IReadOnlyList<SubmissionItem> Items, bool ConsentGiven, Dictionary<string, string>? HomeAnswers = null);
+public sealed record SubmissionInput(IReadOnlyList<SubmissionItem> Items, bool ConsentGiven, Dictionary<string, string>? HomeAnswers = null, int? TermsVersion = null);
 
 public sealed record DraftView(
     Guid Id,
@@ -143,13 +143,20 @@ public sealed class SvcSubmissions(
         SubmitAsync(accountId, input, renewing: null, cancellationToken);
 
     /// <summary>What every new line of an application is built from: the profile as it is now.</summary>
-    private sealed record ApplyContext(Traveller Traveller, PersonalDetails Personal, TravelDocument Document, FinancialAssertionsV1? Financial, IReadOnlyList<NameView> Names, EmployerV1? Employer, ContactDetailsV1? Contact, DateTimeOffset Now);
+    private sealed record ApplyContext(Traveller Traveller, PersonalDetails Personal, TravelDocument Document, FinancialAssertionsV1? Financial, IReadOnlyList<NameView> Names, EmployerV1? Employer, ContactDetailsV1? Contact, DateTimeOffset Now, int TermsVersion);
 
-    private async Task<ApplyContext> ContextAsync(Guid accountId, bool consentGiven, CancellationToken cancellationToken)
+    private async Task<ApplyContext> ContextAsync(Guid accountId, bool consentGiven, int? termsVersion, CancellationToken cancellationToken)
     {
         if (!consentGiven)
         {
             throw ServiceProblemException.Invalid("consent", "consent to disclose your data to each destination is required");
+        }
+
+        // ADR-098: the traveller agreed to the text the page showed. A new one published meanwhile has to be read first.
+        var terms = await catalogue.TermsVersionAsync(cancellationToken);
+        if (termsVersion is { } seen && seen != terms)
+        {
+            throw ServiceProblemException.Conflict("terms-changed", "the terms have changed; open them again and agree to the new text");
         }
 
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
@@ -169,7 +176,7 @@ public sealed class SvcSubmissions(
 
         var financial = await financialEvidence.LatestAssertionsAsync(traveller.Id, cancellationToken);
         var names = await profiles.ReadNamesAsync(traveller.Id, cancellationToken);
-        return new ApplyContext(traveller, personal, document, financial, names, ReadEmployer(traveller), profiles.ReadContact(traveller), now);
+        return new ApplyContext(traveller, personal, document, financial, names, ReadEmployer(traveller), profiles.ReadContact(traveller), now, terms);
     }
 
     /// <summary>ADR-086: refuses a new application or a renewal without an identity check made for it.</summary>
@@ -197,7 +204,7 @@ public sealed class SvcSubmissions(
     private async Task<IReadOnlyList<DraftView>> SubmitAsync(Guid accountId, SubmissionInput input, DestinationDraft? renewing, CancellationToken cancellationToken)
     {
         CheckItems(input.Items);
-        var context = await ContextAsync(accountId, input.ConsentGiven, cancellationToken);
+        var context = await ContextAsync(accountId, input.ConsentGiven, input.TermsVersion, cancellationToken);
         var traveller = context.Traveller;
         var session = vault.Session;
 
@@ -376,6 +383,8 @@ public sealed class SvcSubmissions(
             }
 
             var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.Submission);
+
+            consent.TermsVersion = context.TermsVersion;
             await session.SaveAsync(consent, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), renewing is null ? "application.submitted" : "application.renewal-submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);
@@ -419,6 +428,7 @@ public sealed class SvcSubmissions(
         var sentAttachments = await attachments.TakeForAsync(context.Traveller, approver, homeProduct.ProductCode, homeProduct.Publication.Attachments, gate, renewedGateId, cancellationToken);
         IEnumerable<string> disclosed = sentAttachments is null ? HomeFields : HomeFields.Append("attachments");
         var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.Submission);
+        consent.TermsVersion = context.TermsVersion;
         await session.SaveAsync(consent, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
         return gate;
@@ -512,7 +522,7 @@ public sealed class SvcSubmissions(
     public async Task<IReadOnlyList<DraftView>> AmendAsync(Guid accountId, Guid submissionId, SubmissionInput input, CancellationToken cancellationToken)
     {
         CheckItems(input.Items);
-        var context = await ContextAsync(accountId, input.ConsentGiven, cancellationToken);
+        var context = await ContextAsync(accountId, input.ConsentGiven, input.TermsVersion, cancellationToken);
         var session = vault.Session;
         var submission = await session.GetAsync<Submission>(submissionId, global::NHibernate.LockMode.Upgrade, cancellationToken);
         if (submission is null || submission.TravellerId != context.Traveller.Id)
@@ -591,7 +601,7 @@ public sealed class SvcSubmissions(
     /// ADR-051 decision 4: renews the granted or expired destination lines of an application at once, inside it: every one,
     /// or only those in <paramref name="chosen"/>.
     /// </summary>
-    public async Task<IReadOnlyList<DraftView>> RenewApplicationAsync(Guid accountId, Guid submissionId, bool consentGiven, IReadOnlyList<Guid>? chosen, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DraftView>> RenewApplicationAsync(Guid accountId, Guid submissionId, bool consentGiven, IReadOnlyList<Guid>? chosen, CancellationToken cancellationToken, int? termsVersion = null)
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
         var submission = await vault.Session.GetAsync<Submission>(submissionId, global::NHibernate.LockMode.Upgrade, cancellationToken);
@@ -618,7 +628,7 @@ public sealed class SvcSubmissions(
             throw ServiceProblemException.Conflict("not-renewable", "nothing in this application can be renewed");
         }
 
-        return await RenewLinesAsync(accountId, submission, drafts, due, consentGiven, cancellationToken);
+        return await RenewLinesAsync(accountId, submission, drafts, due, consentGiven, termsVersion, cancellationToken);
     }
 
     /// <summary>
@@ -626,9 +636,9 @@ public sealed class SvcSubmissions(
     /// product, with the earlier answers. When the first approval has expired, the home country (or the primary country,
     /// which must be among the renewed lines) approves again first.
     /// </summary>
-    private async Task<IReadOnlyList<DraftView>> RenewLinesAsync(Guid accountId, Submission submission, List<DestinationDraft> existing, IReadOnlyList<DestinationDraft> renewing, bool consentGiven, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<DraftView>> RenewLinesAsync(Guid accountId, Submission submission, List<DestinationDraft> existing, IReadOnlyList<DestinationDraft> renewing, bool consentGiven, int? termsVersion, CancellationToken cancellationToken)
     {
-        var context = await ContextAsync(accountId, consentGiven, cancellationToken);
+        var context = await ContextAsync(accountId, consentGiven, termsVersion, cancellationToken);
         var session = vault.Session;
         foreach (var draft in renewing)
         {
@@ -1504,7 +1514,7 @@ public sealed class SvcSubmissions(
     /// destination and product, at its current version, with the earlier answers and the current profile. Not an
     /// extension: the destination decides again.
     /// </summary>
-    public async Task<IReadOnlyList<DraftView>> RenewAsync(Guid accountId, Guid draftId, bool consentGiven, CancellationToken cancellationToken)
+    public async Task<IReadOnlyList<DraftView>> RenewAsync(Guid accountId, Guid draftId, bool consentGiven, CancellationToken cancellationToken, int? termsVersion = null)
     {
         var draft = await OwnDraftAsync(accountId, draftId, cancellationToken);
         if (draft.Status is not (DraftStatus.Granted or DraftStatus.Expired) || draft.Role == DraftRole.HomeApproval)
@@ -1522,11 +1532,11 @@ public sealed class SvcSubmissions(
             }
 
             var answers = draft.SealedAnswers is null ? JsonSerializer.Deserialize<Dictionary<string, string>>(draft.AnswersJson, Outbox.JsonOptions) ?? [] : [];
-            return await SubmitAsync(accountId, new SubmissionInput([new SubmissionItem(draft.Destination, draft.ProductCode, false, answers, draft.Priority, SealedAnswers: draft.SealedAnswers)], consentGiven), draft, cancellationToken);
+            return await SubmitAsync(accountId, new SubmissionInput([new SubmissionItem(draft.Destination, draft.ProductCode, false, answers, draft.Priority, SealedAnswers: draft.SealedAnswers)], consentGiven, TermsVersion: termsVersion), draft, cancellationToken);
         }
 
         var existing = await vault.Session.Query<DestinationDraft>().Where(d => d.SubmissionId == submission.Id).ToListAsync(cancellationToken);
-        return await RenewLinesAsync(accountId, submission, existing, [draft], consentGiven, cancellationToken);
+        return await RenewLinesAsync(accountId, submission, existing, [draft], consentGiven, termsVersion, cancellationToken);
     }
 
     /// <summary>

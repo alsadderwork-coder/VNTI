@@ -10,4 +10,7 @@ public enum TripCheckStatus
 
     /// <summary>ADR-063: the trip path was clean but the workflow does not clear trips by itself; an officer decides.</summary>
     AwaitingOfficer,
+
+    /// <summary>ADR-098: the traveller cancelled the trip. It is kept, and nobody has to act on it.</summary>
+    Cancelled,
 }

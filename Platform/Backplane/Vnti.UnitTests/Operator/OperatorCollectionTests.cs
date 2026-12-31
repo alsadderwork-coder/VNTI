@@ -123,6 +123,18 @@ public sealed class OperatorCollectionTests
     }
 
     [Fact]
+    public void The_terms_keep_their_version_until_their_text_changes()
+    {
+        static SharedContent With(string text) => SharedContent.Empty with { Terms = new SharedTerms(new Dictionary<string, string> { ["en"] = text }) };
+        var first = With("You agree.").Numbered(null, 1);
+        Assert.Equal(1, first.Terms!.Version);
+        Assert.Equal(1, With("You agree.").Numbered(first, 2).Terms!.Version);
+        Assert.Equal(3, With("You agree to more.").Numbered(first, 3).Terms!.Version);
+        Assert.Null(SharedContent.Empty.Numbered(first, 4).Terms);
+        Assert.NotEmpty((SharedContent.Empty with { Terms = new SharedTerms(new Dictionary<string, string> { ["ar"] = "نص" }) }).Problems());
+    }
+
+    [Fact]
     public void Only_content_signed_with_the_pinned_operator_key_verifies()
     {
         using var key = ECDsa.Create(ECCurve.NamedCurves.nistP256);

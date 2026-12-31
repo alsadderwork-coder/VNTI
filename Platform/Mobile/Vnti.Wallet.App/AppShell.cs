@@ -40,8 +40,8 @@ public sealed class AppShell : Shell
         }
         else
         {
-            tabs.Items.Add(Section(L.T("nav.application"), "application-tab", "tab_applications.png", Content<ApplicationFlowPage>(services, L.T("nav.application"), "application")));
-            tabs.Items.Add(Section(L.T("nav.services"), "countries-tab", "tab_services.png", Content<ServicesPage>(services, L.T("nav.services"), "countries")));
+            tabs.Items.Add(Section(L.T("nav.short.application"), "application-tab", "tab_applications.png", Content<ApplicationFlowPage>(services, L.T("nav.application"), "application")));
+            tabs.Items.Add(Section(L.T("nav.short.services"), "countries-tab", "tab_services.png", Content<ServicesPage>(services, L.T("nav.services"), "countries")));
             tabs.Items.Add(Section(L.T("nav.data"), "data-tab", "tab_account.png", Content<DataPage>(services, L.T("nav.data"), "data")));
             tabs.Items.Add(Section(L.T("app.nav.settings"), "settings-tab", "tab_settings.png", Content<SettingsPage>(services, L.T("app.nav.settings"), "settings")));
         }

@@ -29,7 +29,14 @@ public sealed class HomePublicController : ControllerBase
     [AllowAnonymous]
     [UnitOfWork]
     public async Task<IResult> CountryProfiles([FromServices] SvcCatalogue svc, CancellationToken ct) =>
-        Results.Ok(await svc.CountryProfilesAsync(ct));
+        Results.Ok((await svc.CountryProfilesAsync(ct)).Select(p => p with { Cities = null }));
+
+    // ADR-098: the cities each member keeps for the address form, by ICAO alpha-3 code; public, apart from the profiles because only that form needs them.
+    [HttpGet("/cities")]
+    [AllowAnonymous]
+    [UnitOfWork]
+    public async Task<IResult> Cities([FromServices] SvcCatalogue svc, CancellationToken ct) =>
+        Results.Ok(await svc.CitiesAsync(ct));
 
     // ADR-027: the credential issuers of the participating countries and their pinned credential CAs, for wallets
     // that do not pin them in their build (the pilot app). Public data; the issuer URLs come from configuration.

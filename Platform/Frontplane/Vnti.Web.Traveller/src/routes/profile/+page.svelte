@@ -7,7 +7,6 @@
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
-	import CardDescription from '@vnti/ui/card-description.svelte';
 	import CardContent from '@vnti/ui/card-content.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
@@ -25,6 +24,7 @@
 	import IdentityProblem from '#lib/profile/IdentityProblem.svelte';
 	import OtherDocumentsCard from '#lib/profile/OtherDocumentsCard.svelte';
 	import PassportCard from '#lib/profile/PassportCard.svelte';
+	import RemoveButton from '#lib/ui/RemoveButton.svelte';
 	import TravellerCard from '#lib/ui/TravellerCard.svelte';
 	import { differing, documentTypes, passportReady, underReview } from '#lib/profile/documents.js';
 	import { statusVariant } from '#lib/index.js';
@@ -43,7 +43,6 @@
 	// ADR-063 (walkthrough item 15): every country field is a drop-down; dates use the calendar; nothing derivable is asked.
 	const world = $derived(worldCountryOptions(data.locale));
 	const nationality = $derived(profile.registeredNationality ?? profile.personal?.nationality ?? '');
-	const scopeWorld = $derived(t('country.scope.world'));
 	let profileUploads = $state(untrack(() => data.profileDocuments));
 	// Ahmad 22 December 2026: one action row for the whole page. Names and financial files are edited here and saved
 	// with the rest; only document uploads (sent at once, as files) and the identity check (the provider's page) act alone.
@@ -63,12 +62,12 @@
 </script>
 
 <div class="grid gap-4">
-	<PageHeader title={t('profile.title')} subtitle={t('profile.lead')} icon={UserRound}>
+	<PageHeader title={t('profile.title')} icon={UserRound}>
 		{#snippet badges()}<Badge variant={statusVariant(profile.status) as never}>{status(profile.status)}</Badge>{/snippet}
 	</PageHeader>
 
 	{#if data.card}
-		<a href="/card" aria-label={t('card.open')} class="mx-auto block w-full max-w-sm rounded-[1.35rem] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"><TravellerCard card={data.card} locale={data.locale} /></a>
+		<a href="/card" aria-label={t('card.open')} class="mx-auto block w-full max-w-sm rounded-[1.35rem] focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-none"><TravellerCard card={data.card} locale={data.locale} turns={false} /></a>
 	{/if}
 
 	{#if underReview(profile)}
@@ -86,7 +85,6 @@
 		<Card>
 			<CardHeader icon={Languages}>
 				<CardTitle>{t('profile.names.title')}</CardTitle>
-				<CardDescription>{t('profile.names.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent class="grid gap-3">
 				{#if form?.section === 'names' && form.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
@@ -97,7 +95,7 @@
 						<Label>{t('profile.names.kind')}<Select bind:value={n.purpose}><option value="native">{t('profile.names.native')}</option><option value="alias">{t('profile.names.alias')}</option><option value="previous">{t('profile.names.previous')}</option></Select></Label>
 						<Label>{t('field.givenNames')}<Input bind:value={n.givenNames} dir="auto" /></Label>
 						<Label>{t('field.surname')}<Input bind:value={n.surname} dir="auto" /></Label>
-						<Button type="button" variant="ghost" onclick={() => (names = names.filter((_, x) => x !== i))}>{t('profile.names.remove')}</Button>
+						<RemoveButton label={t('profile.names.remove')} title={t('profile.names.removeAsk')} description={`${n.givenNames} ${n.surname}`.trim()} confirm={t('ui.remove')} keep={t('ui.keep')} onremove={() => (names = names.filter((_, x) => x !== i))} />
 					</div>
 				{/each}
 				<div><Button type="button" variant="outline" size="sm" onclick={addName}>{t('profile.names.add')}</Button></div>
@@ -109,18 +107,16 @@
 		<Card>
 			<CardHeader icon={MapPin}>
 				<CardTitle>{t('profile.contact.title')}</CardTitle>
-				<CardDescription>{t('profile.contact.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent class="grid gap-4 sm:grid-cols-2">
 				{#if form?.section === 'contact' && form?.error}<Alert variant="destructive" formError class="sm:col-span-2">{form.error}</Alert>{/if}
-				<ContactFields contact={profile.contact} had={!!profile.contact} locale={data.locale} {nationality} homeNationality={data.homeNationality} />
+				<ContactFields contact={profile.contact} cities={data.cities} had={!!profile.contact} locale={data.locale} {nationality} homeNationality={data.homeNationality} />
 			</CardContent>
 		</Card>
 
 		<Card>
 			<CardHeader icon={Briefcase}>
 				<CardTitle>{t('profile.employer.title')}</CardTitle>
-				<CardDescription>{t('profile.employer.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent class="grid gap-4">
 				{#if form?.section === 'employer' && form?.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
@@ -131,13 +127,11 @@
 	<Card>
 		<CardHeader icon={ScanFace}>
 			<CardTitle>{t('profile.identity.title')}</CardTitle>
-			<CardDescription>{t('profile.identity.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4">
 			{#if data.identityResult}<IdentityProblem text={data.identityResult} registerUrl={data.registerUrl} {t} />{:else if data.identityResult === null && profile.status === 'Active'}<Alert>{t('profile.identity.verified')}</Alert>{/if}
 			{#if data.identityCapture}
-				<div class="flex flex-wrap items-center justify-between gap-3">
-					<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
+				<div>
 					{#if canVerify}<Button href={data.identityCapture}>{t(profile.status === 'Active' ? 'profile.identity.again' : 'profile.identity.verify')}</Button>{:else}<Button disabled>{t('profile.identity.verify')}</Button>{/if}
 				</div>
 			{:else}
@@ -163,7 +157,6 @@
 							</figure>
 						{/each}
 					</div>
-					<p class="text-xs text-muted-foreground">{t('profile.photos.note')}</p>
 				</div>
 			{/if}
 			<!-- The result of a check just made says it already. -->
@@ -189,7 +182,6 @@
 	<Card>
 		<CardHeader icon={Landmark}>
 			<CardTitle>{t('profile.financial.title')}</CardTitle>
-			<CardDescription>{t('profile.financial.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-4">
 			{#if form?.section === 'financial' && form.error}<Alert variant="destructive" formError>{form.error}</Alert>{/if}
@@ -214,7 +206,7 @@
 									{#if removedFinancial.includes(fin.id)}
 										<Button type="button" variant="ghost" size="sm" onclick={() => (removedFinancial = removedFinancial.filter((x) => x !== fin.id))}>{t('profile.financial.undo')}</Button>
 									{:else}
-										<Button type="button" variant="outline" size="sm" onclick={() => (removedFinancial = [...removedFinancial, fin.id])}>{t('profile.financial.delete')}</Button>
+										<RemoveButton label={t('apply.docs.remove')} title={t('apply.docs.removeAsk')} description={fin.fileName} confirm={t('ui.remove')} keep={t('ui.keep')} onremove={() => (removedFinancial = [...removedFinancial, fin.id])} />
 									{/if}
 								</div></td>
 							</tr>
@@ -227,7 +219,6 @@
 	<Card>
 		<CardHeader icon={FolderOpen} id="documents">
 			<CardTitle>{t('profile.files.title')}</CardTitle>
-			<CardDescription>{t('profile.files.lead')}</CardDescription>
 		</CardHeader>
 		<CardContent class="grid gap-3">
 			<ProfileDocuments types={docTypes} bind:uploads={profileUploads} chosen={data.chosenCountries} locale={data.locale} {t} />

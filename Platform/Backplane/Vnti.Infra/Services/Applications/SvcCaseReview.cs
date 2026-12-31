@@ -34,7 +34,8 @@ using Vnti.Infra.Storage;
 namespace Vnti.Infra.Services.Applications;
 
 public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null, Identity.StaffRef? Claimant = null,
-    DateTimeOffset? ResubmittedAt = null, AuthorisationStatus? ApprovalStatus = null, string? PendingAction = null, string? Kind = null, bool FirstApprover = false, bool? Renewal = null);
+    DateTimeOffset? ResubmittedAt = null, AuthorisationStatus? ApprovalStatus = null, string? PendingAction = null, string? Kind = null, bool FirstApprover = false, bool? Renewal = null,
+    DateTimeOffset? DecisionWarnAt = null, DateTimeOffset? DecisionPausedAt = null);
 
 /// <summary>A finding; <paramref name="Kind"/> and <paramref name="Subject"/> (evidence or check) let the portal name the rule in plain language (OP item 12).</summary>
 public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef, string? Kind = null, string? Subject = null);
@@ -360,6 +361,34 @@ public sealed partial class SvcCaseReview(
         return (attachment.FileName, attachment.MediaType, Convert.FromBase64String(caseStatus.Protector.Unprotect(stored)));
     }
 
+    /// <summary>
+    /// ADR-098: the small picture of a document on the case page, or null when none can be made of it. It is part of
+    /// showing the case, so it is not logged as opening the document.
+    /// </summary>
+    public async Task<byte[]?> AttachmentPictureAsync(Guid applicationId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var attachment = await unitOfWork.Session.GetAsync<CaseAttachment>(attachmentId, cancellationToken);
+        if (attachment is null || attachment.ApplicationId != applicationId)
+        {
+            throw ServiceProblemException.NotFound("attachment");
+        }
+
+        if (attachment.PictureProtected is { } made)
+        {
+            return Convert.FromBase64String(caseStatus.Protector.Unprotect(made));
+        }
+
+        if (attachment.PictureMadeAt is not null || await documents.GetAsync(attachment, cancellationToken) is not { } stored)
+        {
+            return null;
+        }
+
+        var picture = await FilePictures.MakeAsync(Convert.FromBase64String(caseStatus.Protector.Unprotect(stored)), attachment.MediaType, cancellationToken);
+        attachment.PictureProtected = picture is null ? null : caseStatus.Protector.Protect(Convert.ToBase64String(picture));
+        attachment.PictureMadeAt = timeProvider.GetUtcNow();
+        return picture;
+    }
+
     public async Task DecideAsync(Guid applicationId, DecisionInput input, string actor, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(input.ReasonCode))
@@ -658,7 +687,8 @@ public sealed partial class SvcCaseReview(
 
     private CaseSummary Summarise(DestinationApplication a, ReviewTask? task, string? claimedBy) =>
         new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, claimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel,
-            ResubmittedAt: ShownStatuses.Answered.Contains(a.Status) ? a.ResubmittedAt : null, Kind: access.KindOf(a.Nationality), FirstApprover: a.FirstApprover == true && !access.IsCitizen(a.Nationality), Renewal: a.Renewal);
+            ResubmittedAt: ShownStatuses.Answered.Contains(a.Status) ? a.ResubmittedAt : null, Kind: access.KindOf(a.Nationality), FirstApprover: a.FirstApprover == true && !access.IsCitizen(a.Nationality), Renewal: a.Renewal,
+            DecisionWarnAt: a.DecidedAt is null ? a.DecisionWarnAt : null, DecisionPausedAt: a.DecidedAt is null ? a.DecisionPausedAt : null);
 
     /// <summary>O37: an information request as the officer reads it, with the documents asked for and the labelled form answers.</summary>
     private static RequestView RequestViewOf(InformationRequest r)

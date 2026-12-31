@@ -19,6 +19,7 @@ public sealed class SettingsPage : ContentPage
             })),
             applied ? Ui.Card(Ui.SectionTitle(L.T("ui.account")), country) : Ui.Card(Ui.SectionTitle(L.T("ui.account")), country, SignOut(this, api)),
             Ui.Card(Ui.SectionTitle(L.T("home.how")), Ui.Link(L.T("home.how"), () => Navigation.PushAsync(new HowItWorksPage(api)))),
+            Ui.Card(Ui.Link(L.T("terms.title"), () => Ui.RunAsync(this, null, () => TermsPage.OpenAsync(this, api)))),
         ];
         if (applied)
         {

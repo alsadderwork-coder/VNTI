@@ -37,7 +37,12 @@ public sealed record NameView(Guid Id, string Script, string Purpose, string Giv
 public sealed record NameInput(string Script, string Purpose, string GivenNames, string Surname, string? TransliterationScheme = null);
 
 /// <summary>ADR-051: sent only to a destination whose service asks for it.</summary>
-public sealed record ContactDetails(string? AddressLine1, string? AddressLine2, string? City, string? Region, string? PostalCode, string? Country, string? Phone);
+/// <param name="CityCode">ADR-098: the city as listed by a member country; none for a typed one.</param>
+/// <param name="CityNotListed">ADR-098: the traveller's city is not in the member country's list, so it was typed.</param>
+public sealed record ContactDetails(string? AddressLine1, string? AddressLine2, string? City, string? Region, string? PostalCode, string? Country, string? Phone, string? CityCode = null, bool CityNotListed = false);
+
+/// <summary>ADR-098: one city of a member country's list, with its names by language.</summary>
+public sealed record City(string Code, Dictionary<string, string> Name);
 
 /// <param name="Status">employed, selfEmployed, investor, unemployed, retired or student; absent on older records (employed).</param>
 public sealed record EmployerDetails(string Organisation, string Role, string Country, string? RegistrationNumber = null, string? Status = null);
@@ -86,7 +91,10 @@ public sealed record DataRequestView(Guid Id, string Kind, string Status, string
 /// <summary>ADR-073: the shared home page content the operator publishes, as this country shows it.</summary>
 public sealed record SharedContentView(int Version, SharedContent Content);
 
-public sealed record SharedContent(SharedText? Hero = null, IReadOnlyList<SharedText>? Steps = null, IReadOnlyList<SharedQuestion>? Questions = null, IReadOnlyList<SharedText>? Notices = null, JsonElement? PotentialCountries = null);
+public sealed record SharedContent(SharedText? Hero = null, IReadOnlyList<SharedText>? Steps = null, IReadOnlyList<SharedQuestion>? Questions = null, IReadOnlyList<SharedText>? Notices = null, JsonElement? PotentialCountries = null, SharedTerms? Terms = null);
+
+/// <summary>ADR-098: the terms the operator published, and the version a consent names.</summary>
+public sealed record SharedTerms(Dictionary<string, string>? Text = null, int Version = 0);
 
 public sealed record SharedText(Dictionary<string, string>? Title = null, Dictionary<string, string>? Subtitle = null, Dictionary<string, string>? Text = null, string? Level = null);
 
@@ -300,7 +308,7 @@ public sealed record ChipChallengeView(string Token, string? ActiveAuthenticatio
 
 public sealed record ChipAuthenticationChallengeView(string Protocol, int? KeyId, string EphemeralPublicKey, string Command);
 
-/// <summary>ADR-041: a declared trip; status is checking, clear, actionNeeded (with reason codes) or, ADR-087, waitingEntryRight with the entry right it waits for.</summary>
+/// <summary>ADR-041: a declared trip; status is checking, clear, actionNeeded (with reason codes), cancelled or, ADR-087, waitingEntryRight with the entry right it waits for.</summary>
 public sealed record TripView(
     Guid Id,
     Guid DraftId,

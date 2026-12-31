@@ -229,7 +229,7 @@ public sealed partial class DemoSeeder(DemoSeedOptions seed, SimulatorOptions se
                 ? new { organisation = $"Synthetic Trading {index:D2}", role = "Sales manager", country = person.Nationality, status = "employed" }
                 : new { organisation = "", role = "", country = person.Nationality, status = "student" },
         }, ct);
-        await SendAsync(http, HttpMethod.Put, new Uri(home, "api/traveller/profile/contact"), token, new { contact = new { addressLine1 = $"{index} Sample Street", city = "Sample City", country = person.Nationality, phone = $"+187655501{index:D2}" } }, ct);
+        await SendAsync(http, HttpMethod.Put, new Uri(home, "api/traveller/profile/contact"), token, new { contact = new { addressLine1 = $"{index} Sample Street", city = "Sample City", cityNotListed = true, country = person.Nationality, phone = $"+187655501{index:D2}" } }, ct);
 
         var answers = new Dictionary<string, string> { ["purpose"] = index % 2 == 0 ? "Business meetings" : "Tourism", ["arrivalDate"] = DateTime.UtcNow.AddDays(30 + index).ToString("yyyy-MM-dd"), ["stayDays"] = (7 + index).ToString(System.Globalization.CultureInfo.InvariantCulture), ["funds"] = (4000 + (index * 250)).ToString(System.Globalization.CultureInfo.InvariantCulture) };
         // The documents the home country's own approval requires (Jordan: a bank statement), as synthetic files.

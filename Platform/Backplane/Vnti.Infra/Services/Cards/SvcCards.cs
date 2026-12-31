@@ -151,13 +151,18 @@ public sealed class SvcCards(
     /// </summary>
     public async Task<CardView> OrderAsync(Guid accountId, ContactDetailsV1? delivery, CancellationToken cancellationToken)
     {
-        var address = SvcProfile.ValidContact(delivery ?? throw ServiceProblemException.Invalid("delivery", "a delivery address is required"));
+        if (delivery is null)
+        {
+            throw ServiceProblemException.Invalid("delivery", "a delivery address is required");
+        }
+
         if (!options.Enabled)
         {
             throw ServiceProblemException.Conflict("no-physical-cards", "this home country does not print cards");
         }
 
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
+        var address = await profiles.ValidContactAsync(delivery, profiles.ReadContact(traveller), cancellationToken);
         var card = await ActiveCardAsync(traveller.Id, cancellationToken) ?? throw NoCard();
         var orders = await OrdersAsync(card.Id, cancellationToken);
         if (orders.Any(IsOpen))

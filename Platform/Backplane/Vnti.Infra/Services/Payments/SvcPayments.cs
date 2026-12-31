@@ -172,7 +172,7 @@ public sealed class SvcPayments(UnitOfWork unitOfWork, SvcAudit audit, SvcCaseSt
         await caseStatus.MoveAsync(application, ApplicationStatus.InAssessment, Actor, reason, cancellationToken);
         if (application.DecisionDueAt is null && definition.Targets?.For(application.Expedited) is { } hours)
         {
-            application.DecisionDueAt = order.CompletedAt!.Value.AddHours(hours);
+            Core.Services.Applications.DecisionClock.Start(application, order.CompletedAt!.Value, hours);
         }
 
         // FR-PAY-012: where the fee falls due inside the workflow, the waiting run resumes; otherwise the run starts now.

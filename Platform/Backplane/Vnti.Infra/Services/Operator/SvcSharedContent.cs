@@ -54,6 +54,9 @@ public sealed class SvcSharedContent(UnitOfWork unitOfWork, SvcAudit audit, Oper
         }
 
         var now = timeProvider.GetUtcNow();
+        var before = await session.Query<SharedContentVersion>().Where(v => v.Status == SharedContentStatuses.Published).Select(v => v.BodyJson).FirstOrDefaultAsync(cancellationToken);
+        content = content.Numbered(before is null ? null : SharedContent.Parse(before), draft.VersionNumber);
+        draft.BodyJson = content.ToJson();
         foreach (var published in await session.Query<SharedContentVersion>().Where(v => v.Status == SharedContentStatuses.Published).ToListAsync(cancellationToken))
         {
             published.Status = SharedContentStatuses.Superseded;

@@ -119,10 +119,8 @@
 				{#if citizen && d.submission?.waitingDestinations.length}<CountriesCard {d} />{/if}
 			</div>
 			<DecisionsCard {d} {nm} {decidable} reasons={data.approvalReasons} />
-			<!-- The history takes the height that is left beside the first column, at least a few entries, and never more than it has. -->
-			<div class="relative min-w-0 @3xl:col-span-2 @5xl:min-h-80 @5xl:flex-1">
-				<HistoryCard {d} {nm} {mine} countryRequests={data.crossBorder.length} class="flex max-h-[32rem] flex-col @5xl:absolute @5xl:inset-x-0 @5xl:top-0 @5xl:max-h-full print:static print:max-h-none" />
-			</div>
+			<!-- The history takes the height that is left beside the first column, at least three steps. -->
+			<HistoryCard {d} {nm} {checkName} {mine} countryRequests={data.crossBorder.length} class="@3xl:col-span-2 @5xl:flex-1" />
 		</div>
 	</div>
 

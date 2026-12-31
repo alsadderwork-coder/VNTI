@@ -16,6 +16,9 @@ public class ConsentRecord
     /// <summary>The consent wording the traveller saw (FR-AUD-005 version), from <see cref="ConsentNotices"/>.</summary>
     public virtual string NoticeVersion { get; protected set; } = ConsentNotices.Unversioned;
 
+    /// <summary>ADR-098: the version of the terms agreed to with it; 0: the demo text; null: given before there were terms, or without them.</summary>
+    public virtual int? TermsVersion { get; set; }
+
     protected ConsentRecord()
     {
     }

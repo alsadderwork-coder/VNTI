@@ -1,112 +1,39 @@
 <script lang="ts">
-	import { IdCard, Truck } from '@lucide/svelte';
+	import { IdCard, Printer } from '@lucide/svelte';
 	import PageHeader from '@vnti/ui/page-header.svelte';
-	import Card from '@vnti/ui/card.svelte';
-	import CardHeader from '@vnti/ui/card-header.svelte';
-	import CardTitle from '@vnti/ui/card-title.svelte';
-	import CardDescription from '@vnti/ui/card-description.svelte';
-	import CardContent from '@vnti/ui/card-content.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Badge from '@vnti/ui/badge.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
+	import EmptyState from '@vnti/ui/empty-state.svelte';
 	import TravellerCard from '#lib/ui/TravellerCard.svelte';
-	import { alpha2Of } from '@vnti/ui/countries';
-	import { countryName } from '@vnti/ui/i18n';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
-	const { t, country, f } = $derived(i18n(data.locale));
-	const name = $derived(countryName(data.locale));
-	const card = $derived(data.card);
-	const issued = $derived(card?.card ?? null);
+	const { t, f } = $derived(i18n(data.locale));
+	const issued = $derived(data.card?.card ?? null);
 </script>
 
-<div class="grid gap-4">
-	<PageHeader title={t('card.title')} subtitle={t('card.lead')} icon={IdCard}>
-		{#snippet actions()}{#if issued?.canOrder}<Button href="/card/order"><Truck />{t('card.order.button')}</Button>{/if}{/snippet}
-	</PageHeader>
+<!-- ADR-098 (Ahmad 31 December 2026): the card, turned with its button, and what can be done with it; nothing on it is repeated below. -->
+<div class="grid gap-5">
+	<PageHeader title={t('card.title')} icon={IdCard} />
 
-	{#if !card}
+	{#if !data.card}
 		<Alert>{t('card.noProfile')} <a class="underline" href="/profile">{t('nav.profile')}</a></Alert>
+	{:else if !issued}
+		<EmptyState title={t('card.none')} icon={IdCard} />
 	{:else}
-		{#if issued}
-			<!-- ADR-035: VNTI's own card design in ID-1 proportions (85.60 x 53.98 mm); no programme logo or artwork. -->
-			<section class="grid gap-4" aria-labelledby="vnti-card">
-				<h2 id="vnti-card" class="text-lg font-semibold">{t('card.issued.title')}</h2>
-				<div class="flex flex-wrap justify-center gap-4">
-					<!-- The card always reads from the left; each translated text on it keeps its own direction. -->
-					<TravellerCard {card} locale={data.locale} class="w-full max-w-sm" />
-					<div class="relative aspect-[85.6/53.98] w-full max-w-sm overflow-hidden rounded-[1.35rem] border bg-card p-4 text-xs shadow-float print:shadow-none" dir="ltr">
-						<p class="mb-2 text-[0.65rem] font-semibold tracking-widest uppercase"><bdi>{t('card.issued.back')}</bdi></p>
-						<table class="w-full">
-							<tbody>
-								{#each card.destinations as d (d.destination + d.productCode)}
-									<tr class="border-b last:border-0">
-										<td class="py-0.5 font-semibold">{d.destination}</td>
-										<td class="py-0.5">{d.fastTrack ? t('card.fastTrack') : ''}</td>
-										<td class="py-0.5 text-end">{d.validUntil ? f.date(d.validUntil) : ''}</td>
-									</tr>
-								{/each}
-							</tbody>
-						</table>
-						<p class="absolute inset-x-4 bottom-3 text-[0.55rem] text-muted-foreground"><bdi>{t('card.issued.backNote')}</bdi></p>
-					</div>
+		<div class="mx-auto grid w-full max-w-md gap-4 text-sm">
+			<TravellerCard card={data.card} locale={data.locale} />
+			{#each issued.printOrders as o (o.id)}
+				<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card p-3 print:hidden">
+					<span>{t(o.reason === 'reprint' ? 'card.issued.reprint' : 'card.issued.firstIssue', { version: o.cardVersion })}</span>
+					<Badge variant={o.status === 'Failed' ? 'destructive' : o.status === 'Delivered' ? 'success' : 'outline'}>{t(`card.print.${o.status}`)}</Badge>
+					<span class="w-full text-xs text-muted-foreground">{f.dateTime(o.updatedAt)}{o.detail ? ` · ${o.detail}` : ''}</span>
 				</div>
-				<div class="mx-auto grid w-full max-w-3xl gap-2 text-sm print:hidden">
-					{#if !issued.physicalCards}
-						<p class="text-muted-foreground">{t('card.issued.walletOnly')}</p>
-					{:else}
-						{#each issued.printOrders as o (o.id)}
-							<div class="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3">
-								<span>{t(o.reason === 'reprint' ? 'card.issued.reprint' : 'card.issued.firstIssue', { version: o.cardVersion })}</span>
-								<span class="text-xs text-muted-foreground">{f.dateTime(o.updatedAt)}{o.detail ? ` · ${o.detail}` : ''}</span>
-								{#if o.delivery}<span class="w-full text-xs text-muted-foreground">{t('card.order.to', { address: `${o.delivery.addressLine1}, ${o.delivery.city}, ${name(alpha2Of(o.delivery.country) ?? o.delivery.country)}` })}</span>{/if}
-								<Badge variant={o.status === 'Failed' ? 'destructive' : o.status === 'Delivered' ? 'success' : 'outline'}>{t(`card.print.${o.status}`)}</Badge>
-							</div>
-						{:else}
-							<p class="text-muted-foreground">{t('card.issued.noOrders')}</p>
-						{/each}
-						{#if issued.orderBlocked === 'undecided'}<p class="text-muted-foreground">{t('card.order.undecided')}</p>{/if}
-					{/if}
-				</div>
-			</section>
-		{/if}
-		<Card class="mx-auto w-full max-w-xl">
-			<CardHeader>
-						<CardTitle class="text-xl">{card.surname}, {card.givenNames}</CardTitle>
-						<CardDescription>
-							{t('card.born', { when: f.date(card.dateOfBirth) })} · {card.nationality}
-						</CardDescription>
-				{#snippet actions()}<span class="text-xs font-semibold tracking-widest text-muted-foreground">VNTI</span>{/snippet}
-			</CardHeader>
-			<CardContent class="grid gap-4 text-sm">
-				{#if card.documentNumberMasked}
-					<div class="flex flex-wrap justify-between gap-x-4 gap-y-1 border-b pb-2">
-						<span class="text-muted-foreground">{t('card.passport')}</span>
-						<span dir="ltr">{card.documentIssuingCountry} {card.documentNumberMasked}{card.documentExpiresOn ? ` · ${f.date(card.documentExpiresOn)}` : ''}</span>
-					</div>
-				{/if}
-				{#each card.destinations as d (d.destination + d.productCode)}
-					<div class="grid gap-1 rounded-lg border p-3">
-						<div class="flex flex-wrap items-center justify-between gap-2">
-							<span class="text-base font-semibold">{country(d.destination)}</span>
-							<div class="flex gap-1">
-								{#if d.fastTrack}<Badge variant="success">{t('card.fastTrack')}</Badge>{/if}
-								<Badge variant="outline">{d.productCode}</Badge>
-							</div>
-						</div>
-						<div class="flex flex-wrap justify-between gap-x-4 text-xs text-muted-foreground">
-							<span dir="ltr">{d.authorisationReference ?? ''}</span>
-							<span>{d.validUntil ? t('card.until', { when: f.date(d.validUntil) }) : ''}</span>
-						</div>
-						{#if d.fastTrack && d.fastTrackLanes}<p class="text-xs">{d.fastTrackLanes}</p>{/if}
-					</div>
-				{:else}
-					<p class="text-muted-foreground">{t('card.none')}</p>
-				{/each}
-				<p class="text-xs text-muted-foreground">{t('card.note', { when: f.dateTime(card.generatedAt) })}</p>
-			</CardContent>
-		</Card>
+			{/each}
+			{#if issued.canOrder}<Button href="/card/order" variant="outline" size="lg" class="w-full print:hidden"><Printer />{t('card.order.button')}</Button>
+			{:else if issued.orderBlocked === 'undecided'}<p class="text-center text-muted-foreground">{t('card.order.undecided')}</p>{/if}
+		</div>
 	{/if}
 </div>

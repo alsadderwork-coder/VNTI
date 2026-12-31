@@ -15,7 +15,7 @@
 	import { installFormUx } from '@vnti/ui/form-ux';
 	import { toast } from 'svelte-sonner';
 	import { replaceState } from '$app/navigation';
-	import { onNavigate } from '$app/navigation';
+	import { afterNavigate, onNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { i18n } from '#lib/i18n.js';
 	import { HP, P, can as holds, permissionsOf } from '#lib/permissions.js';
@@ -37,6 +37,7 @@
 		ShieldCheck,
 		Network,
 		Settings2, LayoutList, FormInput, LogOut, BookUser, Copy, IdCard, Inbox, KeyRound, FileSearch, Cable, Gauge, CloudDownload, Blocks, ListTree } from '@lucide/svelte';
+	import type { MenuCounts } from '#lib/types.js';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -45,6 +46,27 @@
 	// Starts from the cookie the server read; the toggles own it afterwards.
 	let theme = $state<'light' | 'dark'>(untrack(() => (data.theme === 'dark' ? 'dark' : 'light')));
 	let collapsed = $state(untrack(() => data.rail));
+
+	// ADR-098: the work that waits, in the menu. Asked again after each page and every minute, and never for a hidden tab.
+	let counts = $state<MenuCounts | null>(untrack(() => data.counts));
+	let unread = $state(untrack(() => data.unreadNotifications));
+	async function count() {
+		if (!data.account || document.hidden) return;
+		try {
+			const response = await fetch('/menu-counts');
+			if (response.status === 200) ({ counts, unread } = (await response.json()) as { counts: MenuCounts | null; unread: number });
+		} catch {
+			// Offline for a moment: the numbers stay as they were.
+		}
+	}
+	afterNavigate((navigation) => {
+		if (navigation.type !== 'enter') void count();
+	});
+	onMount(() => {
+		const every = setInterval(() => void count(), 60_000);
+		return () => clearInterval(every);
+	});
+	const waiting = (c: { count: number; late: boolean } | undefined) => (c ? { value: c.count, late: c.late, label: t(c.late ? 'nav.waitingLate' : 'nav.waiting', { count: c.count }) } : undefined);
 
 	// Navigation from the account's effective permissions (ADR-039), in groups.
 	const items = $derived.by(() => {
@@ -58,9 +80,9 @@
 			if ((Array.isArray(permission) ? permission : [permission]).some((p) => can.has(p))) list.push(item);
 		};
 		// ADR-095: own citizens and foreign applicants, each with its own list and permissions.
-		add(P.citizensRead, { href: '/citizens', label: t('nav.citizens'), icon: House, group: cases });
-		add(P.applicationsRead, { href: '/applications', label: t('nav.foreign'), icon: FileText, group: cases });
-		add([P.applicationsRead, P.citizensRead, HP.trips], { href: '/trips', label: t('nav.trips'), icon: Plane, group: cases });
+		add(P.citizensRead, { href: '/citizens', label: t('nav.citizens'), icon: House, group: cases, count: waiting(counts?.citizens) });
+		add(P.applicationsRead, { href: '/applications', label: t('nav.foreign'), icon: FileText, group: cases, count: waiting(counts?.foreign) });
+		add([P.applicationsRead, P.citizensRead, HP.trips], { href: '/trips', label: t('nav.trips'), icon: Plane, group: cases, count: waiting(counts?.trips) });
 		add([P.crossBorderDecide, P.crossBorderRequest], { href: '/cross-border', label: t('nav.crossBorder'), icon: Globe, group: cases });
 		add(P.productsManage, { href: '/workflows', label: t('nav.workflows'), icon: Workflow, group: workflow });
 		add(P.productsManage, { href: '/workflows/activities', label: t('nav.activities'), icon: Blocks, group: workflow });
@@ -165,9 +187,9 @@
 			user={{ name: data.account.displayName, detail: roleLabel }}>
 			{#snippet header()}
 				{#if [P.applicationsRead, P.citizensRead, HP.trustStore].some((p) => holds(data.account, p))}
-					<a href="/staff-notifications" class={[buttonClass('ghost', 'sm'), 'relative']} aria-label={data.unreadNotifications ? t('sn.bellUnread', { n: data.unreadNotifications }) : t('sn.bell')} title={t('sn.bell')}>
+					<a href="/staff-notifications" class={[buttonClass('ghost', 'sm'), 'relative']} aria-label={unread ? t('sn.bellUnread', { n: unread }) : t('sn.bell')} title={t('sn.bell')}>
 						<Bell class="size-4" />
-						{#if data.unreadNotifications}<span class="absolute -top-0.5 -end-0.5 min-w-4 rounded-full bg-destructive px-1 text-[10px] leading-4 font-semibold text-white">{data.unreadNotifications > 99 ? '99+' : data.unreadNotifications}</span>{/if}
+						{#if unread}<span class="absolute -top-0.5 -end-0.5 min-w-4 rounded-full bg-destructive px-1 text-[10px] leading-4 font-semibold text-white">{unread > 99 ? '99+' : unread}</span>{/if}
 					</a>
 				{/if}
 				<ThemeToggle bind:theme label={t('shell.theme')} />

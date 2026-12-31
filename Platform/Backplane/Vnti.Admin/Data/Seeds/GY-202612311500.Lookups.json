@@ -1,0 +1,135 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "anna-regina",
+          "label": {
+            "en": "Anna Regina",
+            "ar": "آنا ريجينا"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "bartica",
+          "label": {
+            "en": "Bartica",
+            "ar": "بارتيكا"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "georgetown",
+          "label": {
+            "en": "Georgetown",
+            "ar": "جورج تاون"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lethem",
+          "label": {
+            "en": "Lethem",
+            "ar": "ليثيم"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "linden",
+          "label": {
+            "en": "Linden",
+            "ar": "ليندن"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mabaruma",
+          "label": {
+            "en": "Mabaruma",
+            "ar": "مباروما"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mahdia",
+          "label": {
+            "en": "Mahdia",
+            "ar": "مهدية"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "new-amsterdam",
+          "label": {
+            "en": "New Amsterdam",
+            "ar": "نيو أمستردام"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "parika",
+          "label": {
+            "en": "Parika",
+            "ar": "باريكا"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "rosignol",
+          "label": {
+            "en": "Rosignol",
+            "ar": "روزينول"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "skeldon",
+          "label": {
+            "en": "Skeldon",
+            "ar": "سكيلدون"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "vreed-en-hoop",
+          "label": {
+            "en": "Vreed-en-Hoop",
+            "ar": "فريد إن هوب"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

@@ -52,7 +52,7 @@
 					<Field label={t('case.validUntil')}>{fmt.date(p.document.expiresOn)}</Field>
 					{#if contact}
 						<Field label={t('case.phone')} note={t('case.selfDeclared')}><bdi dir="ltr">{contact.phone}</bdi></Field>
-						<Field label={t('case.address')} note={t('case.selfDeclared')}><bdi>{[contact.addressLine1, contact.addressLine2, contact.city, contact.region, contact.postalCode, country(twoLetter(contact.country))].filter(Boolean).join(', ')}</bdi></Field>
+						<Field label={t('case.address')} note={[t('case.selfDeclared'), contact.cityNotListed ? t('case.cityTyped') : ''].filter(Boolean).join(', ')}><bdi>{[contact.addressLine1, contact.addressLine2, contact.city, contact.region, contact.postalCode, country(twoLetter(contact.country))].filter(Boolean).join(', ')}</bdi></Field>
 					{:else if d.summary.kind === 'citizens'}
 						<!-- ADR-097: applications sent before the home country received them. -->
 						<Field label={t('case.phoneAddress')}>{t('case.notReceived')}</Field>

@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.IdentityModel.Tokens;
 using Vnti.Core.Services.Providers;
+using Vnti.Infra.Security.Chip;
 
 namespace Vnti.Infra.Services.Cards;
 
@@ -80,7 +81,7 @@ public sealed partial class PhoneWalletPasses
             ["classId"] = classId,
             ["state"] = "ACTIVE",
             ["cardTitle"] = Text(arabic ? "بطاقة التخليص المسبق VNTI" : "VNTI Pre-clearance Card", arabic),
-            ["header"] = Text($"{card.Surname}, {card.GivenNames}", arabic),
+            ["header"] = Text(PassportNames.Full(card.GivenNames, card.Surname), arabic),
             ["hexBackgroundColor"] = "#0d2b5e",
             ["validTimeInterval"] = new Dictionary<string, object> { ["end"] = new Dictionary<string, object> { ["date"] = end.UtcDateTime.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture) } },
             ["textModulesData"] = new object[]

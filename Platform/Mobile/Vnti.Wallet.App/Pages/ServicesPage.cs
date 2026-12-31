@@ -21,7 +21,7 @@ public sealed class ServicesPage(HomeApi api) : ContentPage
     private async Task LoadAsync()
     {
         var catalogue = await api.CatalogueAsync(CancellationToken.None);
-        List<IView> children = [Ui.Heading(L.T("svc.title")), Ui.Note(L.T("svc.lead"))];
+        List<IView> children = [Ui.Heading(L.T("svc.title"))];
         if (catalogue.Count == 0)
         {
             children.Add(Ui.Empty(L.T("apply.noProducts")));

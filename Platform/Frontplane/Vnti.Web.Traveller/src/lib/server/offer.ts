@@ -28,3 +28,12 @@ export const includedCountries = (open: SubmissionView | null) =>
 /** What can still be added to the open application; empty when every member country is in it. */
 export const addableServices = (catalogue: CatalogueItem[], countries: CountryProfile[], firstApproval: FirstApprovalPreview | null, open: SubmissionView | null) =>
 	offeredServices(catalogue, countries, firstApproval, includedCountries(open));
+
+/**
+ * ADR-096, ADR-098: whether a country can still be added to the open application ("add") or every member is in it
+ * ("all"). Null for a closed application or a draft, and when there is no list of countries to say it from.
+ */
+export function moreCountries(catalogue: CatalogueItem[], countries: CountryProfile[], firstApproval: FirstApprovalPreview | null, sub: SubmissionView | undefined): 'add' | 'all' | null {
+	if (!sub?.open || sub.subStatus === 'Draft' || catalogue.length === 0) return null;
+	return addableServices(catalogue, countries, firstApproval, sub).length > 0 ? 'add' : 'all';
+}

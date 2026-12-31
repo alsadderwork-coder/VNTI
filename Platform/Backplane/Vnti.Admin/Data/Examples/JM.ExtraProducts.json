@@ -204,7 +204,6 @@
             "kind": "evidencePassed",
             "evidence": "FaceMatch",
             "minConfidence": 0.9,
-            "minQuality": 0.5,
             "maxAgeDays": 365
           },
           {
@@ -1679,7 +1678,6 @@
             "kind": "evidencePassed",
             "evidence": "FaceMatch",
             "minConfidence": 0.9,
-            "minQuality": 0.5,
             "maxAgeDays": 365
           },
           {

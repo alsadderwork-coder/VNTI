@@ -76,7 +76,7 @@ public sealed class TravellerApplicationsController : ControllerBase
     public async Task<IResult> RenewApplication([FromRoute] Guid id, [FromBody] RenewApplicationRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.RenewApplicationAsync(user.AccountId(), id, input.ConsentGiven, input.Applications, ct));
+        return Results.Ok(await svc.RenewApplicationAsync(user.AccountId(), id, input.ConsentGiven, input.Applications, ct, input.TermsVersion));
     }
 
     [HttpPost("applications/{id:guid}/response")]
@@ -112,7 +112,7 @@ public sealed class TravellerApplicationsController : ControllerBase
     public async Task<IResult> Renew([FromRoute] Guid id, [FromBody] ConsentRequest input, [FromServices] SvcSubmissions svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.RenewAsync(user.AccountId(), id, input.ConsentGiven, ct));
+        return Results.Ok(await svc.RenewAsync(user.AccountId(), id, input.ConsentGiven, ct, input.TermsVersion));
     }
 
     [HttpPost("applications/{id:guid}/relink")]

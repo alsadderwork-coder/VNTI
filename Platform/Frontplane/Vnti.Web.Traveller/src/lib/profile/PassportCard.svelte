@@ -6,20 +6,19 @@
 	history: only the profile page shows them.
 -->
 <script lang="ts">
-	import { BadgeCheck, BookUser, RefreshCw, Trash2 } from '@lucide/svelte';
+	import { BadgeCheck, BookUser, RefreshCw } from '@lucide/svelte';
 	import { toast } from 'svelte-sonner';
 	import Table from '@vnti/ui/table.svelte';
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
-	import CardDescription from '@vnti/ui/card-description.svelte';
 	import CardContent from '@vnti/ui/card-content.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
 	import Button from '@vnti/ui/button.svelte';
 	import Alert from '@vnti/ui/alert.svelte';
 	import DatePicker from '@vnti/ui/date-picker.svelte';
-	import FormDialog from '@vnti/ui/form-dialog.svelte';
+	import RemoveButton from '#lib/ui/RemoveButton.svelte';
 	import { i18n } from '#lib/i18n.js';
 	import type { Locale } from '@vnti/ui/i18n';
 	import type { ProfileView } from '#lib/types.js';
@@ -47,7 +46,6 @@
 	const open = $derived(beforeIdentityCheck(profile));
 	const refused = $derived(form?.section === 'document' ? form.error : undefined);
 	let replacing = $state(false);
-	let removing = $state(false);
 	// A saved replacement is the passport in use, waiting for its identity check: back to the plain fields.
 	$effect(() => {
 		if (open || form?.saved) replacing = false;
@@ -67,7 +65,6 @@
 <Card>
 	<CardHeader icon={BookUser}>
 		<CardTitle>{t('profile.passport.title')}</CardTitle>
-		<CardDescription>{t(open ? 'profile.passport.lead' : 'profile.passport.leadVerified')}</CardDescription>
 	</CardHeader>
 	<CardContent class="grid gap-4">
 		{#if refused}<Alert variant="destructive" formError>{refused}</Alert>{/if}
@@ -103,7 +100,7 @@
 				{#if replacing}
 					<Button type="button" variant="ghost" size="sm" onclick={() => (replacing = false)}>{t('profile.passport.keep')}</Button>
 				{:else if passport}
-					<Button type="button" variant="ghost" size="sm" class="text-destructive hover:text-destructive" onclick={() => (removing = true)}><Trash2 class="size-4" />{t('profile.passport.remove')}</Button>
+					<RemoveButton label={t('profile.passport.remove')} title={t('profile.passport.removeAsk')} description={t('profile.passport.removeBody')} confirm={t('ui.remove')} keep={t('ui.keep')} action="?/documentRemove" hidden={{ id: passport.id, documentType: 'P' }} />
 				{/if}
 			</div>
 		{/if}
@@ -111,7 +108,6 @@
 		{#if history && previous.length}
 			<details class="rounded-lg border px-3 py-2 text-sm">
 				<summary class="font-medium">{t('profile.passport.previous', { count: previous.length })}</summary>
-				<p class="mt-2 mb-2 text-xs text-muted-foreground">{t('profile.passport.previousNote')}</p>
 				<Table columns={[t('profile.passport.number'), t('profile.passport.issuer'), t('profile.documents.expiryDate'), t('profile.passport.added')]}>
 					{#each previous as doc (doc.id)}
 						<tr>
@@ -126,7 +122,3 @@
 		{/if}
 	</CardContent>
 </Card>
-
-{#if passport && open}
-	<FormDialog bind:open={removing} title={t('profile.passport.remove')} description={t('profile.passport.removeBody')} action="?/documentRemove" hidden={{ id: passport.id, documentType: 'P' }} submitLabel={t('profile.passport.remove')} cancelLabel={t('ui.cancel')} variant="destructive" />
-{/if}

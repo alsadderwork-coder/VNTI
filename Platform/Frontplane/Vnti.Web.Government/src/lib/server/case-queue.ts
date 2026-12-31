@@ -28,12 +28,12 @@ export async function loadQueue(kind: CaseKind, { locals, cookies, url }: Event)
 	const pageNumber = Math.max(1, Number(url.searchParams.get('page')) || 1);
 	const size = 50;
 	const filters = Object.fromEntries(passThrough.map((k) => [k, url.searchParams.get(k) ?? '']));
-	const { range, valid, from, to } = await listRange(url);
+	const { range, valid, from, to } = await listRange(url, false, filters.view === 'mine' || filters.view === 'unclaimed');
 	// The button shows only while there is a case to take; without an answer it stays, and says so when nothing waits.
 	const claimable = mayDecide(locals.account, kind) && (await api.call<{ available: boolean }>(cookies, countryPath(`/applications/claim-next?kind=${kind}`)).then((r) => r.available).catch(() => true));
 	const empty = { kind, claimable, cases: [] as CaseSummary[], filters, range, paging: { page: pageNumber, size, total: 0 } };
 	if (!valid) return empty;
-	const query = new URLSearchParams({ page: String(pageNumber), size: String(size), from, to, kind });
+	const query = new URLSearchParams({ page: String(pageNumber), size: String(size), kind, ...(from || to ? { from, to } : {}) });
 	for (const k of passThrough) if (filters[k]) query.set(k === 'status' && shown.includes(filters[k]) ? 'shown' : k, filters[k]);
 	try {
 		const { items: cases, total } = await api.paged<CaseSummary>(cookies, countryPath(`/applications?${query}`));

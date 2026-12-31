@@ -164,10 +164,14 @@ public sealed class TripTests(PostgresFixture postgres)
         var answered = checks[0].GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.Conflict, (await officer.PostAsJsonAsync($"/api/countries/JM/applications/{caseId}/trips/{answered}/decision", new { clear = true }, ct)).StatusCode);
 
-        // A removed trip leaves the list.
+        // ADR-098: a cancelled trip stays in the traveller's list, and the destination is told.
         var removed = trips[0].GetProperty("id").GetGuid();
         Assert.Equal(HttpStatusCode.NoContent, (await home.DeleteAsync($"/api/traveller/trips/{removed}", ct)).StatusCode);
-        Assert.Equal(2, (await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct)).GetArrayLength());
+        var kept = await home.GetFromJsonAsync<JsonElement>("/api/traveller/trips", ct);
+        Assert.Equal(3, kept.GetArrayLength());
+        Assert.Equal(removed, kept.EnumerateArray().Single(t => t.GetProperty("status").GetString() == "cancelled").GetProperty("id").GetGuid());
+        await PilotStack.WaitForAsync(() => officer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{caseId}/trips", ct),
+            c => c.EnumerateArray().Count(t => t.GetProperty("status").GetString() == "Cancelled") == 1, "the destination knows of the cancelled trip");
     }
 
     [Fact]
@@ -232,6 +236,14 @@ public sealed class TripTests(PostgresFixture postgres)
 
         // Asking the traveller to act never revokes the pre-clearance.
         await TravellerFlow.WaitForStatusAsync(home, "JM", "Granted", ct);
+
+        // ADR-098: a trip that waits for an officer is in the menu's number, and leaves it when the traveller cancels.
+        async Task<int> WaitingTripsAsync() => (await officer.GetFromJsonAsync<JsonElement>("/api/countries/JM/applications/waiting", ct)).GetProperty("trips").GetProperty("count").GetInt32();
+        Assert.Equal(0, await WaitingTripsAsync());
+        var third = await (await home.PostAsJsonAsync("/api/traveller/trips", Trip(draftId, "air", DateTimeOffset.UtcNow.AddHours(12), purpose: "tourism"), ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
+        await PilotStack.WaitForAsync(WaitingTripsAsync, n => n == 1, "the third trip waits for an officer");
+        (await home.DeleteAsync($"/api/traveller/trips/{third.GetProperty("id").GetGuid()}", ct)).EnsureSuccessStatusCode();
+        await PilotStack.WaitForAsync(WaitingTripsAsync, n => n == 0, "the cancelled trip waits for nobody");
     }
 
     internal static async Task<(HttpClient Officer, Guid CaseId)> GrantAsync(PilotStack stack, HttpClient home, CancellationToken ct)
