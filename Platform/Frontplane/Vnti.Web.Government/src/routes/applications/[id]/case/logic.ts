@@ -31,8 +31,6 @@ export function latestChecks(d: CaseDetail) {
 	return [...by.values()];
 }
 
-export const screeningKinds = ['screening', 'sltd'];
-
 export type StepState = 'done' | 'attention' | 'current' | 'next';
 export type StepName = 'received' | 'watchlists' | 'lost' | 'rules' | 'risk' | 'review' | 'card' | 'closed';
 
@@ -64,23 +62,69 @@ export function stepsOf(d: CaseDetail): { name: StepName; state: StepState }[] {
 	return steps;
 }
 
-export type Point = { kind: 'hit' | 'finding' | 'unavailable' | 'withheld' | 'employer' | 'trip'; href: string; finding?: CaseDetail['findings'][number]; check?: string; count?: number };
+type Evidence = NonNullable<CaseDetail['package']>['evidence'][number];
+type Finding = CaseDetail['findings'][number];
+type Check = CaseDetail['checks'][number];
+export type CheckGroupName = 'passport' | 'person' | 'security' | 'other';
 
-/** What the officer has to look at. After the decision only what is still open. */
-export function pointsOf(d: CaseDetail, trips: TripCheckView[]): Point[] {
-	const points: Point[] = [];
-	const open = !d.decision || d.summary.status === 'UnderReconsideration';
-	const hits = d.screeningHits.filter((h) => h.status === 'Unresolved').length;
-	if (hits) points.push({ kind: 'hit', href: '#screening', count: hits });
-	if ((d.openTaskSteps ?? []).includes('employer-change')) points.push({ kind: 'employer', href: '#employment' });
-	const waiting = trips.filter((x) => x.status === 'AwaitingOfficer').length;
-	if (waiting) points.push({ kind: 'trip', href: '#travel', count: waiting });
-	if (open) {
-		// A match already stands above as its own point; the rule about the same lists would repeat it.
-		for (const finding of latestFindings(d).findings.filter((f) => needsReview(f.outcome) && !(hits && f.kind === 'checkClear' && f.subject === 'screening'))) points.push({ kind: 'finding', href: '#rules', finding });
-		for (const c of latestChecks(d).filter((x) => x.status === 'Unavailable')) points.push({ kind: 'unavailable', href: screeningKinds.includes(c.checkKind) ? '#screening' : '#identity', check: c.checkKind });
-		if (d.package?.withheldAttachments?.length) points.push({ kind: 'withheld', href: '#files', count: d.package.withheldAttachments.length });
+/** One check of the case: what came out, and what this country's rules make of it (ADR-097). A rule without a check of its own stands alone. */
+export type CheckRow = { id: string; group: CheckGroupName; chip?: string; evidence?: Evidence; check?: Check; findings: Finding[]; attention: boolean };
+
+/** The checks of the workflow that have a card or a line of their own elsewhere on the page. */
+const elsewhere = ['payment', 'cardIssuance', 'riskAssessment', 'requestInformation'];
+const evidenceGroup: Record<string, CheckGroupName> = { ChipAuthenticity: 'passport', DocumentAuthenticity: 'passport', DocumentDataMatch: 'passport' };
+const checkGroup: Record<string, CheckGroupName> = { screening: 'security', sltd: 'security', chipVerification: 'passport', identityEvidence: 'person', destinationIdentity: 'person' };
+const ruleGroup: Record<string, CheckGroupName> = { chipVerified: 'passport', documentValidity: 'passport', providerAccepted: 'person', evidencePassed: 'person' };
+
+/** Where a finding stands: with the check it judges, or on a line of its own. */
+const rowOf = (f: Finding) => {
+	if (f.kind === 'chipVerified' || f.subject === 'chipVerification') return 'check-chip';
+	if (f.kind === 'evidencePassed' && f.subject) return `check-${f.subject}`;
+	if ((f.kind === 'checkClear' || f.kind === 'activityPassed') && f.subject) return `check-${f.subject}`;
+	return `rule-${f.ruleId}`;
+};
+
+/** Every check once, by subject; a group with something to review comes first, and so does the check in it. */
+export function checkGroups(d: CaseDetail): { name: CheckGroupName; rows: CheckRow[] }[] {
+	const rows = new Map<string, CheckRow>();
+	const add = (id: string, group: CheckGroupName, more: Partial<CheckRow> = {}) => {
+		const row = rows.get(id) ?? { id, group, findings: [], attention: false };
+		rows.set(id, { ...row, ...more });
+		return rows.get(id)!;
+	};
+	if (d.package) {
+		const evidence = [...d.package.evidence].sort((a, b) => a.observedAt.localeCompare(b.observedAt));
+		add('check-chip', 'passport', { chip: d.package.document.chipStatus, evidence: evidence.findLast((e) => e.kind === 'ChipPassiveAuthentication') });
+		for (const e of evidence.filter((x) => x.kind !== 'ChipPassiveAuthentication')) add(`check-${e.kind}`, evidenceGroup[e.kind] ?? 'person', { evidence: e });
 	}
+	for (const c of latestChecks(d).filter((x) => !elsewhere.includes(x.checkKind))) {
+		// The country's own look at the chip stands with the chip.
+		if (c.checkKind === 'chipVerification' && rows.has('check-chip')) add('check-chip', 'passport', { check: c });
+		else add(`check-${c.checkKind}`, checkGroup[c.checkKind] ?? 'other', { check: c });
+	}
+	if (d.screeningHits.length) add('check-screening', 'security');
+	for (const f of latestFindings(d).findings) add(rowOf(f), rows.get(rowOf(f))?.group ?? (f.kind === 'evidencePassed' && f.subject ? evidenceGroup[f.subject] : undefined) ?? (f.subject ? checkGroup[f.subject] : undefined) ?? ruleGroup[f.kind ?? ''] ?? 'other').findings.push(f);
+	for (const row of rows.values()) row.attention = row.findings.some((f) => needsReview(f.outcome)) || row.check?.status === 'Unavailable' || (row.id === 'check-screening' && d.screeningHits.some((h) => h.status === 'Unresolved'));
+	const first = (a: { attention: boolean }, b: { attention: boolean }) => Number(b.attention) - Number(a.attention);
+	return (['passport', 'person', 'security', 'other'] as const)
+		.map((name) => ({ name, rows: [...rows.values()].filter((r) => r.group === name).sort(first) }))
+		.filter((g) => g.rows.length)
+		.sort((a, b) => first({ attention: a.rows[0].attention }, { attention: b.rows[0].attention }));
+}
+
+/** What the officer has to look at, each with the place on the page. After the decision only what is still open. */
+export function pointsOf(d: CaseDetail, trips: TripCheckView[]): { href: string }[] {
+	const points: { href: string }[] = [];
+	const open = !d.decision || d.summary.status === 'UnderReconsideration';
+	const hits = d.screeningHits.some((h) => h.status === 'Unresolved');
+	if (hits) points.push({ href: '#check-screening' });
+	if (open) {
+		// A match is already a point; the rule about the same lists would repeat it.
+		for (const row of checkGroups(d).flatMap((g) => g.rows).filter((r) => r.attention && !(hits && r.id === 'check-screening'))) points.push({ href: `#${row.id}` });
+		if (d.package?.withheldAttachments?.length) points.push({ href: '#files' });
+	}
+	if ((d.openTaskSteps ?? []).includes('employer-change')) points.push({ href: '#employment' });
+	for (const _ of trips.filter((x) => x.status === 'AwaitingOfficer')) points.push({ href: '#travel' });
 	return points;
 }
 

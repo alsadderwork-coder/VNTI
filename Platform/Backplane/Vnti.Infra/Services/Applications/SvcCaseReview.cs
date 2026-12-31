@@ -34,7 +34,7 @@ using Vnti.Infra.Storage;
 namespace Vnti.Infra.Services.Applications;
 
 public sealed record CaseSummary(Guid Id, string ApplicationNumber, string ApplicantName, string Nationality, string ProductCode, int ProductVersion, bool Expedited, ApplicationStatus Status, DateTimeOffset ReceivedAt, Guid? OpenTaskId, string? ClaimedBy, DateTimeOffset? DecisionDueAt = null, bool Priority = false, string? OpenTaskStep = null, string? RiskLevel = null, Identity.StaffRef? Claimant = null,
-    DateTimeOffset? ResubmittedAt = null, AuthorisationStatus? ApprovalStatus = null, string? PendingAction = null, string? Kind = null, bool FirstApprover = false);
+    DateTimeOffset? ResubmittedAt = null, AuthorisationStatus? ApprovalStatus = null, string? PendingAction = null, string? Kind = null, bool FirstApprover = false, bool? Renewal = null);
 
 /// <summary>A finding; <paramref name="Kind"/> and <paramref name="Subject"/> (evidence or check) let the portal name the rule in plain language (OP item 12).</summary>
 public sealed record FindingView(int Round, AssessmentDimension Dimension, string RuleId, FindingOutcome Outcome, string Explanation, string? EvidenceRef, string? Kind = null, string? Subject = null);
@@ -91,7 +91,11 @@ public sealed record CaseDetail(
     CaseClaimView? Claim = null,
     ApprovalActionsView? ApprovalActions = null,
     string? PreselectedGrantReason = null,
-    bool TellsOtherCountries = false);
+    bool TellsOtherCountries = false,
+    EarlierApprovalView? EarlierApproval = null);
+
+/// <summary>ADR-097: the approval of this country a renewal follows.</summary>
+public sealed record EarlierApprovalView(Guid ApplicationId, string ApplicationNumber, string AuthorisationNumber, AuthorisationStatus Status, DateTimeOffset GrantedAt, DateTimeOffset ValidUntil);
 
 /// <summary>ADR-090: one status change of the case's authorisation: who, when and why.</summary>
 public sealed record AuthorisationStatusView(AuthorisationStatus Status, string Actor, string? Reason, DateTimeOffset OccurredAt);
@@ -229,7 +233,22 @@ public sealed partial class SvcCaseReview(
             await ClaimViewAsync(application, tasks, actor, role, cancellationToken),
             authorisation is null ? null : await authorisations.ActionsAsync(authorisation, application.Nationality, actor, cancellationToken),
             GrantReasons.Preselected(countrySettings.CaseHandling ?? new Settings.CaseHandlingSettings(), checks, findings, hits),
-            await TellsOtherCountriesAsync(application, cancellationToken));
+            await TellsOtherCountriesAsync(application, cancellationToken),
+            application.ContentRedactedAt is null ? await EarlierApprovalAsync(application, caseStatus.ReadPackage(application).RenewsApplicationNumber, cancellationToken) : null);
+    }
+
+    /// <summary>The approval that <paramref name="number"/> led to, when it is of the same person.</summary>
+    private async Task<EarlierApprovalView?> EarlierApprovalAsync(DestinationApplication application, string? number, CancellationToken cancellationToken)
+    {
+        if (number is null)
+        {
+            return null;
+        }
+
+        var session = unitOfWork.Session;
+        var earlier = await session.Query<DestinationApplication>().Where(a => a.ApplicationNumber == number && a.SubjectId == application.SubjectId && a.HomeDeployment == application.HomeDeployment).Select(a => new { a.Id }).SingleOrDefaultAsync(cancellationToken);
+        var approval = earlier is null ? null : await session.Query<Authorisation>().SingleOrDefaultAsync(a => a.ApplicationId == earlier.Id, cancellationToken);
+        return approval is null ? null : new EarlierApprovalView(approval.ApplicationId, number, approval.AuthorisationNumber, approval.Status, approval.IssuedAt, approval.ValidUntil);
     }
 
     /// <summary>OP item 12: the pinned version's rules by id, so findings can be named in plain language. An unreadable definition gives none.</summary>
@@ -639,7 +658,7 @@ public sealed partial class SvcCaseReview(
 
     private CaseSummary Summarise(DestinationApplication a, ReviewTask? task, string? claimedBy) =>
         new(a.Id, a.ApplicationNumber, caseStatus.ApplicantName(a), a.Nationality, a.ProductCode, a.ProductVersionNumber, a.Expedited, a.Status, a.ReceivedAt, task?.Id, claimedBy, a.DecidedAt is null ? a.DecisionDueAt : null, a.Priority, task?.StepId, a.RiskLevel,
-            ResubmittedAt: ShownStatuses.Answered.Contains(a.Status) ? a.ResubmittedAt : null, Kind: access.KindOf(a.Nationality), FirstApprover: a.FirstApprover == true && !access.IsCitizen(a.Nationality));
+            ResubmittedAt: ShownStatuses.Answered.Contains(a.Status) ? a.ResubmittedAt : null, Kind: access.KindOf(a.Nationality), FirstApprover: a.FirstApprover == true && !access.IsCitizen(a.Nationality), Renewal: a.Renewal);
 
     /// <summary>O37: an information request as the officer reads it, with the documents asked for and the labelled form answers.</summary>
     private static RequestView RequestViewOf(InformationRequest r)

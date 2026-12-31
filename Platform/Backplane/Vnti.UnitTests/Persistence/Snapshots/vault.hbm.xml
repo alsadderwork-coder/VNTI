@@ -766,7 +766,7 @@
     </property>
     <property name="CheckedAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="checked_at" />
     <property name="ReminderSentAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="reminder_sent_at" />
-    <property name="DepartureAt" type="Vnti.Infra.NHibernate.Types.UtcTimestampType, Vnti.Infra, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null" column="departure_at" />
+    <property name="DepartureDate" type="NHibernate.Type.DateOnlyAsDateType, NHibernate, Version=5.7.0.0, Culture=neutral, PublicKeyToken=aa95f207798dfdb4" column="departure_date" />
     <property name="Purpose">
       <column name="purpose" unique="false" sql-type="text" />
     </property>

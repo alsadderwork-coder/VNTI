@@ -21,7 +21,8 @@ public sealed class BusyHandler(HttpMessageHandler inner) : DelegatingHandler(in
 
     /// <summary>
     /// Reads the whole answer, and reports every broken connection as HttpRequestException. Android's message handler lets
-    /// others through (System.Net.WebException for a reset connection), which no caller expects.
+    /// others through (System.Net.WebException for a reset connection), which no caller expects. The same happens when the
+    /// time is over or the call is stopped ("Socket closed"): that is reported as a stopped call, as on every other system.
     /// </summary>
     private async Task<HttpResponseMessage> SendWholeAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
@@ -36,6 +37,11 @@ public sealed class BusyHandler(HttpMessageHandler inner) : DelegatingHandler(in
         {
             response?.Dispose();
             throw new HttpRequestException(HttpRequestError.ConnectionError, "The connection was lost.", e);
+        }
+        catch (Exception e) when (IsBrokenConnection(e))
+        {
+            response?.Dispose();
+            throw new TaskCanceledException("The call was stopped.", e, cancellationToken);
         }
         catch
         {

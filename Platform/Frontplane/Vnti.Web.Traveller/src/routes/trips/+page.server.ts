@@ -35,15 +35,6 @@ const text = (data: FormData, name: string) => {
 	return value.length ? value : null;
 };
 
-/** The departure the traveller typed in their own time zone (datetime-local), as an instant. */
-function departureAt(data: FormData): string | null {
-	const local = text(data, 'departureAt');
-	const offset = Number(text(data, 'tzOffset') ?? '0');
-	if (!local || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) || !Number.isFinite(offset)) return null;
-	const utc = Date.parse(`${local}:00Z`) + offset * 60_000;
-	return Number.isNaN(utc) ? null : new Date(utc).toISOString();
-}
-
 export const actions: Actions = {
 	add: async ({ locals, cookies, request, url }) => {
 		requireAccount(locals, url);
@@ -56,11 +47,10 @@ export const actions: Actions = {
 				body: JSON.stringify({
 					draftId: text(data, 'draftId'),
 					mode: text(data, 'mode'),
-					carrier: text(data, 'carrier'),
 					serviceNumber: text(data, 'serviceNumber'),
 					arrivalDate: text(data, 'arrivalDate'),
 					bookingReference: text(data, 'bookingReference'),
-					departureAt: departureAt(data),
+					departureDate: text(data, 'departureDate'),
 					purpose: text(data, 'purpose'),
 					stayDays: Number.isInteger(stay) && stay > 0 ? stay : null,
 					faceToken: text(data, 'faceToken'),

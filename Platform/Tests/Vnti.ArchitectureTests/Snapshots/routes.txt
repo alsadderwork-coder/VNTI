@@ -94,6 +94,7 @@ main home POST /api/platform/settings/{id:guid}/duplicate settings.manage
 main home POST /api/platform/settings/{id:guid}/return settings.manage
 main home POST /api/platform/settings/{id:guid}/submit settings.manage
 main home POST /api/platform/trust-anchors trust-store.manage
+main home POST /api/platform/trust-anchors/check trust-store.manage
 main home POST /api/platform/trust-anchors/{id:guid}/approve trust-store.manage
 main home POST /api/platform/trust-anchors/{id:guid}/crl trust-store.manage
 main home POST /api/platform/trust-anchors/{id:guid}/withdraw trust-store.manage
@@ -252,6 +253,7 @@ main node POST /api/countries/{countryCode}/applications/{id:guid}/claim applica
 main node POST /api/countries/{countryCode}/applications/{id:guid}/decision applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/employer-review applications.decide country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/information-requests applications.decide country
+main node POST /api/countries/{countryCode}/applications/{id:guid}/leave applications.read country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/legal-hold authorisations.manage country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/open applications.read country
 main node POST /api/countries/{countryCode}/applications/{id:guid}/reassign applications.supervise country

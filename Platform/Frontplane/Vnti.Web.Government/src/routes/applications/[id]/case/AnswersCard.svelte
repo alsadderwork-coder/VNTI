@@ -13,7 +13,7 @@
 
 <CaseCard id="answers" icon={MessageSquareText} title={t('case.answers')} description={t('case.answers.help')} class={className}>
 	{#if answers.length}
-		<dl class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,9rem),1fr))] gap-3">
+		<dl class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,16rem),1fr))] gap-x-4 gap-y-3">
 			{#each answers as a (a.id)}<Field label={a.label} note={a.form ? t('case.answers.form', { form: a.form }) : undefined}><bdi>{a.value}</bdi></Field>{/each}
 		</dl>
 	{/if}

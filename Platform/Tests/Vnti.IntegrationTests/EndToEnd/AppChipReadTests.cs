@@ -10,7 +10,7 @@ namespace Vnti.IntegrationTests.EndToEnd;
 /// <summary>
 /// ADR-027: the traveller app reads the passport chip itself and sends EF.SOD and DG1 with the identity
 /// verification. The Home runs the same Passive Authentication as for provider-relayed chips, against a CSCA
-/// approved under dual control, and refuses any other data group (the face image is accepted only with a real capture, ADR-075).
+/// put in use by one person, and refuses any other data group (the face image is accepted only with a real capture, ADR-075).
 /// </summary>
 public sealed class AppChipReadTests(PostgresFixture postgres)
 {
@@ -20,16 +20,13 @@ public sealed class AppChipReadTests(PostgresFixture postgres)
         await using var stack = await PilotStack.StartAsync(postgres);
         var ct = TestContext.Current.CancellationToken;
 
-        // A government outside the seeded set supplies its CSCA and CRL; two administrators approve it.
+        // A government outside the seeded set supplies its CSCA and CRL; one administrator puts it in use (ADR-097).
         var issuer = new SyntheticChipIssuer();
         var material = issuer.TrustMaterialFor("KEN");
         var admin = stack.Client("home");
         PilotStack.UseToken(admin, await PilotStack.SignInAsync(admin, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
-        var admin2 = stack.Client("home");
-        PilotStack.UseToken(admin2, await PilotStack.SignInAsync(admin2, "/auth/v1/platform/login", "admin2@platform.vnti.test", PilotStack.Password));
         var anchor = await (await admin.PostAsJsonAsync("/api/platform/trust-anchors", new { issuingCountry = "KEN", certificate = material.Certificate, source = "test: supplied by a participating government" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         var anchorId = anchor.GetProperty("id").GetGuid();
-        (await admin2.PostAsync($"/api/platform/trust-anchors/{anchorId}/approve", null, ct)).EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync($"/api/platform/trust-anchors/{anchorId}/crl", new { crl = material.Crl }, ct)).EnsureSuccessStatusCode();
 
         // The provider reports no chip for NOCHIP numbers, so only the app's read can verify it.
@@ -163,11 +160,8 @@ public sealed class AppChipReadTests(PostgresFixture postgres)
         var material = issuer.TrustMaterialFor("KEN");
         var admin = stack.Client("home");
         PilotStack.UseToken(admin, await PilotStack.SignInAsync(admin, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
-        var admin2 = stack.Client("home");
-        PilotStack.UseToken(admin2, await PilotStack.SignInAsync(admin2, "/auth/v1/platform/login", "admin2@platform.vnti.test", PilotStack.Password));
         var anchor = await (await admin.PostAsJsonAsync("/api/platform/trust-anchors", new { issuingCountry = "KEN", certificate = material.Certificate, source = "test: supplied by a participating government" }, ct)).Content.ReadFromJsonAsync<JsonElement>(ct);
         var anchorId = anchor.GetProperty("id").GetGuid();
-        (await admin2.PostAsync($"/api/platform/trust-anchors/{anchorId}/approve", null, ct)).EnsureSuccessStatusCode();
         (await admin.PostAsJsonAsync($"/api/platform/trust-anchors/{anchorId}/crl", new { crl = material.Crl }, ct)).EnsureSuccessStatusCode();
     }
 

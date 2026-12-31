@@ -88,7 +88,7 @@ public sealed class NfcPassportChipReader : IPassportChipReader
             using var isoDep = IsoDep.Get(tag);
             if (isoDep is null)
             {
-                completion.TrySetException(new ChipException(L.T("app.chip.notPassport")));
+                completion.TrySetException(new ChipException("the tag is not ISO-DEP") { Refusal = ChipRefusal.NotPassport });
                 return;
             }
 
@@ -109,7 +109,7 @@ public sealed class NfcPassportChipReader : IPassportChipReader
                 }
                 else
                 {
-                    completion.TrySetException(new ChipException(L.T("app.chip.moved")));
+                    completion.TrySetException(new ChipException($"the contact was lost {MostLosses} times"));
                 }
             }
             catch (Exception e) when (e is ChipException or System.OperationCanceledException or HttpRequestException or HomeException)

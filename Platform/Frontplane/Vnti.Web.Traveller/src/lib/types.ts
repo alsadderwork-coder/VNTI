@@ -198,7 +198,7 @@ export interface CatalogueItem {
 		/** OP item 25: how the service uses the home or primary country's first approval: none, accepted or required. */
 		firstApproval?: string | null;
 		benefits?: { fastTrackLanes: boolean } | null;
-		identity?: { employer?: boolean; employerRequired?: boolean } | null;
+		identity?: { employer?: boolean; employerRequired?: boolean; address?: boolean; addressRequired?: boolean } | null;
 		/** ADR-033 R1: accepted travel document types (P passport, ID national identity card); absent means passport only. */
 		travelDocuments?: string[] | null;
 		/** ADR-033 R2: none, or linked to the destination's national ETA or eVisa system. */
@@ -404,7 +404,7 @@ export interface TripView {
 	reasons: string[];
 	checkedAt: string | null;
 	createdAt: string;
-	departureAt?: string | null;
+	departureDate?: string | null;
 	purpose?: string | null;
 	stayDays?: number | null;
 	identityRechecked?: boolean;

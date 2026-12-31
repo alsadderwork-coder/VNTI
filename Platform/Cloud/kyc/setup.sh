@@ -1,7 +1,8 @@
 #!/bin/sh
 # ADR-075, profile kyc: creates the Face API's database and role, and writes its config file from this stack's generated
 # keys to secrets/regula-face-api.yaml (git-ignored). Safe to run again. Keys follow the vendor's config-liveness.yaml.
-# timeout: a worker that does not answer for so many seconds is stopped. On a laptop the vendor's 30 cut off a selfie.
+# timeout: a worker that does not answer for so many seconds is stopped. On a laptop the vendor's 30 cut off a selfie, and
+# 120 still did when it was busy (31 December 2026): the restart then takes two minutes more.
 set -eu
 
 if [ ! -f /secrets/regula.license ]; then
@@ -25,7 +26,7 @@ service:
   webServer:
     port: 41101
     workers: 1
-    timeout: 120
+    timeout: 300
     demoApp:
       enabled: false
   storage:

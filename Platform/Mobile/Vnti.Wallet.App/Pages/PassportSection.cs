@@ -235,7 +235,20 @@ internal sealed class PassportSection : ContentView
             FormField[] key = [number, FormField.Date(L.T("field.dateOfBirth"), _birth), expiry];
             var section = new ChipSection(_page, _reader, _personal.Nationality, () => FormField.CheckAsync(key),
                 (progress, limit) => _reader.ReadAsync(new MrzKey(FieldRules.DocumentNumber(_number.Text), _birth.Value!.Value, _expiry.Value!.Value), progress, async (read, ct) => await _api.ChipChallengeAsync(read.Dg14, read.Dg15, ct), limit),
-                TakeOverAsync);
+                TakeOverAsync,
+                new ChipDetails(
+                    () => [(L.T("profile.passport.number"), FieldRules.DocumentNumber(_number.Text)), (L.T("field.dateOfBirth"), L.Date(_birth.Value!.Value)), (L.T("profile.documents.expiryDate"), L.Date(_expiry.Value!.Value))],
+                    async () =>
+                    {
+                        await TakeAsync(null);
+                        await number.RevealAsync();
+                    },
+                    _scanner.IsAvailable,
+                    async () =>
+                    {
+                        await number.RevealAsync();
+                        _number.Focus();
+                    }));
             // The step is not done before the chip was read, whatever else is filled in.
             fields.Add(new FormField(null, section, required: true, () => L.T("app.chip.first")));
             var instead = Instead();

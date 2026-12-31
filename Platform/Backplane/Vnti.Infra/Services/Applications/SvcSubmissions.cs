@@ -242,6 +242,11 @@ public sealed class SvcSubmissions(
         var submission = Submission.Create(Guid.CreateVersion7(), traveller.Id, firstApproval, approver, PaymentModes.PerCountry, context.Now);
         await session.SaveAsync(submission, cancellationToken);
 
+        if (homeProduct is not null)
+        {
+            RequireForHome(context);
+        }
+
         var gated = homeProduct is not null || primary is not null;
         var drafts = await CreateLinesAsync(context, submission.Id, input.Items, _ => renewing, homeProduct is not null, cancellationToken);
         foreach (var (draft, item) in drafts.Zip(input.Items))
@@ -370,13 +375,30 @@ public sealed class SvcSubmissions(
                 disclosed = [.. disclosed, HomeAssessmentField];
             }
 
-            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeAssessment);
+            var consent = ConsentRecord.Create(Guid.CreateVersion7(), traveller.Id, destination, draft.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.Submission);
             await session.SaveAsync(consent, cancellationToken);
             await vaultAudit.AppendAsync(session, new AuditEntry(traveller.AccountId.ToString(), renewing is null ? "application.submitted" : "application.renewal-submitted", AuditOutcomes.Succeeded, destination, TargetType: nameof(DestinationDraft), TargetId: draft.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: draft.Id.ToString()), cancellationToken);
             drafts.Add(draft);
         }
 
         return drafts;
+    }
+
+    /// <summary>What the traveller's own country receives with its home approval, besides what every country does (ADR-097).</summary>
+    private static readonly IReadOnlyList<string> HomeFields = [.. DisclosedFields, "employer", "contact", "destinations"];
+
+    /// <summary>ADR-097: a home country decides with the employment, the phone and the address of its own citizen, so they come first.</summary>
+    private static void RequireForHome(ApplyContext context)
+    {
+        if (context.Employer is null)
+        {
+            throw ServiceProblemException.Invalid("employer", "your home country needs your employment: say in your profile whether you work, study, are retired or have no work");
+        }
+
+        if (context.Contact is null)
+        {
+            throw ServiceProblemException.Invalid("contact", "your home country needs your address and phone: add them to your profile first");
+        }
     }
 
     /// <summary>ADR-049: the home approval line in the traveller's own country, sent with the list of waiting destinations by the caller.</summary>
@@ -387,6 +409,7 @@ public sealed class SvcSubmissions(
         var gate = DestinationDraft.Create(Guid.CreateVersion7(), submissionId, context.Traveller.Id, context.Document.Id, approver, homeProduct.ProductCode, homeProduct.Version, false, answersJson, context.Now);
         gate.SealedAnswers = sealedAnswers;
         gate.Role = DraftRole.HomeApproval;
+        gate.RenewsDraftId = renewedGateId;
         gate.Status = DraftStatus.Submitting;
         gate.NextAction = "Waiting for your home country to acknowledge";
         await session.SaveAsync(gate, cancellationToken);
@@ -394,8 +417,8 @@ public sealed class SvcSubmissions(
         // The documents the home approval itself asks for (ADR-049 as amended 23 December 2026), sent to this country only.
         // Its own withholding list is about other destinations, so nothing is withheld here.
         var sentAttachments = await attachments.TakeForAsync(context.Traveller, approver, homeProduct.ProductCode, homeProduct.Publication.Attachments, gate, renewedGateId, cancellationToken);
-        IEnumerable<string> disclosed = sentAttachments is null ? DisclosedFields.Append("destinations") : DisclosedFields.Append("destinations").Append("attachments");
-        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.SubmissionHomeAssessment);
+        IEnumerable<string> disclosed = sentAttachments is null ? HomeFields : HomeFields.Append("attachments");
+        var consent = ConsentRecord.Create(Guid.CreateVersion7(), context.Traveller.Id, approver, gate.Id, MessagePurposes.ApplicationProcessing, string.Join(',', disclosed), context.Now, ConsentNotices.Submission);
         await session.SaveAsync(consent, cancellationToken);
         await vaultAudit.AppendAsync(session, new AuditEntry(accountId.ToString(), "application.home-approval-requested", AuditOutcomes.Succeeded, approver, TargetType: nameof(DestinationDraft), TargetId: gate.Id.ToString(), Purpose: MessagePurposes.ApplicationProcessing, CorrelationId: gate.Id.ToString()), cancellationToken);
         return gate;
@@ -633,6 +656,10 @@ public sealed class SvcSubmissions(
         if (!inForce && submission.FirstApproval == FirstApprovalKind.Home)
         {
             homeProduct = await catalogue.HomeApprovalProductAsync(settings.Country, cancellationToken);
+            if (homeProduct is not null)
+            {
+                RequireForHome(context);
+            }
         }
 
         context.Traveller.IdentityUsedAt = context.Now;

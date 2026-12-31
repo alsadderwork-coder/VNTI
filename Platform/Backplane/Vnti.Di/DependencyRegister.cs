@@ -376,6 +376,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, CountryRequestClarificationHandler>();
         services.AddScoped<IMessageHandler, CountryRequestClarifiedHandler>();
         services.AddScoped<IMessageHandler, CountryRequestWithdrawnHandler>();
+        services.AddScoped<IMessageHandler, TrustStoreChangedHandler>();
         services.AddScoped<IMessageHandler, DataAccessAnswerHandler>();
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
         services.AddScoped<IMessageHandler, WalletResetHandler>();

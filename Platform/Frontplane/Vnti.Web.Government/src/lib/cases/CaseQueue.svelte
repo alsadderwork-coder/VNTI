@@ -62,6 +62,7 @@
 		<Label>{t('apps.search.name')}<Input name="name" value={data.filters.name} autocomplete="off" /><span class="text-xs font-normal text-muted-foreground">{t('apps.search.nameHint')}</span></Label>
 		<Label>{t('apps.nationality')}<Input name="nationality" value={data.filters.nationality} maxlength={3} class="uppercase" /></Label>
 		<Label>{t('apps.status')}<Select name="status" value={data.filters.status}><option value="">{t('apps.all')}</option>{#each statuses as s (s)}<option value={s}>{status(s)}</option>{/each}</Select></Label>
+		<Label>{t('apps.type')}<Select name="type" value={data.filters.type}><option value="">{t('apps.all')}</option><option value="new">{t('apps.type.new')}</option><option value="renewal">{t('apps.type.renewal')}</option></Select></Label>
 		<Label>{t('apps.risk')}<Select name="risk" value={data.filters.risk}><option value="">{t('apps.all')}</option>{#each risks as r (r)}<option value={r}>{t(`risk.level.${r}`)}</option>{/each}</Select></Label>
 		<DateRange range={data.range} />
 		<div class="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm sm:col-span-2 lg:col-span-3 xl:col-span-4">
@@ -69,7 +70,7 @@
 			<label class="flex items-center gap-2"><input type="checkbox" name="expedited" value="true" checked={data.filters.expedited === 'true'} />{t('apps.filter.expedited')}</label>
 		</div>
 	</FilterCard>
-	<Table columns={[t('apps.number'), t('apps.applicant'), t('apps.nationality'), sortColumn(t('apps.risk'), 'risk'), sortColumn(t('apps.received'), 'received'), sortColumn(t('apps.status'), 'status'), sortColumn(t('apps.due'), 'due'), t('apps.claimedBy')]}>
+	<Table columns={[t('apps.number'), t('apps.applicant'), t('apps.type'), t('apps.nationality'), sortColumn(t('apps.risk'), 'risk'), sortColumn(t('apps.received'), 'received'), sortColumn(t('apps.status'), 'status'), sortColumn(t('apps.due'), 'due'), t('apps.claimedBy')]}>
 		{#each data.cases as c (c.id)}
 			<tr>
 				<td>
@@ -80,6 +81,7 @@
 					{#if c.openTaskStep === 'employer-change'}<Badge variant="warning">{t('apps.employerChange')}</Badge>{/if}
 				</td>
 				<td><bdi>{c.applicantName}</bdi></td>
+				<td>{#if c.renewal != null}<Badge variant={c.renewal ? 'default' : 'secondary'}>{t(c.renewal ? 'apps.type.renewal' : 'apps.type.new')}</Badge>{/if}</td>
 				<td>{c.nationality}</td>
 				<td>{#if c.riskLevel}<Badge variant={riskVariant(c.riskLevel) as never}>{t(`risk.level.${c.riskLevel}`)}</Badge>{/if}</td>
 				<td>{f.dateTime(c.receivedAt)}</td>
@@ -88,7 +90,7 @@
 				<td>{#if c.claimant}<Staff who={c.claimant} />{:else if c.openTaskId}{t('apps.unclaimed')}{/if}</td>
 			</tr>
 		{:else}
-			<tr><td colspan="8" class="py-6 text-center text-muted-foreground">{t('apps.none')}</td></tr>
+			<tr><td colspan="9" class="py-6 text-center text-muted-foreground">{t('apps.none')}</td></tr>
 		{/each}
 	</Table>
 	<Pager page={data.paging.page} size={data.paging.size} total={data.paging.total} />

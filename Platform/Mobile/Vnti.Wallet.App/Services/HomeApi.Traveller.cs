@@ -167,12 +167,12 @@ public sealed partial class HomeApi
 
     /// <summary>ADR-063: "Get clearance" for a trip, with a new selfie for the identity re-check.</summary>
     /// <param name="portraitDg2">The photo from the passport's chip; null for a passport without one, whose stored face the home service uses (ADR-079).</param>
-    public Task<TripView> AddTripAsync(Guid draftId, string mode, string? carrier, string? serviceNumber, DateOnly arrivalDate, string? bookingReference,
-        DateTimeOffset departureAt, string purpose, int stayDays, string faceToken, string? portraitDg2, string? entryType, bool passportConfirmed, CancellationToken ct) =>
+    public Task<TripView> AddTripAsync(Guid draftId, string mode, string? serviceNumber, DateOnly arrivalDate, string? bookingReference,
+        DateOnly departureDate, string purpose, int stayDays, string faceToken, string? portraitDg2, string? entryType, bool passportConfirmed, CancellationToken ct) =>
         SendAsync<TripView>(HttpMethod.Post, "/api/traveller/trips", new
         {
-            draftId, mode, carrier, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), bookingReference,
-            departureAt, purpose, stayDays, faceToken, portraitDg2, entryType, passportConfirmed,
+            draftId, mode, serviceNumber, arrivalDate = arrivalDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), bookingReference,
+            departureDate = departureDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), purpose, stayDays, faceToken, portraitDg2, entryType, passportConfirmed,
         }, ct);
 
     public Task RemoveTripAsync(Guid id, CancellationToken ct) => SendAsync<JsonNode>(HttpMethod.Delete, $"/api/traveller/trips/{id}", null, ct);

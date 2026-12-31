@@ -60,7 +60,7 @@ public static class TripClearanceStates
 }
 
 /// <summary>A trip coming to this country, for the destination's "Coming to us" tab.</summary>
-public sealed record ArrivingTripView(Guid Id, Guid ApplicationId, string ApplicationNumber, string ApplicantName, string Nationality, DateOnly ArrivalDate, DateTimeOffset? DepartureAt,
+public sealed record ArrivingTripView(Guid Id, Guid ApplicationId, string ApplicationNumber, string ApplicantName, string Nationality, DateOnly ArrivalDate, DateOnly? DepartureDate,
     string Mode, string? Carrier, string? ServiceNumber, string? Purpose, int? StayDays, string Status, bool AwaitingOfficer, DateTimeOffset RequestedAt, Guid? PhotoId = null);
 
 /// <summary>
@@ -122,7 +122,7 @@ public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, Svc
         {
             var a = byId.GetValueOrDefault(r.ApplicationId);
             var name = a is null || a.ContentRedactedAt is not null ? string.Empty : caseStatus.ApplicantName(a);
-            return new ArrivingTripView(r.Id, r.ApplicationId, a?.ApplicationNumber ?? string.Empty, name, a?.Nationality ?? string.Empty, r.ArrivalDate, r.DepartureAt,
+            return new ArrivingTripView(r.Id, r.ApplicationId, a?.ApplicationNumber ?? string.Empty, name, a?.Nationality ?? string.Empty, r.ArrivalDate, r.DepartureDate,
                 r.Mode, r.Carrier, r.ServiceNumber, r.Purpose, r.StayDays, TripClearanceStates.Of(r.Status, r.ArrivalDate, today, r.Reasons), r.Status == TripCheckStatus.AwaitingOfficer && r.ArrivalDate >= today, r.RequestedAt,
                 (pictures.FirstOrDefault(p => p.RequirementCode == FacePhotos.Trip(r.Id)) ?? pictures.FirstOrDefault(p => p.ApplicationId == r.ApplicationId && p.RequirementCode == FacePhotos.Live))?.Id);
         }).ToList(), total);

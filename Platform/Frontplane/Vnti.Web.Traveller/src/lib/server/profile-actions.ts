@@ -181,20 +181,38 @@ export async function saveEmployer({ request, cookies, locals }: Event) {
 	}
 }
 
+const contactNames = ['addressLine1', 'addressLine2', 'city', 'region', 'postalCode', 'country', 'phone'];
+
 /**
  * ADR-051 decision 6, ADR-063: address and phone; the phone must be valid for the country code chosen. With one Save
  * for the profile (Ahmad 22 December 2026), empty contact fields keep nothing (and remove what was kept).
  */
 export function contactFrom(form: FormData, locale: Locale): { contact: ContactInput | null | undefined } | { error: string } {
 	const value = (name: string) => text(form, name) || null;
-	const fields = ['addressLine1', 'addressLine2', 'city', 'region', 'postalCode', 'country', 'phone'];
-	if (form.get('remove') === '1' || fields.every((f) => !value(f))) return { contact: form.get('contactHad') === '1' || form.get('remove') === '1' ? null : undefined };
+	if (form.get('remove') === '1' || contactNames.every((name) => !value(name))) return { contact: form.get('contactHad') === '1' || form.get('remove') === '1' ? null : undefined };
 	const phone = value('phone');
 	if (phone && !parsePhoneNumberFromString(phone)?.isValid()) return { error: i18n(locale).t('phone.invalidAny') };
 	return { contact: { addressLine1: value('addressLine1'), addressLine2: value('addressLine2'), city: value('city'), region: value('region'), postalCode: value('postalCode'), country: (value('country') ?? '').toUpperCase(), phone } };
 }
 
 type ContactInput = { addressLine1: string | null; addressLine2: string | null; city: string | null; region: string | null; postalCode: string | null; country: string; phone: string | null };
+
+/** The address and phone as typed, complete or not, to show them again later in the guided application. */
+export const contactDraft = (form: FormData) => Object.fromEntries(contactNames.map((name) => [name, text(form, name)]));
+
+/** The address and phone inside another form (the guided application's requirements step): an error message, or null. */
+export async function saveContactFields(cookies: Cookies, form: FormData, locale: Locale): Promise<string | null> {
+	if (!form.has('addressLine1')) return null;
+	const parsed = contactFrom(form, locale);
+	if ('error' in parsed) return parsed.error;
+	if (parsed.contact === undefined) return null;
+	try {
+		await api.call(cookies, '/api/traveller/profile/contact', { method: 'PUT', body: JSON.stringify({ contact: parsed.contact }) });
+		return null;
+	} catch (error) {
+		return message(error);
+	}
+}
 
 export async function saveContact({ request, cookies, locals }: Event) {
 	const parsed = contactFrom(await request.formData(), locals.locale);

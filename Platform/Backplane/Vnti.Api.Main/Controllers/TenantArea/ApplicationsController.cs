@@ -30,11 +30,11 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> QueuePage([FromQuery] ApplicationStatus? status, [FromQuery] int? page, [FromQuery] int? size,
         [FromQuery] string? view, [FromQuery] string? number, [FromQuery] string? passport, [FromQuery] string? name, [FromQuery] string? nationality,
         [FromQuery] string? risk, [FromQuery] bool? overdue, [FromQuery] bool? expedited, [FromQuery] string? from, [FromQuery] string? to,
-        [FromQuery] string? sort, [FromQuery] string? dir, [FromQuery] string? kind, [FromQuery] string? shown, [FromServices] SvcCaseReview svc, CancellationToken ct)
+        [FromQuery] string? sort, [FromQuery] string? dir, [FromQuery] string? kind, [FromQuery] string? shown, [FromQuery] string? type, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
         var response = Response;
         var user = User;
-        var (items, total) = await svc.QueuePageAsync(new QueueQuery(status, view, number, passport, name, nationality, risk, overdue == true, expedited == true, from, to, sort, dir == "desc", page ?? 1, size ?? 200, kind, shown), user.Subject(), ct);
+        var (items, total) = await svc.QueuePageAsync(new QueueQuery(status, view, number, passport, name, nationality, risk, overdue == true, expedited == true, from, to, sort, dir == "desc", page ?? 1, size ?? 200, kind, shown, type), user.Subject(), ct);
         response.Headers["X-Total-Count"] = total.ToString(System.Globalization.CultureInfo.InvariantCulture);
         return Results.Ok(items);
     }
@@ -126,7 +126,17 @@ public sealed class ApplicationsController : ControllerBase
     public async Task<IResult> Open([FromRoute] Guid id, [FromServices] SvcCaseReview svc, CancellationToken ct)
     {
         var user = User;
-        return Results.Ok(await svc.OpenAsync(id, user.Subject(), user.RoleOf(), user.Holds(Permissions.ApplicationsSupervise), ct));
+        return Results.Ok(await svc.OpenAsync(id, user.Subject(), user.RoleOf(), ct));
+    }
+
+    // ADR-097: the page was left. The case is free again when nothing was done on it.
+    [HttpPost("applications/{id:guid}/leave")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> Leave([FromRoute] Guid id, [FromBody] CaseLeaveRequest input, [FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        await svc.LeaveAsync(id, input.ActiveAt, user.Subject(), ct);
+        return Results.NoContent();
     }
 
     // ADR-092: the page says that the person still works on the case, at most once a minute.

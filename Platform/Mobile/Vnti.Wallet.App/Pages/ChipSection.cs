@@ -6,7 +6,8 @@ namespace Vnti.Wallet.App.Pages;
 /// <summary>
 /// Reading the passport chip, as the holder sees it (Ahmad, 25 and 29 December 2026): a moving picture of where to hold the
 /// passport, with the place of this phone's antenna, what the phone is doing, a bar, and what went wrong with a button to
-/// try again. Android says only that a chip is there or gone, not how near it is, so a search without a result names the
+/// try again. What went wrong is said by <see cref="ChipFailurePage"/>: no chip, wrong details, and a lost contact are three
+/// different things (ADR-097). Android says only that a chip is there or gone, not how near it is, so a search without a result names the
 /// next place to try, and a lost contact asks to move back. "Show me how" explains it in four pictures (ADR-096). Leaving the page ends the read without a word.
 /// </summary>
 internal sealed class ChipSection : VerticalStackLayout
@@ -32,12 +33,19 @@ internal sealed class ChipSection : VerticalStackLayout
 
     private const string GuideSeen = "chip_guide_seen";
 
+    /// <summary>Refused details are mostly a typing mistake, so they count as a failed read only the third time.</summary>
+    private const int RefusalsThatFail = 3;
+    private readonly ChipDetails? _details;
+    private int _refusals;
+
     /// <param name="country">The passport's country as far as known, for a word on where that country puts the chip.</param>
     /// <param name="ready">False when something must be typed or saved first.</param>
     /// <param name="read">Reads once with the given progress and limit.</param>
     /// <param name="accept">Sends what was read. A chip that was read is not read again when only this failed.</param>
-    public ChipSection(LivePage page, IPassportChipReader reader, string? country, Func<Task<bool>> ready, Func<IProgress<ChipReadProgress?>, CancellationToken, Task<ChipReadOutcome>> read, Func<ChipReadOutcome, Task> accept)
+    /// <param name="details">The three details that open the chip and how to correct them; null when they are known to be right.</param>
+    public ChipSection(LivePage page, IPassportChipReader reader, string? country, Func<Task<bool>> ready, Func<IProgress<ChipReadProgress?>, CancellationToken, Task<ChipReadOutcome>> read, Func<ChipReadOutcome, Task> accept, ChipDetails? details = null)
     {
+        _details = details;
         _page = page;
         _reader = reader;
         _country = country;
@@ -107,7 +115,7 @@ internal sealed class ChipSection : VerticalStackLayout
         };
     }
 
-    /// <summary>The chip could not be read this time.</summary>
+    /// <summary>The chip could not be read this time, so another way may be offered.</summary>
     public event EventHandler? Failed;
 
     /// <summary>Not inside a part of the page that is folded away.</summary>
@@ -140,33 +148,45 @@ internal sealed class ChipSection : VerticalStackLayout
     {
         while (_unsent is null)
         {
-            string? problem;
             if (_reader.Unavailable is { } reason)
             {
                 _idle = true;
                 ShowIdle();
-                problem = reason;
+                Failed?.Invoke(this, EventArgs.Empty);
+                await _page.DisplayAlertAsync(L.T("app.chip.failed"), reason, L.T("app.ok"));
+                return;
             }
-            else
+
+            (_unsent, var problem) = await TryAsync(read);
+            if (_unsent is not null)
             {
-                (_unsent, problem) = await TryAsync(read);
-                if (_unsent is not null)
-                {
-                    break;
-                }
+                break;
+            }
 
-                if (problem is null)
-                {
-                    return;
-                }
+            if (problem is not { } why)
+            {
+                return;
+            }
 
+            if (why is not (ChipProblem.Details or ChipProblem.DetailsOrContact) || ++_refusals >= RefusalsThatFail)
+            {
                 Failed?.Invoke(this, EventArgs.Empty);
             }
 
-            if (!await _page.DisplayAlertAsync(L.T("app.chip.failed"), problem, L.T("app.chip.again"), L.T("app.chip.guide"))
-                && !await ChipGuidePage.ShowAsync(_page, _reader.Antenna, _country))
+            switch (await ChipFailurePage.ShowAsync(_page, why, _reader.Antenna, _details))
             {
-                return;
+                case ChipNext.Again:
+                    continue;
+                case ChipNext.Guide when await ChipGuidePage.ShowAsync(_page, _reader.Antenna, _country):
+                    continue;
+                case ChipNext.Scan:
+                    await _details!.Scan();
+                    return;
+                case ChipNext.Correct:
+                    await _details!.Correct();
+                    return;
+                default:
+                    return;
             }
         }
 
@@ -191,13 +211,14 @@ internal sealed class ChipSection : VerticalStackLayout
         }
     }
 
-    /// <summary>One try: what was read, or what the traveller can do about it, or neither when the page was left.</summary>
-    private async Task<(ChipReadOutcome? Read, string? Problem)> TryAsync(Func<IProgress<ChipReadProgress?>, CancellationToken, Task<ChipReadOutcome>> read)
+    /// <summary>One try: what was read, or why not, or neither when the page was left.</summary>
+    private async Task<(ChipReadOutcome? Read, ChipProblem? Problem)> TryAsync(Func<IProgress<ChipReadProgress?>, CancellationToken, Task<ChipReadOutcome>> read)
     {
         using var limit = new CancellationTokenSource(FindWithin);
         using var left = new CancellationTokenSource();
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(limit.Token, left.Token);
         ChipReadPhase? phase = null;
+        var attempt = new ChipAttempt();
         var over = false;
         _running = left;
         _idle = false;
@@ -230,6 +251,7 @@ internal sealed class ChipSection : VerticalStackLayout
             }
 
             phase = p.Phase;
+            attempt.Reached(p.Phase);
             Show(phase, p.Share, L.T(phase switch
             {
                 ChipReadPhase.Open => "app.chip.opening",
@@ -247,16 +269,15 @@ internal sealed class ChipSection : VerticalStackLayout
         }
         catch (OperationCanceledException) when (limit.IsCancellationRequested)
         {
-            return (null, Fail(phase is null ? L.T("app.chip.notFound", ("seconds", (int)FindWithin.TotalSeconds)) : L.T("app.chip.slow")));
+            return (null, Fail(attempt.Problem(), "the time was over"));
         }
         catch (ChipException e)
         {
-            // The chip opens only with the number and dates printed in the passport.
-            return (null, Fail(phase is ChipReadPhase.Open ? $"{L.T("app.chip.retry")}\n\n({e.Message})" : $"{L.T("app.chip.notRead")}\n\n({e.Message})"));
+            return (null, Fail(attempt.Problem(e), e.Message));
         }
         catch
         {
-            Fail(L.T("app.chip.failed"));
+            Finish(L.T("app.chip.failed"), "Danger", done: false);
             throw;
         }
         finally
@@ -318,10 +339,12 @@ internal sealed class ChipSection : VerticalStackLayout
         }
     }
 
-    private string Fail(string text)
+    /// <param name="technical">For the phone's log only: the traveller reads what to do, not what the chip answered.</param>
+    private ChipProblem Fail(ChipProblem problem, string technical)
     {
+        Console.WriteLine($"VNTI chip: {problem}: {technical}");
         Finish(L.T("app.chip.failed"), "Danger", done: false);
-        return text;
+        return problem;
     }
 
     private void Finish(string text, string tone, bool done)

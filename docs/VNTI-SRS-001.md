@@ -72,6 +72,7 @@ security team, government stakeholders, and Claude Code\
 | 3.33 | 29 December 2026 | Ahmad (11:25 to 12:14 UTC, "start" 12:15 UTC) | Section 6.42, FR-APP-114 to FR-APP-119, FR-OPS-056, AT-169 to AT-173 added; FR-OPS-051, FR-OPS-055, FR-AUD-004, FR-APP-112 amended; ADR-089 |
 | 3.34 | 30 December 2026 | Ahmad (design agreed 08:01 UTC, "start" 08:04 UTC) | Section 6.43, FR-OPS-057 to FR-OPS-061, AT-174 to AT-178 added; ADR-090 |
 | 3.35 | 30 December 2026 | Ahmad (10:57 to 14:09 UTC, "start" 14:11 UTC) | Section 6.44, FR-OPS-062 to FR-OPS-073, FR-APP-120 to FR-APP-129, AT-179 to AT-194 added; FR-ID-002, FR-OPS-009 and AT-080 amended; the risk level of the home country is sent (reverses ADR-049 decision 5); ADR-092 to ADR-096 |
+| 3.36 | 31 December 2026 | Ahmad (08:22 to 09:24 UTC, "start" 09:32 UTC) | Section 6.45, FR-OPS-074 to FR-OPS-078, FR-ID-022, FR-APP-130 to FR-APP-133, AT-195 to AT-203 added; FR-ID-016, FR-OPS-057, FR-OPS-058 and FR-OPS-062 amended; ADR-097 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -880,7 +881,8 @@ failure.
 **FR-ID-016 (P1) (v1.2):** The platform MUST maintain a CSCA trust store,
 with certificate revocation lists, populated from ICAO PKD or Master
 List material and certificates supplied by participating governments.
-Each trust anchor MUST record its source, import date and approver.
+Each trust anchor MUST record its source, import date and the person who
+put it in use (one person since v3.36, FR-ID-022).
 Destinations MUST be able to re-verify chip evidence against the same
 trust material.
 
@@ -3479,6 +3481,60 @@ MUST stay open with what was typed.
 - **AT-193 (v3.35):** trip without the box: refused; passport replaced after "Clear": "Passport changed, ask again"
   (FR-APP-127).
 - **AT-194 (v3.35):** sending an answer without a network: the line stays open with the text (FR-APP-129).
+
+## 6.45 Case page, trust store, trip dates and chip messages (v3.36)
+
+Decided by Ahmad on 31 December 2026; ADR-097. Where this section differs from an earlier one, this one counts.
+
+**FR-OPS-074 (P1):** Opening a case or a trip that waits MUST claim it for everyone who may decide it, supervisors and
+administrators too, unless somebody holds it. Leaving the page MUST release it at once when nothing was done on it. This
+amends FR-OPS-062.
+
+**FR-OPS-075 (P1):** The case page MUST show each check once, with its result, the outcome of this country's rule and what was
+found, in separate columns, and the technical detail on request. A check that needs a review MUST be marked, its group MUST come
+first, and the count of points MUST lead to the first. Cards MUST be only as tall as their content. No overall score MUST be
+shown. This amends FR-OPS-057 and FR-OPS-058.
+
+**FR-OPS-076 (P1):** The page and both lists MUST say whether an application is new or a renewal, and the lists MUST filter by
+it. A renewal's page MUST name the earlier approval with its number and dates.
+
+**FR-OPS-077 (P0):** The home country MUST receive employment, address and phone of its own citizen with every application. The
+traveller MUST give them before applying, and the consent MUST name them. "Not employed" is an answer.
+
+**FR-OPS-078 (P1):** The page of an own citizen MUST show the countries applied to and whether they wait for this decision. It
+MUST NOT show trips to those countries or their decisions.
+
+**FR-ID-022 (P0):** A person with the permission MUST be able to put a CSCA certificate in use alone, after the page showed the
+issuing state, fingerprint, validity and source. The other holders of the permission MUST be told. A certificate found by a
+scheduled pull MUST NOT be used before one person puts it in use. This amends FR-ID-016.
+
+**FR-APP-130 (P1):** The trip form MUST ask for the days of departure and arrival, without a time. A departure today MUST be
+possible until that day has ended for the traveller.
+
+**FR-APP-131 (P1):** After a failed chip read the app MUST say which it was: no chip found, another chip, details that do not
+open the chip, found but not opened, or contact lost after opening. It MUST NOT say "no chip" when one was found.
+
+**FR-APP-132 (P1):** Refused passport details MUST NOT count as a failed chip read. After three refusals the picture of the page
+MUST be offered.
+
+**FR-APP-133 (P0):** An error of the face service or of the connection MUST NOT close the app. The traveller MUST read what
+happened and be able to try again.
+
+- **AT-195 (v3.36):** a supervisor opens a case: it is theirs. They leave without doing anything: it is free. In a second tab it
+  stays theirs (FR-OPS-074).
+- **AT-196 (v3.36):** a case with a watchlist match and an unverified chip: both rows are marked and come first, the count is 2 and
+  leads to the first (FR-OPS-075).
+- **AT-197 (v3.36):** a renewal is found with Type "Renewal", and its page names the approval before it (FR-OPS-076).
+- **AT-198 (v3.36):** apply without employment, then without phone and address: both refused with the field named; the home
+  country gets both, a destination that did not ask gets neither (FR-OPS-077).
+- **AT-199 (v3.36):** an own citizen's page before and after the decision: "Waiting for this decision", then "Sent" (FR-OPS-078).
+- **AT-200 (v3.36):** a certificate is checked, then in use at once; a colleague gets the notification, the person does not; one
+  from a scheduled pull waits (FR-ID-022).
+- **AT-201 (v3.36):** a trip that departs today is accepted; yesterday is refused (FR-APP-130).
+- **AT-202 (v3.36):** real phone: a wrong expiry date three times; the message names the details, the third time the picture of the
+  page is offered (FR-APP-131, FR-APP-132).
+- **AT-203 (v3.36):** the face service is stopped during a face check: a message with "Try again", the app stays open
+  (FR-APP-133).
 
 # 7. Business workflows
 

@@ -8,6 +8,7 @@ using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
 using Vnti.Core.Services.Messaging;
 using Vnti.Infra.Integration;
+using Vnti.Infra.Messaging;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.NHibernate.Mapping;
 using Vnti.Infra.NHibernate.Types;
@@ -45,17 +46,42 @@ public sealed record TrustAnchorView(
     int RevokedCount);
 
 /// <summary>
-/// The Home CSCA trust store (FR-ID-016). A platform administrator imports a CSCA certificate with its
-/// source; a second administrator approves it (dual control) before Passive Authentication uses it.
+/// The Home CSCA trust store (FR-ID-016). A person with the permission imports a CSCA certificate with its source and it
+/// is in use at once (Ahmad 31 December 2026, ADR-097); the other holders of the permission are told. Only what a
+/// scheduled pull found waits until one person activates it, because nobody looked at it.
 /// CRLs are accepted only when they verify against the CSCA. Every change is audited.
 /// </summary>
-public sealed class SvcTrustStore(UnitOfWork home, SvcAudit audit, TimeProvider timeProvider)
+public sealed class SvcTrustStore(UnitOfWork home, SvcAudit audit, HomeSettings settings, TimeProvider timeProvider)
 {
     public async Task<IReadOnlyList<TrustAnchorView>> ListAsync(CancellationToken cancellationToken) =>
         (await home.Session.Query<TrustAnchor>().OrderBy(a => a.IssuingCountry).ThenByDescending(a => a.ImportedAt).ToListAsync(cancellationToken))
         .Select(ToView).ToList();
 
-    public async Task<TrustAnchorView> ImportAsync(string issuingCountry, string certificateBase64, string source, string actor, CancellationToken cancellationToken)
+    /// <summary>What the certificate says, for the person to compare before it is used. Nothing is stored.</summary>
+    public async Task<TrustAnchorView> CheckAsync(string issuingCountry, string certificateBase64, string source, string actor, CancellationToken cancellationToken) =>
+        ToView(await ReadAsync(issuingCountry, certificateBase64, source, actor, cancellationToken));
+
+    public async Task<TrustAnchorView> ImportAsync(string issuingCountry, string certificateBase64, string source, string actor, CancellationToken cancellationToken, bool tellOthers = true)
+    {
+        var session = home.Session;
+        var anchor = await ReadAsync(issuingCountry, certificateBase64, source, actor, cancellationToken);
+        anchor.Activate(actor, anchor.ImportedAt);
+        await session.SaveAsync(anchor, cancellationToken);
+        await audit.AppendAsync(session, new AuditEntry(actor, "trust-store.csca-imported", AuditOutcomes.Succeeded, TargetType: nameof(TrustAnchor), TargetId: anchor.Id.ToString(), Reason: $"{anchor.IssuingCountry} {anchor.Thumbprint} from {anchor.Source}; in use"), cancellationToken);
+        if (tellOthers)
+        {
+            await TellOthersAsync(home, settings, "added", actor, anchor.Id, 1, [anchor.IssuingCountry], anchor.ImportedAt, cancellationToken);
+        }
+
+        return ToView(anchor);
+    }
+
+    /// <summary>The staff accounts live in the country's node, so the node tells them.</summary>
+    internal static async Task TellOthersAsync(UnitOfWork home, HomeSettings settings, string change, string actor, Guid subject, int certificates, IReadOnlyList<string> issuers, DateTimeOffset now, CancellationToken cancellationToken) =>
+        await home.Session.EnqueueAsync(Deployments.Node(settings.Country), MessageTypes.TrustStoreChanged, MessagePurposes.TrustStoreMaintenance, subject.ToString(),
+            new TrustStoreChangedV1(change, actor, certificates, issuers, now), now, cancellationToken);
+
+    private async Task<TrustAnchor> ReadAsync(string issuingCountry, string certificateBase64, string source, string actor, CancellationToken cancellationToken)
     {
         var country = issuingCountry.Trim().ToUpperInvariant();
         if (country.Length != 3 || !country.All(char.IsAsciiLetterUpper))
@@ -76,21 +102,18 @@ public sealed class SvcTrustStore(UnitOfWork home, SvcAudit audit, TimeProvider 
         }
 
         var thumbprint = PassiveAuthenticator.Thumbprint(certificate);
-        var session = home.Session;
-        if (await session.Query<TrustAnchor>().AnyAsync(a => a.Thumbprint == thumbprint, cancellationToken))
+        if (await home.Session.Query<TrustAnchor>().AnyAsync(a => a.Thumbprint == thumbprint, cancellationToken))
         {
             throw ServiceProblemException.Conflict("duplicate", "this certificate is already in the trust store");
         }
 
-        var anchor = TrustAnchor.Create(
+        return TrustAnchor.Create(
             Guid.CreateVersion7(), country, certificate.Subject, thumbprint, Convert.ToBase64String(certificate.RawData),
             new DateTimeOffset(certificate.NotBefore.ToUniversalTime()), new DateTimeOffset(certificate.NotAfter.ToUniversalTime()),
             source.Trim(), actor, timeProvider.GetUtcNow());
-        await session.SaveAsync(anchor, cancellationToken);
-        await audit.AppendAsync(session, new AuditEntry(actor, "trust-store.csca-imported", AuditOutcomes.Succeeded, TargetType: nameof(TrustAnchor), TargetId: anchor.Id.ToString(), Reason: $"{country} {thumbprint} from {anchor.Source}"), cancellationToken);
-        return ToView(anchor);
     }
 
+    /// <summary>Puts a waiting certificate in use: any holder of the permission, whoever imported it.</summary>
     public async Task<TrustAnchorView> ApproveAsync(Guid id, string actor, CancellationToken cancellationToken)
     {
         var anchor = await GetAsync(id, cancellationToken);
@@ -99,15 +122,7 @@ public sealed class SvcTrustStore(UnitOfWork home, SvcAudit audit, TimeProvider 
             throw ServiceProblemException.Conflict("state", $"the anchor is {anchor.Status}");
         }
 
-        if (anchor.ImportedBy == actor)
-        {
-            await audit.AppendAsync(new AuditEntry(actor, "trust-store.csca-approved", AuditOutcomes.Denied, TargetType: nameof(TrustAnchor), TargetId: id.ToString(), Reason: "dual control: the importer cannot approve"), cancellationToken);
-            throw ServiceProblemException.Forbidden("dual-control", "a second administrator must approve the certificate");
-        }
-
-        anchor.Status = TrustAnchorStatus.Active;
-        anchor.ApprovedBy = actor;
-        anchor.ApprovedAt = timeProvider.GetUtcNow();
+        anchor.Activate(actor, timeProvider.GetUtcNow());
         await audit.AppendAsync(home.Session, new AuditEntry(actor, "trust-store.csca-approved", AuditOutcomes.Succeeded, TargetType: nameof(TrustAnchor), TargetId: id.ToString(), Reason: anchor.Thumbprint), cancellationToken);
         return ToView(anchor);
     }

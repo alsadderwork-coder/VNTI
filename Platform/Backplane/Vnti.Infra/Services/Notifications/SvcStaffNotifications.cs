@@ -2,6 +2,8 @@ using NHibernate.Linq;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services;
+using Vnti.Core.Services.Messaging;
+using Vnti.Core.Services.Security;
 using Vnti.Infra.NHibernate;
 using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Identity;
@@ -41,26 +43,51 @@ public sealed class SvcStaffNotifications(UnitOfWork unitOfWork, TimeProvider ti
     /// </summary>
     public async Task<int> NotifyHoldersAsync(DestinationApplication application, string permission, string read, string code, string message, string except, CancellationToken cancellationToken)
     {
+        var holders = await HoldersAsync(held => held.Contains(permission) && held.Contains(read), except, cancellationToken);
+        foreach (var id in holders)
+        {
+            await TellAsync(application, id, code, message, cancellationToken);
+        }
+
+        return holders.Count;
+    }
+
+    /// <summary>
+    /// ADR-097: tells the other holders of the trust store permission what a colleague or a scheduled pull brought in. The
+    /// message holds no case and no traveller.
+    /// </summary>
+    public async Task TrustStoreChangedAsync(TrustStoreChangedV1 change, CancellationToken cancellationToken)
+    {
+        var who = Guid.TryParse(change.Actor, out var id) ? (await unitOfWork.Session.GetAsync<UserAccount>(id, cancellationToken))?.DisplayName : null;
+        var message = $"{(who is null ? string.Empty : $"{who}: ")}{change.Certificates} ({string.Join(", ", change.Issuers.Take(20))}{(change.Issuers.Count > 20 ? ", ..." : string.Empty)})";
+        foreach (var recipient in await HoldersAsync(held => held.Contains(Permissions.ProfilesTrustStore), change.Actor, cancellationToken))
+        {
+            var notification = StaffNotification.Create(Guid.CreateVersion7(), recipient, null, null, message, timeProvider.GetUtcNow());
+            notification.Code = $"trust-store-{change.Change}";
+            await unitOfWork.Session.SaveAsync(notification, cancellationToken);
+        }
+    }
+
+    private async Task<List<string>> HoldersAsync(Func<IReadOnlyCollection<string>, bool> tells, string except, CancellationToken cancellationToken)
+    {
         var session = unitOfWork.Session;
         var now = timeProvider.GetUtcNow();
-        var told = 0;
+        var holders = new List<string>();
         foreach (var account in await session.Query<UserAccount>().Where(a => a.Kind == AccountKind.Officer && a.Active).ToListAsync(cancellationToken))
         {
             var id = account.Id.ToString();
-            if (told == MaxRecipients || id == except)
+            if (holders.Count == MaxRecipients)
             {
-                continue;
+                break;
             }
 
-            var held = await AccessResolver.EffectiveAsync(session, account, now, cancellationToken);
-            if (held.Contains(permission) && held.Contains(read))
+            if (id != except && tells(await AccessResolver.EffectiveAsync(session, account, now, cancellationToken)))
             {
-                await TellAsync(application, id, code, message, cancellationToken);
-                told++;
+                holders.Add(id);
             }
         }
 
-        return told;
+        return holders;
     }
 
     /// <summary>Tells one person; nothing happens for an actor that is not a person of this country.</summary>

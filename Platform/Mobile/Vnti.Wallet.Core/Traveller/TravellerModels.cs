@@ -161,7 +161,7 @@ public sealed record DecisionTargets(int? StandardHours, int? ExpeditedHours);
 public sealed record ServiceBenefits(bool FastTrackLanes);
 
 /// <summary>Whether the service asks for the employer, and whether it needs it.</summary>
-public sealed record IdentityNeeds(bool Employer = false, bool EmployerRequired = false);
+public sealed record IdentityNeeds(bool Employer = false, bool EmployerRequired = false, bool Address = false, bool AddressRequired = false);
 
 /// <summary>ADR-059: the form a country set for the nationalities it lists, or for every other one when it lists none.</summary>
 public sealed record ApplicantFormView(string Code, IReadOnlyList<string>? Nationalities = null, Dictionary<string, string>? Name = null, FormLayoutView? Layout = null);
@@ -315,7 +315,7 @@ public sealed record TripView(
     IReadOnlyList<string> Reasons,
     DateTimeOffset? CheckedAt,
     DateTimeOffset CreatedAt,
-    DateTimeOffset? DepartureAt = null,
+    DateOnly? DepartureDate = null,
     string? Purpose = null,
     int? StayDays = null,
     bool IdentityRechecked = false,

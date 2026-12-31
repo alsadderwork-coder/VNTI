@@ -55,7 +55,16 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const homeAsking = homeApprovalAsking(c.firstApproval);
 	const missingDocs = [...homeAsking, ...chosen].flatMap((i) => (i.publication.attachments ?? []).filter((r) => r.required && !isWithheld(i.destination, r.code) && !profileDocs.some((u) => u.requirementCode === r.code)).map((r) => ({ requirement: r, defaultLanguage: i.publication.defaultLanguage }))).filter((m, i, all) => all.findIndex((x) => x.requirement.code === m.requirement.code) === i);
 	const withheld = chosen.flatMap((i) => (i.publication.attachments ?? []).filter((r) => isWithheld(i.destination, r.code)).map((r) => ({ country: i.destination, requirement: r, defaultLanguage: i.publication.defaultLanguage })));
-	const employerMissing = chosen.some((i) => i.publication.identity?.employerRequired) && (!c.employer || !!flow.employer);
+	// ADR-097: the home country always receives the employment, the address and the phone of its own citizen; another country only when it asks.
+	const homeApproves = c.firstApproval?.kind === 'home';
+	const asks = {
+		employer: homeApproves || chosen.some((i) => i.publication.identity?.employer),
+		employerRequired: homeApproves || chosen.some((i) => i.publication.identity?.employerRequired),
+		contact: homeApproves || chosen.some((i) => i.publication.identity?.address),
+		contactRequired: homeApproves || chosen.some((i) => i.publication.identity?.addressRequired)
+	};
+	const employerMissing = asks.employerRequired && (!c.employer || !!flow.employer);
+	const contactMissing = asks.contactRequired && (!c.profile.contact || !!flow.contact);
 	const nationality = c.profile.personal?.nationality ?? c.profile.registeredNationality ?? null;
 	const answersMissing = chosen.some((i) => {
 		const answers = flow.answers[key(i)] ?? {};
@@ -65,7 +74,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const done: Record<Step, boolean> = {
 		details: !!c.profile.personal && passportReady(c.profile),
 		countries: chosen.length > 0,
-		requirements: chosen.length > 0 && missingDocs.length === 0 && !employerMissing && !answersMissing,
+		requirements: chosen.length > 0 && missingDocs.length === 0 && !employerMissing && !contactMissing && !answersMissing,
 		identity: identityReady(c.profile),
 		review: false
 	};
@@ -94,6 +103,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		withheld,
 		// What was typed before going back, when it was not complete enough for the profile.
 		employer: flow.employer ?? c.employer,
+		contact: flow.contact ?? c.profile.contact ?? null,
+		asks,
 		firstApproval: c.firstApproval,
 		nationality,
 		// Ahmad 22 December 2026: the identity check runs on the provider's hosted page and comes back here.
@@ -153,12 +164,15 @@ export const actions: Actions = {
 	answers: async ({ request, cookies, url, locals }) => {
 		const form = await request.formData();
 		const go = goTo(form);
-		// Ahmad 22 December 2026: one Continue saves the employer with the answers.
+		// Ahmad 22 December 2026: one Continue saves the employer, the address and the phone with the answers.
 		const employerError = await profileActions.saveEmployerFields(cookies, form, locals.locale);
 		if (employerError && !go) return fail(400, { section: 'employer', error: employerError });
+		const contactError = await profileActions.saveContactFields(cookies, form, locals.locale);
+		if (contactError && !go) return fail(400, { section: 'contact', error: contactError });
 		const flow = readFlow(cookies);
 		const employer = employerError ? profileActions.employerDraft(form) : null;
-		if (!writeFlow(cookies, { ...flow, employer, answers: { ...flow.answers, ...answersIn(form) } }, secure(url))) return fail(400, { section: 'answers', error: i18n(locals.locale).t('flow.answersTooLong') });
+		const contact = contactError ? profileActions.contactDraft(form) : null;
+		if (!writeFlow(cookies, { ...flow, employer, contact, answers: { ...flow.answers, ...answersIn(form) } }, secure(url))) return fail(400, { section: 'answers', error: i18n(locals.locale).t('flow.answersTooLong') });
 		redirect(303, `/application?step=${go ?? 'identity'}`);
 	},
 	/** Back or a step link from the review: keeps the answers to the home country's own questions. */

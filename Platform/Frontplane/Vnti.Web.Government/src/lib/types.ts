@@ -29,6 +29,8 @@ export interface CaseSummary {
 	/** ADR-095: own citizen or foreign applicant; a citizen of a non-member this country approves first. */
 	kind?: 'citizens' | 'foreign' | null;
 	firstApprover?: boolean;
+	/** ADR-097: a renewal of an earlier approval here; null when the list does not know (applications from before). */
+	renewal?: boolean | null;
 }
 
 /** ADR-092: who works on the case. free: this person may claim it; releasedAt: when the claim ends without activity. */
@@ -36,6 +38,8 @@ export interface CaseClaim {
 	state: 'mine' | 'other' | 'free' | 'read-only';
 	holder?: StaffRef | null;
 	releasedAt?: string | null;
+	/** For the holder: the last activity the page knows of, sent back when the page is left. */
+	activeAt?: string | null;
 }
 
 export type ApprovalAction = 'suspend' | 'reinstate' | 'revoke';
@@ -139,6 +143,8 @@ export interface CaseDetail {
 	preselectedGrantReason?: string | null;
 	/** ADR-095: this decision goes with this country's risk level to the other countries, with an optional note. */
 	tellsOtherCountries?: boolean;
+	/** ADR-097: the approval of this country a renewal follows. */
+	earlierApproval?: { applicationId: string; applicationNumber: string; authorisationNumber: string; status: string; grantedAt: string; validUntil: string } | null;
 }
 
 export interface Employer {
@@ -502,7 +508,7 @@ export interface TripCheckView {
 	requestedAt: string;
 	completedAt: string | null;
 	/** ADR-063: what the traveller declared when asking for trip clearance. */
-	departureAt: string | null;
+	departureDate: string | null;
 	purpose: string | null;
 	stayDays: number | null;
 	identityRechecked: boolean;
@@ -632,7 +638,7 @@ export type PreviousDecision = { applicationNumber: string; productCode: string;
 
 /** OP item 16: a trip coming to this country ("Coming to us"). */
 export interface ArrivingTrip {
-	id: string; applicationId: string; applicationNumber: string; applicantName: string; nationality: string; arrivalDate: string; departureAt: string | null;
+	id: string; applicationId: string; applicationNumber: string; applicantName: string; nationality: string; arrivalDate: string; departureDate: string | null;
 	mode: string; carrier: string | null; serviceNumber: string | null; purpose: string | null; stayDays: number | null; status: string; awaitingOfficer: boolean; requestedAt: string; photoId?: string | null;
 }
 
@@ -683,6 +689,8 @@ export interface StaffNotification {
 	message: string;
 	createdAt: string;
 	readAt: string | null;
+	/** Which message of the platform this is; none for a workflow's own text. */
+	code?: string | null;
 }
 
 export interface StaffNotifications {

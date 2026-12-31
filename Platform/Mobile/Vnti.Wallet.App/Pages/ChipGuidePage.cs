@@ -84,6 +84,21 @@ internal sealed class ChipGuidePage : ContentPage
         _done.TrySetResult(read);
     }
 
+    private static Grid Way(string[] lines, string way)
+    {
+        var icon = new Grid { WidthRequest = 28, HeightRequest = 28, HorizontalOptions = LayoutOptions.Center, VerticalOptions = LayoutOptions.Center };
+        foreach (var line in lines)
+        {
+            icon.Children.Add(Icon.Line(line, "Primary"));
+        }
+
+        var frame = new Border { WidthRequest = 48, HeightRequest = 48, StrokeThickness = 0, StrokeShape = new RoundRectangle { CornerRadius = 14 }, VerticalOptions = LayoutOptions.Start, Content = icon }.Themed(BackgroundColorProperty, "SuccessSubtle");
+        AutomationProperties.SetIsInAccessibleTree(frame, false);
+        var row = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Auto), new ColumnDefinition(GridLength.Star)], ColumnSpacing = 14, Margin = new Thickness(0, 6, 0, 0), Children = { frame } };
+        row.Add(Ui.Lines([new Label { Text = L.T($"app.chip.guide.{way}.title"), FontSize = 17, FontAttributes = FontAttributes.Bold }, Ui.Note(L.T($"app.chip.guide.{way}.body"))]), 1, 0);
+        return row;
+    }
+
     private void Show()
     {
         _hold?.Stop();
@@ -96,6 +111,9 @@ internal sealed class ChipGuidePage : ContentPage
         {
             case 0:
                 _picture.Content = PassportArt.PhotoPage(1.7, marked: true);
+                // Both ways, in the words of the buttons on the page behind (ADR-097).
+                _words.Children.Add(Way(["M4,8 L4,6 A2,2 0 0 1 6,4 L8,4", "M16,4 L18,4 A2,2 0 0 1 20,6 L20,8", "M20,16 L20,18 A2,2 0 0 1 18,20 L16,20", "M8,20 L6,20 A2,2 0 0 1 4,18 L4,16", "M7,10.5 L17,10.5", "M7,14 L17,14"], "scan"));
+                _words.Children.Add(Way(["M4.5,6 L19.5,6 A2,2 0 0 1 21.5,8 L21.5,16 A2,2 0 0 1 19.5,18 L4.5,18 A2,2 0 0 1 2.5,16 L2.5,8 A2,2 0 0 1 4.5,6 Z", "M6,10 L6.2,10", "M10,10 L10.2,10", "M14,10 L14.2,10", "M18,10 L18.2,10", "M8,14 L16,14"], "type"));
                 break;
             case 1:
                 var closed = PassportArt.Cover(PassportArt.Print(symbol: true, 1.5), 1.5);

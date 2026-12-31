@@ -1,4 +1,4 @@
-<!-- ADR-090: case, workflow, authorisation and employer in one list, newest first. The list scrolls, so it fills its column and hides nothing. -->
+<!-- ADR-090: case, workflow, authorisation and employer in one list, newest first. The list scrolls inside, takes the height the column has left, and is never longer than its entries (ADR-097). -->
 <script lang="ts">
 	import { History } from '@lucide/svelte';
 	import Button from '@vnti/ui/button.svelte';
@@ -31,18 +31,15 @@
 			{/if}
 		</div>
 	{/each}
-	<!-- Taken out of the flow on wide screens so that the list never makes the column longer than the others. -->
-	<div class="relative min-h-72 flex-1">
-		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-		<ol tabindex="0" aria-label={t('case.history')} class="absolute inset-0 overflow-y-auto pe-2 print:static">
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<ol tabindex="0" aria-label={t('case.history')} class="min-h-0 overflow-y-auto pe-2 print:overflow-visible">
 			{#each entries as e (e.kind + e.i)}
-				<li class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-3 border-t py-2 text-sm first:border-t-0 first:pt-0">
-					<time datetime={e.at} class="text-xs text-muted-foreground">{fmt.dateTime(e.at)}</time>
-					<div class="min-w-0 break-words"><div class={[e.kind === 'workflow' ? 'text-xs' : 'font-medium']}>{e.title}</div>{#if e.note}<div class="text-xs text-muted-foreground" dir="auto">{e.note}</div>{/if}</div>
+				<li class="border-t py-2 text-sm break-words first:border-t-0 first:pt-0">
+					<div class="flex items-baseline justify-between gap-2"><div class={[e.kind === 'workflow' ? 'text-xs' : 'font-medium']}>{e.title}</div><time datetime={e.at} class="shrink-0 text-xs text-muted-foreground">{fmt.dateTime(e.at)}</time></div>
+					{#if e.note}<div class="text-xs text-muted-foreground" dir="auto">{e.note}</div>{/if}
 				</li>
 			{/each}
-		</ol>
-	</div>
+	</ol>
 	<div class="flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium text-primary">
 		{#if d.workflowRunId}<a class="hover:underline" href={`/workflows/runs/${d.workflowRunId}`}>{t('case.history.run')}</a>{/if}
 		<!-- OP item 13: requests to other countries live on the Country requests page; the case links to them. -->

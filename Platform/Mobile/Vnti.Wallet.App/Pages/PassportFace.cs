@@ -29,7 +29,8 @@ internal sealed class PassportFace : VerticalStackLayout
         }
     }
 
-    private static async Task<byte[]?> ReadAsync(HomeApi api, DocumentView passport)
+    /// <summary>The photo, or null when there is none to show.</summary>
+    public static async Task<byte[]?> ReadAsync(HomeApi api, DocumentView passport)
     {
         if (!passport.WithoutChip)
         {

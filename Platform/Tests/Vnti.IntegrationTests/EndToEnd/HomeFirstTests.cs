@@ -138,6 +138,16 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         Assert.Contains("Bank statement", await without.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
 
         (await home.PostAsJsonAsync("/api/traveller/attachments", new { destination = "*", productCode = "*", requirementCode = "bank-statement", fileName = "statement.pdf", mediaType = "application/pdf", contentBase64 = Convert.ToBase64String("%PDF-1.4 synthetic"u8) }, ct)).EnsureSuccessStatusCode();
+        // ADR-097: the home country always receives the employment, the address and the phone, so both come first.
+        foreach (var (path, empty, code) in new (string, object, string)[] { ("employer", new { employer = (object?)null }, "employer"), ("contact", new { contact = (object?)null }, "contact") })
+        {
+            (await home.PutAsJsonAsync($"/api/traveller/profile/{path}", empty, ct)).EnsureSuccessStatusCode();
+            var refused = await home.PostAsJsonAsync("/api/traveller/submissions", application, ct);
+            Assert.False(refused.IsSuccessStatusCode);
+            Assert.Contains($"\"{code}\"", await refused.Content.ReadAsStringAsync(ct), StringComparison.Ordinal);
+            await TravellerFlow.StateWorkAndContactAsync(home, ct);
+        }
+
         (await home.PostAsJsonAsync("/api/traveller/submissions", application, ct)).EnsureSuccessStatusCode();
         var drafts = await DraftsAsync(home, d => StatusOf(d, "HomeApproval") == "PaymentRequired", "home approval asks for the application fee", ct);
         (await sim.PostAsync($"/payments/v1/checkouts/{drafts.Single(d => d.GetProperty("role").GetString() == "HomeApproval").GetProperty("checkoutUrl").GetString()!.Split('/').Last()}/complete?outcome=paid", null, ct)).EnsureSuccessStatusCode();
@@ -147,12 +157,19 @@ public sealed class HomeFirstTests(PostgresFixture postgres)
         var jmDetail = await jmOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/JM/applications/{jmCases[0].GetProperty("id").GetGuid()}", ct);
         Assert.Equal("Bank statement", Assert.Single(jmDetail.GetProperty("attachments").EnumerateArray()).GetProperty("label").GetString());
 
-        // TT did not ask for it, so it does not receive it.
+        Assert.Equal("Synthetic Trading Co", jmDetail.GetProperty("package").GetProperty("employer").GetProperty("organisation").GetString());
+        Assert.Equal("+18765550100", jmDetail.GetProperty("package").GetProperty("contact").GetProperty("phone").GetString());
+
+        // TT did not ask for any of it, so it does not receive it.
         await DecideAsync(stack, home, "JM", "HomeApproval", grant: true, ct);
         var ttOfficer = await TravellerFlow.SignedInAsync(stack, "TT", "officer@tt.vnti.test");
         var ttCases = await PilotStack.WaitForAsync(() => ttOfficer.GetFromJsonAsync<JsonElement>("/api/countries/TT/applications", ct), q => q.GetArrayLength() == 1, "TT case");
         var ttDetail = await ttOfficer.GetFromJsonAsync<JsonElement>($"/api/countries/TT/applications/{ttCases[0].GetProperty("id").GetGuid()}", ct);
         Assert.Empty(ttDetail.GetProperty("attachments").EnumerateArray());
+        foreach (var part in ttDetail.GetProperty("package").EnumerateObject().Where(p => p.Name is "employer" or "contact"))
+        {
+            Assert.Equal(JsonValueKind.Null, part.Value.ValueKind);
+        }
 
         // Renewal of the chosen countries only: one that is not in the application is refused, the chosen one is asked again.
         await DecideAsync(stack, home, "TT", "Destination", grant: true, ct);

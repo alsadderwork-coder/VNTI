@@ -50,6 +50,7 @@ public static class ExchangeRules
         MessageTypes.NotifyTraveller,
         MessageTypes.CountryGrantChanged,
         MessageTypes.PeerTokenRequest,
+        MessageTypes.TrustStoreChanged,
     };
 
     /// <summary>The permission another country needs to send this type, or null when no grant covers it.</summary>

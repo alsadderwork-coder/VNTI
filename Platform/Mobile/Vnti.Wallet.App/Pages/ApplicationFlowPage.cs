@@ -227,12 +227,21 @@ public sealed class ApplicationFlowPage : LivePage
         var documents = new DocumentsSection(this, _api, data.Documents(), data.Uploads, L.T("flow.docs.title"), L.T("flow.docs.lead"), L.T("flow.docs.none"));
         List<IView> views = [documents];
         EmployerSection? employer = null;
-        if (data.Chosen.Any(i => i.Publication.Identity?.Employer == true))
+        if (data.EmployerAsked)
         {
             // What was typed before going back, when it was not complete enough for the profile.
-            employer = new EmployerSection(data.Draft.Employer ?? data.Employer, data.Employer is not null, L.T("flow.employer.lead"), data.EmployerRequired);
+            employer = new EmployerSection(data.Draft.Employer ?? data.Employer, data.Employer is not null, Lead("flow.employer.home", "flow.employer.lead"), data.EmployerRequired);
             views.Add(employer);
         }
+
+        ContactSection? contact = null;
+        if (data.ContactAsked)
+        {
+            contact = new ContactSection(data.Profile, Lead("flow.contact.home", "flow.contact.lead"), data.ContactRequired, data.Draft.Contact);
+            views.Add(contact);
+        }
+
+        string Lead(string home, string other) => data.HomeApproves ? L.T(home, ("country", Countries.Name(data.First.Country))) : L.T(other);
 
         var asked = new Dictionary<string, AnswerFields>();
         foreach (var item in data.Chosen.Where(i => ApplicationRules.HasQuestions(i.Publication, data.Nationality)))
@@ -260,7 +269,17 @@ public sealed class ApplicationFlowPage : LivePage
                 unfinished = employer?.Typed;
             }
 
-            await (data.Draft.With(asked.Select(a => KeyValuePair.Create(a.Key, a.Value.Answers))) with { Employer = unfinished }).SaveAsync();
+            ContactDetails? unfinishedContact = null;
+            if (contact is { Typed: null } or { IsComplete: true })
+            {
+                await contact.SaveAsync(_api);
+            }
+            else
+            {
+                unfinishedContact = contact?.Typed;
+            }
+
+            await (data.Draft.With(asked.Select(a => KeyValuePair.Create(a.Key, a.Value.Answers))) with { Employer = unfinished, Contact = unfinishedContact }).SaveAsync();
             return true;
         }
 
@@ -268,7 +287,7 @@ public sealed class ApplicationFlowPage : LivePage
         var continues = new Button { Text = L.T("flow.continue") };
         continues.Clicked += async (_, _) => await Ui.RunAsync(this, continues, async () =>
         {
-            if (!await FormField.CheckAsync([.. employer?.Fields ?? [], .. asked.Values.SelectMany(a => a.Fields)]))
+            if (!await FormField.CheckAsync([.. employer?.Fields ?? [], .. contact?.Fields ?? [], .. asked.Values.SelectMany(a => a.Fields)]))
             {
                 return;
             }
@@ -461,7 +480,16 @@ public sealed class ApplicationFlowPage : LivePage
 
         public string? Nationality => ApplicationRules.Nationality(Profile);
 
-        public bool EmployerRequired => Chosen.Any(i => i.Publication.Identity?.EmployerRequired == true);
+        /// <summary>The home country always receives the employment, the address and the phone of its own citizen (ADR-097); another country only when it asks.</summary>
+        public bool HomeApproves => First.Kind == "home";
+
+        public bool EmployerAsked => HomeApproves || Chosen.Any(i => i.Publication.Identity?.Employer == true);
+
+        public bool EmployerRequired => HomeApproves || Chosen.Any(i => i.Publication.Identity?.EmployerRequired == true);
+
+        public bool ContactAsked => HomeApproves || Chosen.Any(i => i.Publication.Identity?.Address == true);
+
+        public bool ContactRequired => HomeApproves || Chosen.Any(i => i.Publication.Identity?.AddressRequired == true);
 
         /// <summary>Only what the home country's approval and the chosen countries ask for.</summary>
         public IReadOnlyList<DocumentNeed> Documents()
@@ -484,6 +512,7 @@ public sealed class ApplicationFlowPage : LivePage
                 var held = Uploads.Where(u => u.Destination == "*").Select(u => u.RequirementCode).ToHashSet();
                 if (Documents().All(d => !d.Required || held.Contains(d.Code))
                     && (!EmployerRequired || (Employer is not null && Draft.Employer is null))
+                    && (!ContactRequired || (Profile.Contact is not null && Draft.Contact is null))
                     && Chosen.All(i => ApplicationRules.Answered(i.Publication, Nationality, Draft.Answers.GetValueOrDefault(FlowDraft.KeyOf(i)))))
                 {
                     done.Add("requirements");

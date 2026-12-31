@@ -11,6 +11,7 @@ using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Authorisations;
 using Vnti.Infra.Services.Exchange;
 using Vnti.Infra.Services.Movement;
+using Vnti.Infra.Services.Notifications;
 using Vnti.Infra.Services.Payments;
 using Vnti.Infra.Services.Reporting;
 using Vnti.Infra.Services.Scheduling;
@@ -388,4 +389,19 @@ public sealed class CountryRequestWithdrawnHandler(SvcCrossBorder crossBorder) :
 
     public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
         crossBorder.ReceiveWithdrawnAsync(message.Sender, message.Read<CountryRequestWithdrawnV1>(), cancellationToken);
+}
+
+/// <summary>ADR-097: this country's own home service says what changed in the CSCA trust store. No other sender may.</summary>
+public sealed class TrustStoreChangedHandler(SvcStaffNotifications notifications, NodeSettings node) : IMessageHandler
+{
+    public string MessageType => MessageTypes.TrustStoreChanged;
+
+    public string Purpose => MessagePurposes.TrustStoreMaintenance;
+
+    public StoreKind Store => StoreKind.Node;
+
+    public bool AcceptsFrom(string sender) => sender == Deployments.Home(node.CountryValue);
+
+    public Task HandleAsync(IncomingMessage message, CancellationToken cancellationToken) =>
+        notifications.TrustStoreChangedAsync(message.Read<TrustStoreChangedV1>(), cancellationToken);
 }

@@ -31,6 +31,9 @@ public sealed record ReleaseRequest(string? Reason);
 /// <param name="Edited">The person typed something since the last call: the case is worked on now, not only looked at.</param>
 public sealed record CaseActivityRequest(bool Edited = false);
 
+/// <param name="ActiveAt">The last activity on the case the page knew of; a later one keeps the case claimed (ADR-097).</param>
+public sealed record CaseLeaveRequest(DateTimeOffset ActiveAt);
+
 /// <summary>An information request; without a reply time the country settings' default applies (ADR-039).</summary>
 /// <summary>ADR-071: the officer may name documents to upload and a form of Workflow > Forms to fill in.</summary>
 public sealed record RfiRequest(string Question, int? RespondWithinDays, IReadOnlyList<Vnti.Core.Services.Catalogue.RequestedDocument>? Documents = null, string? FormCode = null);

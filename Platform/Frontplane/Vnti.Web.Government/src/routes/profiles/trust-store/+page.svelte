@@ -23,8 +23,11 @@
 	let importing = $state(false);
 	let crlFor = $state<Anchor | null>(null);
 	let withdrawing = $state<Anchor | null>(null);
-	// The home service records who imported as a display string; compare with this account's identifiers.
-	const mine = (a: Anchor) => [data.self, data.selfName, data.selfEmail].includes(a.importedBy);
+	// ADR-097: what the certificate says, to compare with what the government supplied, before it is used.
+	let checked = $state<{ anchor: Anchor; certificate: string } | null>(null);
+	$effect(() => {
+		checked = form && 'checked' in form && form.checked ? { anchor: form.checked, certificate: form.certificate } : null;
+	});
 </script>
 
 <div class="grid gap-4">
@@ -38,21 +41,21 @@
 		<Card>
 			<CardHeader icon={KeyRound}>
 				<CardTitle><span dir="ltr">{a.issuingCountry}: {a.subject}</span></CardTitle>
-				{#snippet actions()}<Badge variant={a.status === 'PendingApproval' ? 'warning' : a.status === 'Withdrawn' ? 'outline' : 'success'}>{a.status}</Badge>{/snippet}
+				{#snippet actions()}<Badge variant={a.status === 'PendingApproval' ? 'warning' : a.status === 'Withdrawn' ? 'outline' : 'success'}>{t(`trust.status.${a.status}`)}</Badge>{/snippet}
 			</CardHeader>
 			<CardContent class="grid gap-2 text-sm">
 				<p class="font-mono text-xs break-all text-muted-foreground" dir="ltr">SHA-256 {a.thumbprint}</p>
 				<p class="text-muted-foreground">{t('trust.validity', { from: a.notBefore.slice(0, 10), to: a.notAfter.slice(0, 10), source: a.source })}</p>
 				<p class="text-muted-foreground">
-					{t('trust.imported', { who: a.importedBy, when: f.dateTime(a.importedAt) })}{#if a.approvedBy}{' '}{t('trust.approvedBy', { who: a.approvedBy, when: f.dateTime(a.approvedAt) })}{/if}
+					{t('trust.imported', { who: a.importedBy, when: f.dateTime(a.importedAt) })}{#if a.approvedBy && a.approvedBy !== a.importedBy}{' '}{t('trust.approvedBy', { who: a.approvedBy, when: f.dateTime(a.approvedAt) })}{/if}
 				</p>
 				<p class="text-muted-foreground">
 					{#if a.crlThisUpdate}{t('trust.crl', { issued: f.dateTime(a.crlThisUpdate), next: f.dateTime(a.crlNextUpdate), revoked: a.revokedCount })}{:else}{t('trust.noCrl')}{/if}
 				</p>
-				{#if a.status === 'PendingApproval' && mine(a)}<p class="text-muted-foreground">{t('trust.secondAdmin')}</p>{/if}
+				{#if a.status === 'PendingApproval'}<p>{t('trust.waiting')}</p>{/if}
 				{#if a.status !== 'Withdrawn'}
 					<div class="flex flex-wrap gap-2 pt-1">
-						{#if a.status === 'PendingApproval' && !mine(a)}
+						{#if a.status === 'PendingApproval'}
 							<form method="POST" action="?/approve"><input type="hidden" name="id" value={a.id} /><Button type="submit" size="sm">{t('trust.approve')}</Button></form>
 						{/if}
 						<Button size="sm" variant="outline" onclick={() => (crlFor = a)}>{t('trust.importCrl')}</Button>
@@ -64,10 +67,21 @@
 	{/each}
 </div>
 
-<FormDialog bind:open={importing} title={t('trust.import')} description={t('trust.import.description')} action="?/import" submitLabel={t('trust.importSubmit')} cancelLabel={t('ui.cancel')}>
-	<Label>{t('trust.issuing')}<Input name="issuingCountry" required maxlength={3} pattern="[A-Za-z]{3}" class="uppercase" autocomplete="off" /></Label>
+<FormDialog bind:open={importing} title={t('trust.import')} description={t('trust.import.description')} action="?/check" submitLabel={t('trust.importSubmit')} reset={false} cancelLabel={t('ui.cancel')}>
+	<Label>{t('trust.issuing')}<Input name="issuingCountry" required maxlength={3} pattern="[A-Za-z]{'{3}'}" class="uppercase" autocomplete="off" /></Label>
 	<Label>{t('trust.source')}<Input name="source" required maxlength={300} /></Label>
 	<Label>{t('trust.certificate')}<Textarea name="certificate" required rows={6} class="font-mono text-xs" dir="ltr" /></Label>
+</FormDialog>
+
+<FormDialog bind:open={() => checked !== null, (v) => !v && (checked = null)} title={t('trust.confirm')} description={t('trust.confirm.description')} action="?/import" hidden={{ issuingCountry: checked?.anchor.issuingCountry, source: checked?.anchor.source, certificate: checked?.certificate }} submitLabel={t('trust.activate')} cancelLabel={t('ui.cancel')}>
+	{#if checked}
+		<dl class="grid gap-3 text-sm">
+			<div><dt class="text-xs text-muted-foreground">{t('trust.issuing')}</dt><dd class="font-medium break-words" dir="ltr">{checked.anchor.issuingCountry}: {checked.anchor.subject}</dd></div>
+			<div><dt class="text-xs text-muted-foreground">{t('trust.fingerprint')}</dt><dd class="font-mono text-xs break-all" dir="ltr">{checked.anchor.thumbprint}</dd></div>
+			<div><dt class="text-xs text-muted-foreground">{t('trust.valid')}</dt><dd class="font-medium">{f.date(checked.anchor.notBefore)} - {f.date(checked.anchor.notAfter)}</dd></div>
+			<div><dt class="text-xs text-muted-foreground">{t('trust.source')}</dt><dd class="font-medium break-words">{checked.anchor.source}</dd></div>
+		</dl>
+	{/if}
 </FormDialog>
 
 <FormDialog bind:open={() => crlFor !== null, (v) => !v && (crlFor = null)} title={t('trust.importCrl')} description={t('trust.crl.description')} action="?/crl" hidden={{ id: crlFor?.id }} submitLabel={t('trust.importCrl')} cancelLabel={t('ui.cancel')}>

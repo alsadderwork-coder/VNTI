@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Vnti.Simulation.Api;
 
 namespace Vnti.IntegrationTests.EndToEnd;
 
@@ -54,6 +55,16 @@ public sealed class TechnicalAdminTests(PostgresFixture postgres)
             var response = await homeTt.GetAsync(path, ct);
             Assert.True(response.IsSuccessStatusCode, $"{path}: {(int)response.StatusCode}");
         }
+
+        // ADR-097: a colleague's certificate is in use at once, and the other holders of the permission are told, not the colleague.
+        var colleague = stack.Client("home-tt");
+        PilotStack.UseToken(colleague, await PilotStack.SignInAsync(colleague, "/auth/v1/platform/login", "admin@platform.vnti.test", PilotStack.Password));
+        async Task AddAsync(HttpClient by, string state) => (await by.PostAsJsonAsync("/api/platform/trust-anchors", new { issuingCountry = state, certificate = new SyntheticChipIssuer().TrustMaterialFor(state).Certificate, source = "test: handed over by the government" }, ct)).EnsureSuccessStatusCode();
+        await AddAsync(homeTt, "GHA");
+        await AddAsync(colleague, "KEN");
+        var notices = await PilotStack.WaitForAsync(() => node.GetFromJsonAsync<JsonElement>("/api/countries/TT/staff-notifications", ct), n => n.GetProperty("items").EnumerateArray().Any(i => i.GetProperty("message").GetString()!.Contains("KEN", StringComparison.Ordinal)), "trust store notice");
+        var notice = Assert.Single(notices.GetProperty("items").EnumerateArray(), i => i.GetProperty("code").GetString()?.StartsWith("trust-store", StringComparison.Ordinal) == true);
+        Assert.Equal("trust-store-added", notice.GetProperty("code").GetString());
 
         // Never another country: not JM's node, not JM's home service.
         Assert.NotEqual(HttpStatusCode.OK, (await node.GetAsync("/api/countries/JM/applications", ct)).StatusCode);

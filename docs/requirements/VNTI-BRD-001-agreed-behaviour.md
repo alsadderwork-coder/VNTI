@@ -2,8 +2,8 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.32 (draft, grows page by page) |
-| Date | 30 December 2026 |
+| Version | 0.33 (draft, grows page by page) |
+| Date | 31 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
 | Baseline | Code on `trunk` after PR 37; `docs/VNTI-SRS-001.md` (v3.x) stays the master requirements baseline |
@@ -214,7 +214,7 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-02 | Identity is verified once by the hosting country (document authenticity, chip Passive Authentication by VNTI itself, liveness + face match by the KYC provider) | BUILT | FR-ID-015, ADR-030 |
 | BR-PRF-03 | Duplicate check is exact identity match inside this country only, never biometric search, never across countries | BUILT | FR-ID-012, ADR-031 |
 | BR-PRF-04 | A new passport on an Active profile is a continuity check; the profile is not silently replaced | BUILT | FR-ID-011 |
-| BR-PRF-05 | Financial documents, employer, address/phone stay in the vault; a destination receives only what its service asks for, only when the traveller applies | BUILT | ADR-013, ADR-028, ADR-051 |
+| BR-PRF-05 | Financial documents, employer, address/phone stay in the vault; a destination receives only what its service asks for, only when the traveller applies. Employer, address and phone always go to the home country (BR-PRF-84) | BUILT | ADR-013, ADR-028, ADR-051, ADR-097 |
 | BR-PRF-06 | Home-country attestation is optional; each destination decides whether it needs it | BUILT | ADR-028 |
 | BR-PRF-07 | Personal details (name, date of birth, nationality) are taken from the passport chip/MRZ and VNTI compares them with what the traveller typed | BUILT IN PR 41 (plan item 6) | |
 | BR-PRF-09 | Chip Passive Authentication runs on the server only (home service, then again at each destination with its own CSCA trust material); the phone only reads and sends SOD + DG1 (and DG2 with a real identity check, ADR-075) and never decides | BUILT | FR-ID-015, ADR-057 |
@@ -292,6 +292,12 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-81 | Web and app: the traveller is told when a country suspends an approval (with the last day), makes it valid again or revokes it, by e-mail in English and Arabic and on the applications page. A coming trip then no longer reads "Clear" | READY TO TEST | SRS v3.35 FR-OPS-070 |
 | BR-PRF-82 | App: "Show me how" on the chip step: four pictures, by itself the first time, offered again after a failed read; last place to try is the open photo page | READY TO TEST | SRS v3.35 FR-APP-124 |
 | BR-PRF-83 | Web and app: before sending, the traveller agrees that the home country tells the chosen countries its risk level and may add a note. The traveller sees neither | READY TO TEST | SRS v3.35 FR-OPS-072 |
+| BR-PRF-84 | Web and app: before applying, a citizen of a member country gives employment status (someone without work says so), address and phone. The home country gets them with every application; the consent names them | READY TO TEST | SRS v3.36 FR-OPS-077, ADR-097 |
+| BR-PRF-85 | Web and app: the trip form has a day of departure and of arrival, no time, side by side where there is room; "Flight Number / Sailing Number"; no airline. Departure today is possible | READY TO TEST | SRS v3.36 FR-APP-130 |
+| BR-PRF-86 | App: step 1 of "Show me how" shows two ways to enter the three details: scan the two lines, or type them | READY TO TEST | ADR-097 decision 10 |
+| BR-PRF-87 | App: separate messages for no chip, another chip, details that do not open the chip, found but not opened, and contact lost | READY TO TEST | SRS v3.36 FR-APP-131 |
+| BR-PRF-88 | App: after three refusals of the passport details the picture of the page is offered; before that a typing mistake does not open it | READY TO TEST | SRS v3.36 FR-APP-132 |
+| BR-PRF-89 | App: an error of the face service or the connection shows a message with "Try again"; the app stays open | READY TO TEST | SRS v3.36 FR-APP-133 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -308,7 +314,7 @@ The profile is the reusable identity held by the hosting country's home service.
 | FR-PRF-06a | Financial checks | VNTI's own checks on the extracted data: unclassified document, opening+credits-debits != closing, broken running balance, duplicate transactions, missing pages, inverted/future period, transactions outside the period, statement older than 120 days (stale), mixed currencies, identical file already used by ANOTHER profile, provider authenticity indicators. Issues shown to the traveller and the destination | BUILT |
 | FR-PRF-06b | Financial privacy | TODAY: the file stays encrypted in the home country's vault and is never sent (changes with BR-PRF-20). A destination receives only the figure groups its service asks for (period, balances, income, quality), only when the traveller applies | BUILT |
 | FR-PRF-06c | Financial selection | Only the most recently analysed document is shared, whatever its type; deleting it makes the previous one current | BUILT (gap: see BR-PRF-16) |
-| FR-PRF-07 | Employer | Optional. Organisation (1-200 chars), role (1-100), organisation country (ICAO 3-letter code), registration number (optional, max 64). Stored encrypted. Sent only to destinations whose service asks for "employer", with consent at apply time | BUILT |
+| FR-PRF-07 | Employer | Required before applying when the home country approves first (SRS v3.36), else optional. Organisation (1-200 chars), role (1-100), organisation country (ICAO 3-letter code), registration number (optional, max 64). Stored encrypted. Sent only to destinations whose service asks for "employer", with consent at apply time | BUILT |
 | FR-PRF-07a | Employer change | When changed or removed, every destination that already received it on an application in progress OR granted is told automatically (new consent record "authorisation maintenance"); the traveller sees which countries were informed. The officer sees "The traveller changed their employer", the application holds the new value, status does NOT change by itself; the officer records a review note and may revoke separately if their rules require | BUILT |
 | FR-PRF-08 | Address and phone | Address, city, country, phone required when saved; removing sends nothing to anyone | BUILT |
 | FR-PRF-09 | Saved documents | Uploads kept by type, reused when applying/adding a country/renewing; each country receives its own copy | BUILT |
@@ -379,6 +385,10 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-60 | INT | A trip without the confirmation of the passport is refused; test TripTests | BUILT |
 | TS-PRF-61 | DEVICE | Card of a passport read by chip and of one without a chip: the chip photo, the live photo | READY TO TEST |
 | TS-PRF-62 | DEVICE | Chip guide on a real phone: opens the first time, the circle is at the phone's antenna, the last position reads a chip in the photo page | READY TO TEST |
+| TS-PRF-63 | INT, E2E, App | Apply without employment, then without address and phone: refused with the field named. With them: the home country has both, a destination that did not ask has neither; test HomeFirstTests | READY TO TEST |
+| TS-PRF-64 | DEVICE | Type a wrong expiry date and read the chip: "These details do not open the chip" with the three values. Three times: the picture of the page is offered | READY TO TEST |
+| TS-PRF-65 | DEVICE | Stop the face service, then do the face check: a message with "Try again", the app does not close | READY TO TEST |
+| TS-PRF-66 | E2E, App | Trip that departs today: accepted. Yesterday: refused under the field | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -449,3 +459,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.30 | 29 Dec 2026 | BR-PRF-62 to 67, TS-PRF-52 to 55, BR-PRF-01 and BR-CORE-09 amended (SRS v3.32, ADR-086 to ADR-088) |
 | 0.31 | 29 Dec 2026 | BR-PRF-68 to 73, TS-PRF-56 to 58, BR-PRF-67 and TS-PRF-55 amended (SRS v3.33, ADR-089) |
 | 0.32 | 30 Dec 2026 | BR-PRF-74 to 83, BR-AUTH-10 to 12, BR-REG-09, TS-PRF-59 to 62, TS-AUTH-13 and 14; BR-AUTH-03 amended, BR-REG-05 withdrawn (SRS v3.35, ADR-092 to ADR-096) |
+| 0.33 | 31 Dec 2026 | BR-PRF-84 to 89, TS-PRF-63 to 66; BR-PRF-05 and FR-PRF-07 amended (SRS v3.36, ADR-097) |

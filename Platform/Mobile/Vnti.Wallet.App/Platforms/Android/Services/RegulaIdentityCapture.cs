@@ -71,7 +71,8 @@ public sealed class RegulaIdentityCapture : IIdentityCapture
     /// <summary>The SDK reports one error for a service that is away and one that fails: any HTTP answer means it is there.</summary>
     private static async Task<bool> AnswersAsync(string serviceUrl, CancellationToken ct)
     {
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+        // Through the app's own handler: Android reports the end of the time as an error of its own, which once closed the app.
+        using var client = new HttpClient(new BusyHandler(new HttpClientHandler())) { Timeout = TimeSpan.FromSeconds(5) };
         try
         {
             using var answer = await client.GetAsync(new Uri($"{serviceUrl.TrimEnd('/')}/api/ping"), HttpCompletionOption.ResponseHeadersRead, ct);

@@ -17,7 +17,7 @@ namespace Vnti.Api.Main.Controllers.TenantArea;
 public sealed class StaffNotificationsController : ControllerBase
 {
     [HttpGet("staff-notifications")]
-    [RequiredPermission(Permissions.ApplicationsRead)]
+    [RequiredPermission(Permissions.ApplicationsRead, Or = Permissions.ProfilesTrustStore)]
     public async Task<IResult> Mine([FromServices] SvcStaffNotifications svc, CancellationToken ct)
     {
         var user = User;
@@ -25,7 +25,7 @@ public sealed class StaffNotificationsController : ControllerBase
     }
 
     [HttpPost("staff-notifications/{id:guid}/read")]
-    [RequiredPermission(Permissions.ApplicationsRead)]
+    [RequiredPermission(Permissions.ApplicationsRead, Or = Permissions.ProfilesTrustStore)]
     public async Task<IResult> Read([FromRoute] Guid id, [FromServices] SvcStaffNotifications svc, CancellationToken ct)
     {
         var user = User;
@@ -34,7 +34,7 @@ public sealed class StaffNotificationsController : ControllerBase
     }
 
     [HttpPost("staff-notifications/read")]
-    [RequiredPermission(Permissions.ApplicationsRead)]
+    [RequiredPermission(Permissions.ApplicationsRead, Or = Permissions.ProfilesTrustStore)]
     public async Task<IResult> ReadAll([FromServices] SvcStaffNotifications svc, CancellationToken ct)
     {
         var user = User;

@@ -113,7 +113,7 @@ internal static class Bac
         if (!answer.IsSuccess || answer.Data.Length != 40)
         {
             // 6300 or 6982: the chip refused the key, normally a mistyped MRZ.
-            throw new ChipException("the chip refused the access key (check the document number and dates)", answer.Sw);
+            throw new ChipException("the chip refused the access key (check the document number and dates)", answer.Sw) { Refusal = ChipRefusal.Details };
         }
 
         var eIcc = answer.Data[..32];
@@ -204,7 +204,7 @@ internal static class Pace
         var chipToken = Tlv.Find(answer, 0x86) ?? throw new ChipException("the chip sent no authentication token");
         if (!CryptographicOperations.FixedTimeEquals(chipToken, PaceProtocols.AuthenticationToken(cipher, kMac, info.Protocol, ephemeralPublic)))
         {
-            throw new ChipException("the chip's PACE authentication token is wrong");
+            throw new ChipException("the chip's PACE authentication token is wrong") { Refusal = ChipRefusal.Details };
         }
 
         return new SecureMessaging(cipher, kEnc, kMac, []);
@@ -216,7 +216,7 @@ internal static class Pace
         if (!response.IsSuccess)
         {
             // 63CX after the token step means a wrong password.
-            throw new ChipException("PACE GENERAL AUTHENTICATE failed (check the document number and dates)", response.Sw);
+            throw new ChipException("PACE GENERAL AUTHENTICATE failed (check the document number and dates)", response.Sw) { Refusal = last ? ChipRefusal.Details : ChipRefusal.None };
         }
 
         return Tlv.Unwrap(response.Data, 0x7C);
