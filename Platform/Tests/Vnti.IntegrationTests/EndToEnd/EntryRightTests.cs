@@ -80,8 +80,8 @@ public sealed class EntryRightTests(PostgresFixture postgres)
         Assert.Equal(15500m, due.GetProperty("quote").GetProperty("total").GetDecimal());
         Assert.Equal("JMD", due.GetProperty("quote").GetProperty("currency").GetString());
 
-        // A departure that passes before the right is paid ends the trip and says why.
-        await ExecuteAsync(stack.VaultDatabase, "UPDATE traveller_trip SET departure_at = now() - interval '1 minute' WHERE status = 'WaitingEntryRight'", ct);
+        // A day of departure that passes before the right is paid ends the trip and says why.
+        await ExecuteAsync(stack.VaultDatabase, "UPDATE traveller_trip SET departure_date = current_date - 2 WHERE status = 'WaitingEntryRight'", ct);
         await stack.Home.Services.GetRequiredService<HomeJobsWorker>().RunOnceAsync(ct);
         var late = await TripAsync(trip.GetProperty("id").GetGuid());
         Assert.Equal("actionNeeded", late.GetProperty("status").GetString());
