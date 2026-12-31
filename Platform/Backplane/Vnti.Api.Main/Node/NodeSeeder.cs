@@ -208,7 +208,10 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
                 var draft = await products.CreateDraftAsync(code, latest.Name, definition, "seed", cancellationToken);
                 await products.RequestPublicationAsync(draft.Id, "seed:submitter", "Changed in the demo setup", cancellationToken);
                 await products.ApprovePublicationAsync(draft.Id, "seed:approver", cancellationToken);
-                logger.LogInformation("Seed file {File} changed: version {Version} of {ProductCode} published", file.FileName, draft.VersionNumber, code);
+                if (logger.IsEnabled(LogLevel.Information))
+                {
+                    logger.LogInformation("Seed file {File} changed: version {Version} of {ProductCode} published", file.FileName, draft.VersionNumber, code);
+                }
             }
         }
 

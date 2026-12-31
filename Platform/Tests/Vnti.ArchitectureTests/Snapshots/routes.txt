@@ -73,6 +73,7 @@ main home GET /api/traveller/trips profile.self
 main home GET /api/traveller/trips/options profile.self
 main home GET /carrier-policies anonymous
 main home GET /catalogue anonymous
+main home GET /cities anonymous
 main home GET /country-profiles anonymous
 main home GET /health anonymous
 main home GET /settings/v1/branding anonymous
@@ -168,9 +169,11 @@ main node GET /.well-known/oauth-authorization-server anonymous
 main node GET /.well-known/openid-credential-issuer anonymous
 main node GET /api/countries/{countryCode}/applications applications.read country
 main node GET /api/countries/{countryCode}/applications/claim-next applications.decide country
+main node GET /api/countries/{countryCode}/applications/waiting applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid} applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/assignees applications.supervise country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/attachments/{attachmentId:guid} applications.read country
+main node GET /api/countries/{countryCode}/applications/{id:guid}/attachments/{attachmentId:guid}/picture applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/cross-border-requests applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/travel applications.read country
 main node GET /api/countries/{countryCode}/applications/{id:guid}/trips applications.read country

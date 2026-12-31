@@ -40,7 +40,7 @@
 			{#if decidable && d.taskDueAt && !sameTime}<Row title={t('case.task.due', { when: fmt.dateTime(d.taskDueAt) })} />{/if}
 		{/if}
 		{#if auth}
-			<Row title={t('case.decisions.authorisation', { number: auth.authorisationNumber })} note={t('common.range', { from: fmt.date(auth.validFrom), to: fmt.date(auth.validUntil) })}><Badge variant={statusVariant(auth.status) as never}>{status(auth.status)}</Badge>{#if auth.fastTrack}<Badge variant="success">{t('case.fastTrack')}</Badge>{/if}</Row>
+			<Row title={t('case.decisions.authorisation', { number: auth.authorisationNumber })} note={t('common.range', { from: fmt.date(auth.validFrom), to: fmt.endDate(auth.validUntil) })}><Badge variant={statusVariant(auth.status) as never}>{status(auth.status)}</Badge>{#if auth.fastTrack}<Badge variant="success">{t('case.fastTrack')}</Badge>{/if}</Row>
 			{#if auth.border}
 				{@const b = auth.border}
 				<Row title={t('case.decisions.border')} note={[b.state === 'Failing' ? t('case.border.failing', { attempts: b.attempts, next: fmt.dateTime(b.nextAttemptAt) }) : '', b.syncedAt ? t('case.border.synced', { revision: b.syncedRevision ?? 0, at: fmt.dateTime(b.syncedAt) }) : ''].filter(Boolean).join('. ')}><Badge variant={b.state === 'Synced' ? 'success' : b.state === 'Failing' ? 'destructive' : 'secondary'}>{t(`case.border.${b.state}`)}</Badge></Row>
@@ -48,7 +48,7 @@
 		{/if}
 		{#if !x && d.summary.decisionDueAt}<Row title={t('case.head.decideBy')} note={d.summary.decisionPausedAt ? t('case.head.clockStopped') : fmt.dateTime(d.summary.decisionDueAt)} />{/if}
 		{#if renews}
-			<Row title={t('case.renews', { number: renews })} note={earlier ? t('case.renews.note', { number: earlier.authorisationNumber, granted: fmt.date(earlier.grantedAt), ends: fmt.date(earlier.validUntil) }) : t('case.renews.unknown')}>
+			<Row title={t('case.renews', { number: renews })} note={earlier ? t('case.renews.note', { number: earlier.authorisationNumber, granted: fmt.date(earlier.grantedAt), ends: fmt.endDate(earlier.validUntil) }) : t('case.renews.unknown')}>
 				{#if earlier}<Badge variant={statusVariant(earlier.status) as never}>{status(earlier.status)}</Badge><a class="text-sm font-medium text-primary hover:underline" href={`/applications/${earlier.applicationId}`}>{t('case.renews.open')}</a>{/if}
 			</Row>
 		{/if}

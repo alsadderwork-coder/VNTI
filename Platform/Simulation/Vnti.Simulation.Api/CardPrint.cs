@@ -107,7 +107,7 @@ public static class CardPrint
         var destinations = new StringBuilder();
         foreach (var d in r.Destinations)
         {
-            destinations.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(d.Country)}</td><td>{d.ValidUntil:dd MMM yyyy}</td></tr>");
+            destinations.Append(CultureInfo.InvariantCulture, $"<tr><td>{E(SimUi.CountryName(d.Country))}</td><td>{d.ValidUntil.UtcDateTime:dd MMM yyyy}</td></tr>");
         }
 
         var detail = order.Detail is null ? "" : " (" + E(order.Detail) + ")";
@@ -117,21 +117,19 @@ public static class CardPrint
             <p>Deliver to: <strong>{E(Address(r.Delivery))}</strong></p>
             <div class="cards">
               <div class="card front">
-                <h3>VNTI PRE-CLEARANCE CARD &middot; {E(r.HomeCountry)}</h3>
+                <h3>VNTI PRE-CLEARANCE CARD</h3>
                 <div class="photo">Photo printed by the bureau from the home record</div>
                 <div class="fields">
-                  <span>Surname</span>{E(r.Surname)}
-                  <span>Given names</span>{E(r.GivenNames)}
-                  <span>Date of birth</span>{r.DateOfBirth:dd MMM yyyy}
-                  <span>Nationality / passport</span>{E(r.Nationality)} {E(r.DocumentNumber)}
-                  <span>Card valid until</span>{r.ValidUntil:dd MMM yyyy}
+                  <span>Nationality, with its flag</span>{E(r.Nationality)}
+                  <span>Name as written in passport</span><strong>{E($"{r.GivenNames} {r.Surname}".Trim().ToUpperInvariant())}</strong>
+                  <span>Valid until</span>{r.ValidUntil.UtcDateTime:dd MMM yyyy}
                 </div>
                 <div class="number">{E(r.CardNumber)}</div>
               </div>
               <div class="card back">
-                <h3>AUTHORISATIONS HELD</h3>
+                <h3>APPROVED COUNTRIES</h3>
                 <table><tr><th>Country</th><th>Valid until</th></tr>{destinations}</table>
-                <p class="note">Valid only with the passport shown on the front. Each destination decides entry under its own law.</p>
+                <p>Passport {E(Masked(r.DocumentNumber))}</p>
               </div>
             </div>
             <form method="post" action="/print/{order.OrderId}">
@@ -162,6 +160,9 @@ public static class CardPrint
     private static string Address(PrintOrderDelivery? d) => d is null
         ? "no address in the order"
         : string.Join(", ", new[] { d.AddressLine1, d.AddressLine2, d.City, d.Region, d.PostalCode, d.Country, d.Phone }.Where(p => !string.IsNullOrEmpty(p)));
+
+    /// <summary>As on the card in the app and the portal: the last three characters only.</summary>
+    private static string Masked(string number) => number.Length <= 3 ? new string('*', number.Length) : new string('*', number.Length - 3) + number[^3..];
 
     private static string E(string value) => WebUtility.HtmlEncode(value);
 }
