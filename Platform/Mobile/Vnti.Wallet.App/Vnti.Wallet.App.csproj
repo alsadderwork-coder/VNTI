@@ -53,6 +53,8 @@
     <!-- Google's official "Add to Google Wallet" buttons (developers.google.com/wallet/generic/resources/brand-guidelines); do not change them. -->
     <!-- O13: country roots built into the app; public keys only. -->
     <MauiAsset Include="$(VntiPinnedRoots)" LogicalName="pinned-roots.json" />
+    <!-- ADR-098: the flags of the portal's card (flag-icons, MIT; licence beside them), found by their two-letter code. -->
+    <EmbeddedResource Include="..\..\Frontplane\packages\ui\src\flags\*.png" LogicalName="flags/%(Filename)%(Extension)" WithCulture="false" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Maui.Controls" />

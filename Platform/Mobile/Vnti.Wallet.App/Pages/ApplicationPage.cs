@@ -26,6 +26,8 @@ internal sealed class ApplicationPage : LivePage
     /// <summary>The lines the traveller opened or closed; they stay so when the page is drawn again.</summary>
     private readonly Dictionary<string, bool> _lines = [];
     private bool _showSent;
+    private bool? _canAdd;
+    private SharedTerms? _terms;
     private string? _shown;
 
     public ApplicationPage(IServiceProvider services, Guid id)
@@ -44,12 +46,17 @@ internal sealed class ApplicationPage : LivePage
         var submissions = _api.SubmissionsAsync(ct);
         var catalogue = _api.CatalogueAsync(ct);
         var sent = _api.SentAttachmentsAsync(ct);
-        await Task.WhenAll(submissions, catalogue, sent);
+        var countries = _api.CountryProfilesAsync(ct);
+        var first = _api.FirstApprovalAsync(ct);
+        await Task.WhenAll(submissions, catalogue, sent, countries, first);
         _catalogue = await catalogue;
         _sent = await sent;
         var one = (await submissions).FirstOrDefault(s => s.Id == _id);
         // Only a renewal needs the profile here (ADR-086).
-        _profile = one is { Open: true } && ApplicationRules.Renewable(one, DateTimeOffset.UtcNow).Count > 0 ? await _api.ProfileAsync(ct) : null;
+        var renews = one is { Open: true } && ApplicationRules.Renewable(one, DateTimeOffset.UtcNow).Count > 0;
+        _profile = renews ? await _api.ProfileAsync(ct) : null;
+        _terms = renews ? (await _api.SharedContentAsync(ct))?.Content.Terms : null;
+        _canAdd = ApplicationRules.CanAddCountry(_catalogue, await countries, await first, one);
         _shown = null;
         _showSent = Payments.JustSent;
         await ShowAsync(one);
@@ -124,10 +131,29 @@ internal sealed class ApplicationPage : LivePage
         views.AddRange(Changes(sub));
         views.Add(Whole(sub));
         views.AddRange(sub.Applications.OrderBy(a => a.Role == "HomeApproval" ? 0 : 1).Select(d => Application(d, sub.IsDraft)));
+        views.AddRange(Next(sub));
         _body.Children.Clear();
         foreach (var view in views)
         {
             _body.Children.Add(view);
+        }
+    }
+
+    /// <summary>ADR-098: what comes next for the open application: another country, and the day its renewal opens.</summary>
+    private IEnumerable<IView> Next(SubmissionView sub)
+    {
+        if (_canAdd == true)
+        {
+            yield return Ui.Pressed(new Button { Text = L.T("applications.addCountry"), Style = Ui.Style("SecondaryButton") }, () => Navigation.PushAsync(_services.GetRequiredService<ApplyPage>()));
+        }
+        else if (_canAdd == false)
+        {
+            yield return Ui.Note(L.T("applications.allCountries"));
+        }
+
+        if (ApplicationRules.RenewalOpens(sub, DateTimeOffset.UtcNow) is { } opens)
+        {
+            yield return Ui.Note(L.T("applications.renewFrom", ("when", L.EndDate(opens))));
         }
     }
 
@@ -154,10 +180,8 @@ internal sealed class ApplicationPage : LivePage
         [
             chips,
             new Label { Text = L.T(sub.FirstApproval == "Home" ? "applications.sub.home" : "applications.sub.primary", ("country", firstName)), FontAttributes = FontAttributes.Bold },
-            Ui.Note(sub.PaymentMode == "single" ? L.T("applications.sub.single", ("country", firstName)) : string.Empty),
             Ui.Note(L.DateTime(sub.CreatedAt)),
-            Ui.Note(L.T(sub.CardReleasedAt is null ? "applications.sub.cardWaiting" : "applications.sub.card")),
-            Ui.Note(sub.ApprovedUntil is { } until ? L.T("applications.sub.approvedUntil", ("country", firstName), ("when", L.Date(until))) : string.Empty),
+            Ui.Note(sub.ApprovedUntil is { } until ? L.T("applications.sub.approvedUntil", ("country", firstName), ("when", L.EndDate(until))) : string.Empty),
         ];
         if (sub.IsDraft && !confirming)
         {
@@ -211,20 +235,20 @@ internal sealed class ApplicationPage : LivePage
         }
 
         var boxes = renewable.ToDictionary(a => a.Id, _ => new CheckBox { IsChecked = true });
-        var consent = ApplicationFlowPage.Consent();
+        var consent = new Consent(this, _api, _terms);
         var choice = new FormField(null, Ui.Lines(renewable.Select(a => Ui.Tick(boxes[a.Id],
-            $"{Countries.Name(a.Destination)} · {(a.Status == "Expired" ? L.Status(a.Status) : L.T("applications.renew.until", ("when", a.ValidUntil is { } until ? L.Date(until) : string.Empty)))}"))),
+            $"{Countries.Name(a.Destination)} · {(a.Status == "Expired" ? L.Status(a.Status) : L.T("applications.renew.until", ("when", a.ValidUntil is { } until ? L.EndDate(until) : string.Empty)))}"))),
             required: true, () => boxes.Values.Any(b => b.IsChecked) ? null : L.T("apply.chooseOne"));
         var renew = new Button { Text = L.T("applications.renew.button"), Style = Ui.Style("SecondaryButton") };
         renew.Clicked += async (_, _) => await Ui.RunAsync(this, renew, async () =>
         {
-            if (await FormField.CheckAsync(choice, consent))
+            if (await FormField.CheckAsync(choice, consent.Field)
+                && await consent.SendAsync(this, version => _api.RenewApplicationAsync(sub.Id, [.. boxes.Where(b => b.Value.IsChecked).Select(b => b.Key)], version, CancellationToken.None)))
             {
-                await _api.RenewApplicationAsync(sub.Id, [.. boxes.Where(b => b.Value.IsChecked).Select(b => b.Key)], CancellationToken.None);
                 await LoadAgainAsync();
             }
         });
-        return Ui.Opening(L.T("applications.renew.button"), new VerticalStackLayout { Spacing = 10, Children = { Ui.Note(L.T("applications.renew.lead")), choice, consent, renew } }, open: _answer is not null);
+        return Ui.Opening(L.T("applications.renew.button"), new VerticalStackLayout { Spacing = 10, Children = { Ui.Note(L.T("applications.renew.lead")), choice, consent.Field, renew } }, open: _answer is not null);
     }
 
     /// <summary>After the identity check for a renewal: on to the countries to renew, or what did not pass.</summary>
@@ -265,6 +289,11 @@ internal sealed class ApplicationPage : LivePage
         [
             Ui.Note(string.Join(" · ", facts)),
         ];
+        if (d is { Status: "Granted", Role: not "HomeApproval" })
+        {
+            rows.Add(Ui.Pressed(new Button { Text = L.T("trips.new"), Style = Ui.Style("SecondaryButton") }, () => Navigation.PushAsync(new NewTripPage(_services, d.Id))));
+        }
+
         if (d.NextAction is { } next && !confirming)
         {
             rows.Add(new Label { Text = next, FontSize = 14 });
@@ -341,13 +370,12 @@ internal sealed class ApplicationPage : LivePage
 
         if (ApplicationRules.Authorisation(d.CredentialJws) is { } authorisation)
         {
-            rows.Add(Ui.Notice(L.T("applications.authorisation", ("number", authorisation.Number)), d.ValidUntil is { } valid ? L.T("applications.validUntil", ("when", L.Date(valid))) : null, "Success"));
+            rows.Add(Ui.Notice(L.T("applications.authorisation", ("number", authorisation.Number)), d.ValidUntil is { } valid ? L.T("applications.validUntil", ("when", L.EndDate(valid))) : null, "Success"));
             rows.Add(Ui.Opening(L.T("applications.credential"), new Label { Text = authorisation.Claims, FontFamily = "monospace", FontSize = 12, FlowDirection = FlowDirection.LeftToRight }));
         }
 
         if (d.WalletOffer is { } offer)
         {
-            rows.Add(Ui.Note(L.T("applications.wallet.body")));
             rows.Add(Act("applications.wallet.title", "SecondaryButton", () => _router.AddFromOfferAsync(offer, this, () => _api.EmailWalletCodeAsync(d.Id, CancellationToken.None))));
         }
 

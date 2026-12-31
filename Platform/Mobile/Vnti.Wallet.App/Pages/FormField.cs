@@ -28,7 +28,7 @@ internal sealed class FormField : VerticalStackLayout
             (input as ChoiceBox)?.Name(label);
         }
 
-        Children.Add(input);
+        Children.Add(input is Entry or Editor or DatePicker or PasswordBox ? Framed(input) : input);
         if (!string.IsNullOrEmpty(hint))
         {
             Children.Add(Ui.Note(hint));
@@ -40,6 +40,23 @@ internal sealed class FormField : VerticalStackLayout
     }
 
     public View Input { get; }
+
+    /// <summary>A typed input in the same box as a drop-down, thicker while it is typed in (ADR-098).</summary>
+    public static Grid Framed(View input)
+    {
+        var frame = new Border { StrokeThickness = 1, StrokeShape = new Microsoft.Maui.Controls.Shapes.RoundRectangle { CornerRadius = 10 }, BackgroundColor = Colors.Transparent, InputTransparent = true }.Themed(Border.StrokeProperty, "Outline");
+        var typed = input is PasswordBox password ? password.Entry : input;
+        typed.Focused += (_, _) => frame.StrokeThickness = 2;
+        typed.Unfocused += (_, _) => frame.StrokeThickness = 1;
+#if ANDROID
+        // The box is the frame, so Android's own line under the text goes.
+        void Bare() => (typed.Handler?.PlatformView as global::Android.Views.View)?.Background = null;
+        typed.HandlerChanged += (_, _) => Bare();
+        Bare();
+#endif
+        input.Margin = new Thickness(8, 0);
+        return new Grid { MinimumHeightRequest = 48, Children = { frame, input } };
+    }
 
     /// <summary>The words of a field, with the red star of a required one.</summary>
     public static Label Caption(string text, bool required, bool bold = false)

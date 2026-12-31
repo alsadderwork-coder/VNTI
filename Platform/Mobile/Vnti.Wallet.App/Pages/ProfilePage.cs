@@ -38,7 +38,8 @@ public sealed class ProfilePage : LivePage
         var submissions = _api.SubmissionsAsync(ct);
         var first = _api.FirstApprovalAsync(ct);
         var cards = _api.CardAsync(ct);
-        await Task.WhenAll(profiles, financial, types, employers, uploads, catalogue, countries, submissions, first, cards);
+        var cities = _api.CitiesAsync(ct);
+        await Task.WhenAll(profiles, financial, types, employers, uploads, catalogue, countries, submissions, first, cards, cities);
         MemberDirectory.Take(await countries);
 
         var profile = await profiles;
@@ -50,8 +51,8 @@ public sealed class ProfilePage : LivePage
         var personal = new PersonalSection(profile);
         var passport = new PassportSection(this, _api, _reader, _scanner, profile, personal, LoadAgainAsync, history: true);
         var names = new NamesSection(this, profile.Names ?? []);
-        var contact = new ContactSection(profile, L.T("profile.contact.lead"));
-        var work = new EmployerSection(employer, employer is not null, L.T("profile.employer.lead"));
+        var contact = new ContactSection(profile, await cities);
+        var work = new EmployerSection(employer, employer is not null);
         var funds = new FinancialSection(this, _api, await financial);
         var save = new Button { Text = L.T("profile.save") };
         save.Clicked += async (_, _) => await Ui.RunAsync(this, save, async () =>
@@ -79,7 +80,7 @@ public sealed class ProfilePage : LivePage
         if (await cards is { Card: { } issued } card)
         {
             // ADR-096: the card first, as soon as there is one; a tap opens its page.
-            var face = CardFace.Of(_api, card, issued).Tapped(() => Shell.Current.GoToAsync(AppShell.Card));
+            var face = new CardFace(_api, card, issued, turns: false).Tapped(() => Shell.Current.GoToAsync(AppShell.Card));
             SemanticProperties.SetHint(face, L.T("card.open"));
             _body.Children.Add(face);
         }
@@ -87,7 +88,6 @@ public sealed class ProfilePage : LivePage
         IView[] sections =
         [
             Ui.TitleWithChip(L.T("profile.title"), L.Status(profile.Status), Ui.ToneOf(profile.Status)),
-            Ui.Note(L.T("profile.lead")),
             passport,
             personal,
             new OtherDocumentsSection(this, _api, profile, await types, LoadAgainAsync),
@@ -96,7 +96,7 @@ public sealed class ProfilePage : LivePage
             work,
             Identity(profile),
             funds,
-            new DocumentsSection(this, _api, needs, await uploads, L.T("profile.files.title"), L.T("profile.files.lead"), L.T("profile.files.none")),
+            new DocumentsSection(this, _api, needs, await uploads, L.T("profile.files.title"), L.T("profile.files.none")),
             save,
             Ui.Card(SettingsPage.SignOut(this, _api)),
         ];
@@ -121,7 +121,7 @@ public sealed class ProfilePage : LivePage
 
     private Border Identity(ProfileView profile)
     {
-        List<IView> rows = [Ui.SectionTitle(L.T("profile.identity.title")), Ui.Note(L.T("app.identity.lead")), .. IdentitySection.News(profile, _answer)];
+        List<IView> rows = [Ui.SectionTitle(L.T("profile.identity.title")), .. IdentitySection.News(profile, _answer)];
         if (profile.Status == "Active" && _answer?.CheckPassed != false)
         {
             rows.Add(Ui.Notice(null, L.T("profile.identity.verified"), "Success"));
@@ -144,7 +144,6 @@ public sealed class ProfilePage : LivePage
             }
 
             rows.Add(pictures);
-            rows.Add(Ui.Note(L.T("profile.photos.note")));
         }
 
         if (profile.Evidence.Count > 0)

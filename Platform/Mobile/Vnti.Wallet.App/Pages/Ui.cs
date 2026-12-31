@@ -282,6 +282,19 @@ internal static class Ui
         return button;
     }
 
+    /// <summary>The question every bin icon asks before it removes something (ADR-098).</summary>
+    public static Task<bool> RemovesAsync(Page page, string ask) => page.DisplayAlertAsync(L.T(ask), null, L.T("ui.remove"), L.T("ui.keep"));
+
+    /// <summary>A title with a bin at the end of its line.</summary>
+    public static Grid TitleWithIcon(View title, Icon icon)
+    {
+        var line = new Grid { ColumnDefinitions = [new ColumnDefinition(GridLength.Star), new ColumnDefinition(GridLength.Auto)], ColumnSpacing = 8, MinimumHeightRequest = 48 };
+        title.VerticalOptions = LayoutOptions.Center;
+        line.Add(title, 0, 0);
+        line.Add(icon, 1, 0);
+        return line;
+    }
+
     /// <summary>A card header: a bold title with a status chip at the end.</summary>
     public static Grid TitleWithChip(string title, string chip, string tone)
     {

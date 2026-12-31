@@ -850,6 +850,7 @@ export const ar = {
 	'consent.text': "أوافق على {terms} وعلى مشاركة {data} مع هذه الدول.",
 	'consent.terms': "الشروط",
 	'consent.data': "بياناتي وصوري",
+	'consent.changed': "تغيّرت الشروط. اقرأها ووافق مرة أخرى.",
 	'terms.title': "الشروط",
 	'terms.version': "الإصدار {version}",
 	'terms.demoBadge': "نص تجريبي",

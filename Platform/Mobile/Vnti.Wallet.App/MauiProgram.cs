@@ -38,6 +38,7 @@ public static class MauiProgram
 #if ANDROID
         builder.ConfigureMauiHandlers(handlers =>
         {
+            handlers.AddHandler<Shell, Droid.TabBarRenderer>();
             handlers.AddHandler<DatePicker, Droid.ThemedDatePickerHandler>();
             handlers.AddHandler<TimePicker, Droid.ThemedTimePickerHandler>();
         });

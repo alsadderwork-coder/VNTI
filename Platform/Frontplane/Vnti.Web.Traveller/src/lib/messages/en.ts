@@ -845,6 +845,7 @@ export const en = {
 	'consent.text': "I agree to the {terms} and to sharing {data} with these countries.",
 	'consent.terms': "terms",
 	'consent.data': "my data and photos",
+	'consent.changed': "The terms changed. Read them and agree again.",
 	'terms.title': "Terms",
 	'terms.version': "Version {version}",
 	'terms.demoBadge': "Demo text",

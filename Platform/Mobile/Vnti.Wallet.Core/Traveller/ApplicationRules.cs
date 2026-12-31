@@ -20,6 +20,7 @@ public static class ApplicationRules
     /// <summary>A country whose request ended can be asked again; an expired authorisation is renewed instead (ADR-051).</summary>
     private static readonly HashSet<string> Ended = ["Refused", "NotAccepted", "NotForwarded", "Withdrawn", "Revoked"];
     private static readonly JsonSerializerOptions Readable = new() { WriteIndented = true, Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+    private const int RenewalDays = 90;
     private static readonly string[] AllTypes = ["application/pdf", "image/jpeg", "image/png"];
 
     /// <summary>
@@ -172,13 +173,36 @@ public static class ApplicationRules
     /// <summary>The country lines that can be renewed: from 90 days before the expiry, or after it, and never twice.</summary>
     public static IReadOnlyList<DraftView> Renewable(SubmissionView submission, DateTimeOffset now)
     {
-        var renewed = submission.Applications.Where(a => a.Status is not ("NotAccepted" or "Withdrawn" or "Refused")).Select(a => a.RenewsDraftId).OfType<Guid>().ToHashSet();
+        var renewed = Renewing(submission);
         return
         [
             .. submission.Applications.Where(a => a.Role != "HomeApproval" && !renewed.Contains(a.Id)
-                && (a.Status == "Expired" || (a.Status == "Granted" && a.ValidUntil is { } until && until <= now.AddDays(90)))),
+                && (a.Status == "Expired" || (a.Status == "Granted" && a.ValidUntil is { } until && until <= now.AddDays(RenewalDays)))),
         ];
     }
+
+    /// <summary>ADR-098: the day renewal opens for the approval that ends first; null when one can be renewed already or none is valid.</summary>
+    public static DateTimeOffset? RenewalOpens(SubmissionView submission, DateTimeOffset now)
+    {
+        if (!submission.Open || Renewable(submission, now).Count > 0)
+        {
+            return null;
+        }
+
+        var renewed = Renewing(submission);
+        return submission.Applications.Where(a => a is { Role: not "HomeApproval", Status: "Granted" } && !renewed.Contains(a.Id)).Min(a => a.ValidUntil)?.AddDays(-RenewalDays);
+    }
+
+    /// <summary>
+    /// ADR-096, ADR-098: whether a country can still be added to the open application (true) or every member is in it
+    /// (false). Null for a closed application or a draft, and when there is no list of countries to say it from.
+    /// </summary>
+    public static bool? CanAddCountry(IReadOnlyList<CatalogueItem> catalogue, IEnumerable<CountryProfileView> countries, FirstApprovalPreview? first, SubmissionView? submission) =>
+        submission is { Open: true, IsDraft: false } && catalogue.Count > 0 ? Offered(catalogue, countries, first, Included(submission)).Count > 0 : null;
+
+    /// <summary>The approvals a renewal was already asked for.</summary>
+    private static HashSet<Guid> Renewing(SubmissionView submission) =>
+        [.. submission.Applications.Where(a => a.Status is not ("NotAccepted" or "Withdrawn" or "Refused")).Select(a => a.RenewsDraftId).OfType<Guid>()];
 
     /// <summary>The countries that decide on the application, the first approval of the home country only when it is alone.</summary>
     public static IReadOnlyList<string> CountriesOf(SubmissionView submission) =>
@@ -213,16 +237,69 @@ public static class ApplicationRules
     /// <summary>ADR-093: the arrival day passed and the country did not answer; that is never a refusal.</summary>
     public static bool Unanswered(TripView trip, DateOnly today) => trip.Status == "checking" && trip.ArrivalDate < today;
 
+    /// <summary>
+    /// ADR-098: the coming trips, the nearest first, and the past ones, the latest first. A trip is past once its day of
+    /// arrival is over, or when it was cancelled; the day is the traveller's own.
+    /// </summary>
+    public static (IReadOnlyList<TripView> Upcoming, IReadOnlyList<TripView> Past) SortTrips(IEnumerable<TripView> trips, DateOnly today)
+    {
+        var past = trips.ToLookup(t => t.Status == "cancelled" || t.ArrivalDate < today);
+        return ([.. past[false].OrderBy(t => t.ArrivalDate)], [.. past[true].OrderByDescending(t => t.ArrivalDate)]);
+    }
+
+    /// <summary>
+    /// ADR-098: the plain text of the terms as the portal reads it: an empty line ends a paragraph, "## " starts a heading.
+    /// </summary>
+    public static IReadOnlyList<(bool Heading, string Text)> TermsBlocks(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        List<(bool Heading, string Text)> blocks = [];
+        var open = false;
+        foreach (var line in text.Split('\n').Select(l => l.Trim()))
+        {
+            var heading = line.StartsWith("## ", StringComparison.Ordinal);
+            if (heading)
+            {
+                blocks.Add((true, line[3..].Trim()));
+            }
+            else if (line.Length > 0 && open)
+            {
+                blocks[^1] = (false, $"{blocks[^1].Text}\n{line}");
+            }
+            else if (line.Length > 0)
+            {
+                blocks.Add((false, line));
+            }
+
+            open = line.Length > 0 && !heading;
+        }
+
+        return blocks;
+    }
+
     /// <summary>The traveller's indicative total for a service: what this country charges, and nothing when it takes no payment (ADR-059, ADR-074).</summary>
-    public static decimal IndicativeTotal(Publication service, bool expedited = false)
+    public static decimal IndicativeTotal(Publication service, bool expedited = false, string? nationality = null)
     {
         if (service.PaymentRequired == false)
         {
             return 0;
         }
 
-        var own = service.Fees.Where(f => f.AppliesWhen == "always" || (expedited && f.AppliesWhen == "expedited")).Sum(f => f.Amount);
+        var own = service.Fees.Where(f => f.AppliesWhen == "always" || (expedited && f.AppliesWhen == "expedited")).Where(f => nationality is null || f.ExemptNationalities?.Contains(nationality) != true).Sum(f => f.Amount);
         return own > 0 ? own + ((expedited ? service.PlatformFee?.ExpeditedAmount : null) ?? service.PlatformFee?.Amount ?? 0) : 0;
+    }
+
+    /// <summary>What is due when the application is sent: the first approver's fee, and that of each chosen country that charges one (ADR-098).</summary>
+    public static IReadOnlyList<(string Country, decimal Amount, string Currency)> FeesOf(FirstApprovalPreview first, IEnumerable<CatalogueItem> chosen, string? nationality)
+    {
+        ArgumentNullException.ThrowIfNull(first);
+        IEnumerable<(string Country, Publication Service)> charging = chosen.Select(i => (i.Destination, i.Publication));
+        if (first is { Kind: "home", Publication: { } own })
+        {
+            charging = charging.Prepend((first.Country ?? string.Empty, own));
+        }
+
+        return [.. charging.Select(c => (c.Country, Amount: IndicativeTotal(c.Service, nationality: nationality), c.Service.Currency)).Where(f => f.Amount > 0)];
     }
 
     /// <summary>

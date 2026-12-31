@@ -88,6 +88,24 @@ internal static class L
 
     public static string Date(DateTimeOffset instant) => Format(instant.LocalDateTime, "d MMM yyyy");
 
+    /// <summary>
+    /// ADR-098: the last day of an approval or a card. The service ends it at the last second of that day in UTC, so the
+    /// phone's own time zone would show the day after.
+    /// </summary>
+    public static string EndDate(DateTimeOffset end) => Format(end.UtcDateTime, "d MMM yyyy");
+
+    /// <summary>Two calendar days as one text, such as "1 – 11 Jan 2027", without repeating a month or year both share.</summary>
+    public static string Days(DateOnly from, DateOnly to)
+    {
+        if (from == to)
+        {
+            return Date(to);
+        }
+
+        var first = from.Year != to.Year ? "d MMM yyyy" : from.Month != to.Month ? "d MMM" : "d";
+        return $"{Format(from.ToDateTime(TimeOnly.MinValue), first)} – {Date(to)}";
+    }
+
     public static string DateTime(DateTimeOffset instant) => Format(instant.LocalDateTime, "d MMM yyyy HH:mm");
 
     private static string Format(DateTime local, string pattern)

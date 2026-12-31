@@ -2,7 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
-import { acceptedTerms, termsVersion } from '#lib/server/shared-content.js';
+import { acceptedTerms, refusedToSend, termsVersion } from '#lib/server/shared-content.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
 import { leaveTo } from '#lib/server/leave.js';
 import type { CatalogueItem, CountryProfile, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
@@ -82,7 +82,7 @@ export const actions: Actions = {
 			if (amend) await api.call(cookies, `/api/traveller/submissions/${encodeURIComponent(amend)}/countries`, { method: 'POST', body: JSON.stringify({ items, consentGiven: true, termsVersion: acceptedTerms(form) }) });
 			else await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true, homeAnswers, termsVersion: acceptedTerms(form) }) });
 		} catch (error) {
-			return fail(400, { error: message(error) });
+			return fail(400, await refusedToSend(error, locals.locale));
 		}
 		// Ahmad 22 December 2026: a payment due goes straight to the payment page, which returns to the applications page.
 		const checkout = await applicationCheckout(cookies);

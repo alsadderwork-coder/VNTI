@@ -28,11 +28,12 @@ public sealed class ApplyPage : LivePage
         var first = _api.FirstApprovalAsync(ct);
         var profile = _api.ProfileAsync(ct);
         var uploads = _api.AttachmentsAsync(ct);
-        await Task.WhenAll(submissions, catalogue, countries, first, profile, uploads);
+        var shared = _api.SharedContentAsync(ct);
+        await Task.WhenAll(submissions, catalogue, countries, first, profile, uploads, shared);
         _body.Children.Clear();
         if ((await submissions).FirstOrDefault(s => s.Open) is not { IsDraft: false } open)
         {
-            _body.Children.Add(Ui.Hero(L.T("flow.title"), null, L.T("flow.lead")));
+            _body.Children.Add(Ui.Hero(L.T("flow.title"), null, null));
             if ((await submissions).Any(s => s.IsDraft))
             {
                 _body.Children.Add(Ui.Notice(null, L.T("applications.draft.replaces"), "Warning"));
@@ -50,20 +51,19 @@ public sealed class ApplyPage : LivePage
             return;
         }
 
-        foreach (var view in Views(open, included, offered, await countries, await first, await profile, await uploads))
+        foreach (var view in Views(open, offered, await countries, await first, await profile, await uploads, (await shared)?.Content.Terms))
         {
             _body.Children.Add(view);
         }
     }
 
-    private List<IView> Views(SubmissionView open, IReadOnlyList<string> included, IReadOnlyList<CatalogueItem> offered, IReadOnlyList<CountryProfileView> countries, FirstApprovalPreview first, ProfileView profile, IReadOnlyList<AttachmentView> uploads)
+    private List<IView> Views(SubmissionView open, IReadOnlyList<CatalogueItem> offered, IReadOnlyList<CountryProfileView> countries, FirstApprovalPreview first, ProfileView profile, IReadOnlyList<AttachmentView> uploads, SharedTerms? terms)
     {
         var needsCheck = first.NeedsInPersonCheck?.ToHashSet() ?? [];
         var ready = profile.Status == "Active";
         List<IView> views =
         [
-            Ui.Hero(L.T("apply.amend.title"), null, L.T("apply.amend.lead")),
-            Ui.Notice(L.T("apply.amend.note", ("country", Countries.Name(open.FirstApprover))), included.Count == 0 ? null : L.T("apply.amend.included", ("countries", L.Join(included.Select(Countries.Name))))),
+            Ui.Hero(L.T("apply.amend.title"), null, null),
         ];
         if (!ready)
         {
@@ -86,12 +86,11 @@ public sealed class ApplyPage : LivePage
         if (rows.Count > 1)
         {
             views.Add(new HorizontalStackLayout { Spacing = 8, Children = { Choice("apply.selectAll", true), Choice("apply.clearAll", false) } });
-            views.Add(Ui.Note(L.T("apply.selectAllNote")));
         }
 
         views.AddRange(rows.Select(r => r.View));
 
-        var consent = ApplicationFlowPage.Consent();
+        var consent = new Consent(this, _api, terms);
         var problem = new VerticalStackLayout { Spacing = 8 };
         var submit = new Button();
         IReadOnlyList<Row> Chosen() => [.. rows.Where(r => r.Selected.IsChecked)];
@@ -131,7 +130,7 @@ public sealed class ApplyPage : LivePage
             // The button's state follows the page again after the request.
             Follow();
         };
-        views.AddRange([Ui.Card(consent, problem), submit]);
+        views.AddRange([Ui.Card(consent.Field, problem), submit]);
         return views;
 
         Button Choice(string text, bool ticked)
@@ -159,15 +158,19 @@ public sealed class ApplyPage : LivePage
     private static Button ToProfile(string text = "nav.profile") =>
         Ui.Pressed(new Button { Text = L.T(text), Style = Ui.Style("SecondaryButton") }, () => Shell.Current.GoToAsync(AppShell.Profile));
 
-    private async Task SubmitAsync(SubmissionView open, IReadOnlyList<Row> chosen, FormField consent)
+    private async Task SubmitAsync(SubmissionView open, IReadOnlyList<Row> chosen, Consent consent)
     {
-        if (!await FormField.CheckAsync([.. chosen.SelectMany(r => r.Answers.Fields), consent]))
+        if (!await FormField.CheckAsync([.. chosen.SelectMany(r => r.Answers.Fields), consent.Field]))
         {
             return;
         }
 
         var items = chosen.Select(r => new SubmissionItem(r.Item.Destination, r.Item.ProductCode, r.Expedite.IsChecked, r.Answers.Answers, r.Priority.IsChecked, TravelDocument: r.TravelDocument.Value ?? "P")).ToList();
-        await _api.AddCountriesAsync(open.Id, await SealedItems.OfAsync(_api, items), CancellationToken.None);
+        if (!await consent.SendAsync(this, async version => await _api.AddCountriesAsync(open.Id, await SealedItems.OfAsync(_api, items), version, CancellationToken.None)))
+        {
+            return;
+        }
+
         Typed = false;
         Payments.JustSent = true;
         ApplicationsPage.OpenCurrent = true;
@@ -192,16 +195,6 @@ public sealed class ApplyPage : LivePage
             List<string> documents = [.. (p.TravelDocuments is { Count: > 0 } accepted ? accepted : ["P"]).Where(heldDocuments.Contains)];
             TravelDocument = new ChoiceBox([.. documents.Select(d => new Choice(d, L.T(d == "ID" ? "apply.travelDocument.id" : "apply.travelDocument.passport")))], documents.FirstOrDefault());
             Answers = AnswerFields.Of(p, nationality);
-            var target = Ui.Note(string.Empty);
-            void ShowTarget()
-            {
-                var hours = Expedite.IsChecked ? p.Targets?.ExpeditedHours : p.Targets?.StandardHours;
-                target.Text = hours is { } h ? L.T("apply.target", ("hours", h)) : string.Empty;
-                target.IsVisible = hours is not null;
-            }
-
-            Expedite.CheckedChanged += (_, _) => ShowTarget();
-            ShowTarget();
             var more = new VerticalStackLayout { Spacing = 12, IsVisible = false };
             if (documents.Count > 1)
             {
@@ -215,7 +208,6 @@ public sealed class ApplyPage : LivePage
             }
 
             more.Children.Add(Ui.Tick(Priority, L.T("apply.priority")));
-            more.Children.Add(target);
             Selected.CheckedChanged += (_, e) => more.IsVisible = e.Value;
             var details = new Button { Text = L.T("apply.details"), Style = Ui.Style("LinkButton"), HorizontalOptions = LayoutOptions.Start };
             details.Clicked += async (_, _) => await page.Navigation.PushAsync(new ServiceDetailPage(item));

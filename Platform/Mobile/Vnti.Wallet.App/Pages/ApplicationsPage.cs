@@ -36,9 +36,9 @@ public sealed class ApplicationsPage : LivePage
         await Task.WhenAll(submissions, catalogue, countries, first);
         var open = (await submissions).FirstOrDefault(s => s.Open);
         // ADR-096: countries are added on the card of the open application; there is no tab for it.
-        var addable = open is { IsDraft: false };
-        _canAdd = addable && ApplicationRules.Offered(await catalogue, await countries, await first, ApplicationRules.Included(open)).Count > 0;
-        _hasAll = addable && !_canAdd;
+        var add = ApplicationRules.CanAddCountry(await catalogue, await countries, await first, open);
+        _canAdd = add == true;
+        _hasAll = add == false;
         _shown = null;
         Show(await submissions);
         if (OpenCurrent && open is not null)
@@ -62,7 +62,7 @@ public sealed class ApplicationsPage : LivePage
         }
 
         _shown = state;
-        List<IView> views = [Ui.Hero(L.T("applications.title"), null, L.T("applications.lead"))];
+        List<IView> views = [Ui.Hero(L.T("applications.title"), null, null)];
         if (submissions.All(s => !s.Open))
         {
             views.Add(Ui.Pressed(new Button { Text = L.T("applications.new") }, () => Navigation.PushAsync(_services.GetRequiredService<ApplicationFlowPage>())));
@@ -75,7 +75,6 @@ public sealed class ApplicationsPage : LivePage
         else
         {
             views.AddRange(submissions.OrderByDescending(s => s.Open).ThenByDescending(s => s.CreatedAt).Select(Line));
-            views.Add(Ui.Note(L.T("applications.oneRule")));
         }
 
         if (submissions.SelectMany(s => s.Applications).Any(d => d.Status == "Granted"))

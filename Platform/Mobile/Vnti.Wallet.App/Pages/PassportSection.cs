@@ -136,7 +136,9 @@ internal sealed class PassportSection : ContentView
 
     private void Show()
     {
-        List<IView> children = [Ui.SectionTitle(L.T("profile.passport.title")), Ui.Note(L.T(_open ? "profile.passport.lead" : "profile.passport.leadVerified"))];
+        List<IView> children = [Editing && !_replacing && _passport is { } kept && ApplicationRules.BeforeIdentityCheck(_profile)
+            ? Ui.TitleWithIcon(Ui.SectionTitle(L.T("profile.passport.title")), RemoveIcon(kept))
+            : Ui.SectionTitle(L.T("profile.passport.title"))];
         List<FormField> fields = [];
         // Name and date of birth come from the chip, so they show once it was read.
         _personal.IsVisible = !_open || _way is Way.NoChip or Way.Unreadable || Kept is { ChipRead: true };
@@ -187,15 +189,11 @@ internal sealed class PassportSection : ContentView
             {
                 children.Add(Switch("profile.passport.keep", false));
             }
-            else if (_passport is { } kept && ApplicationRules.BeforeIdentityCheck(_profile))
-            {
-                children.Add(RemoveButton(kept));
-            }
         }
 
         if (_history && _profile.Documents.Where(d => d is { DocumentType: "P", Status: not "Active" }).ToList() is { Count: > 0 } earlier)
         {
-            var list = new VerticalStackLayout { Spacing = 6, Children = { Ui.Note(L.T("profile.passport.previousNote")) } };
+            var list = new VerticalStackLayout { Spacing = 6 };
             foreach (var d in earlier)
             {
                 list.Children.Add(Ui.Fact($"{d.NumberMasked} · {Countries.Name(d.IssuingCountry)}", $"{L.T("profile.documents.expiryDate")}: {L.Date(d.ExpiresOn)} · {L.T("profile.passport.added")}: {L.Date(d.AddedAt)}"));
@@ -501,12 +499,10 @@ internal sealed class PassportSection : ContentView
         return button;
     }
 
-    private Button RemoveButton(DocumentView passport)
-    {
-        var remove = new Button { Text = L.T("profile.passport.remove"), Style = Ui.Style("DangerButton") };
-        remove.Clicked += async (_, _) => await Ui.RunAsync(_page, remove, async () =>
+    private Icon RemoveIcon(DocumentView passport) =>
+        Icon.Delete(_page, L.T("profile.passport.remove"), async () =>
         {
-            if (await _page.DisplayAlertAsync(L.T("profile.passport.remove"), L.T("profile.passport.removeBody"), L.T("profile.passport.remove"), L.T("ui.cancel")))
+            if (await _page.DisplayAlertAsync(L.T("profile.passport.removeAsk"), L.T("profile.passport.removeBody"), L.T("ui.remove"), L.T("ui.keep")))
             {
                 await _api.RemoveDocumentAsync(passport.Id, CancellationToken.None);
                 ChipPortrait.Forget();
@@ -515,6 +511,4 @@ internal sealed class PassportSection : ContentView
                 await _reload();
             }
         });
-        return remove;
-    }
 }

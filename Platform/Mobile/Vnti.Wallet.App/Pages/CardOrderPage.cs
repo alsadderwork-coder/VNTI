@@ -6,10 +6,10 @@ namespace Vnti.Wallet.App.Pages;
 /// </summary>
 public sealed class CardOrderPage : ContentPage
 {
-    public CardOrderPage(HomeApi api, ProfileView profile, bool again)
+    public CardOrderPage(HomeApi api, ProfileView profile, IReadOnlyDictionary<string, List<City>> cities, bool again)
     {
         Title = L.T("card.order.title");
-        var address = new AddressFields(profile, required: true);
+        var address = new AddressFields(profile, cities, required: true);
         var problem = Accounts.Problem();
         var order = new Button { Text = L.T("card.order.submit") };
         order.Clicked += async (_, _) => await Ui.RunAsync(this, order, async () =>
@@ -33,13 +33,13 @@ public sealed class CardOrderPage : ContentPage
             await Navigation.PopAsync();
             Ui.Toast(L.T("card.order.done"));
         });
-        List<IView> children = [Ui.Heading(L.T("card.order.title")), Ui.Note(L.T("card.order.lead"))];
+        List<IView> children = [Ui.Heading(L.T("card.order.title"))];
         if (again)
         {
             children.Add(Ui.Notice(null, L.T("card.order.again")));
         }
 
-        children.Add(Ui.Card([Ui.SectionTitle(L.T("card.order.address")), Ui.Note(L.T("card.order.addressLead")), .. address.All, problem, order]));
+        children.Add(Ui.Card([Ui.SectionTitle(L.T("card.order.address")), .. address.All, problem, order]));
         Content = Ui.Page([.. children]);
     }
 }

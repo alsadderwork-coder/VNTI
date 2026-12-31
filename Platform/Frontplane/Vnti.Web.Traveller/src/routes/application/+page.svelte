@@ -287,6 +287,7 @@
 					{#each fees as fee (fee.country)}
 						<div class="flex justify-between gap-3 text-base font-semibold"><span>{t('flow.fee')}{fees.length > 1 ? ` · ${country(fee.country)}` : ''}</span><span>{f.money(fee.amount, fee.currency)}</span></div>
 					{/each}
+					{#if fees.length}<p class="font-medium">{t('apply.noRefund')}</p>{/if}
 					<Consent locale={data.locale} version={data.termsVersion} />
 				</CardContent>
 			</Card>

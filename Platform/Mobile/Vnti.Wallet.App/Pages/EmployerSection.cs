@@ -18,7 +18,7 @@ internal sealed class EmployerSection : ContentView
     private readonly ChoiceBox _country;
 
     /// <param name="had">Whether the profile already holds an employer: then no status removes it.</param>
-    public EmployerSection(EmployerDetails? employer, bool had, string lead, bool required = false)
+    public EmployerSection(EmployerDetails? employer, bool had, bool required = false)
     {
         _had = had;
         // Records saved before the status existed are an employee's.
@@ -55,7 +55,7 @@ internal sealed class EmployerSection : ContentView
 
         _status.Changed += (_, _) => Follow();
         Follow();
-        Content = Ui.Card(Ui.SectionTitle(L.T("profile.employer.title")), Ui.Note(lead), status, company);
+        Content = Ui.Card(Ui.SectionTitle(L.T("profile.employer.title")), status, company);
     }
 
     public IReadOnlyList<FormField> Fields { get; private set; } = [];

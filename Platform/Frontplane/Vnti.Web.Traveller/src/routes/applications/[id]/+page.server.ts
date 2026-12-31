@@ -4,7 +4,7 @@ import { ApiError, message } from '@vnti/bff';
 import { i18n } from '#lib/i18n.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { clearFlow, flowOf, writeFlow } from '#lib/server/flow.js';
-import { acceptedTerms, termsVersion } from '#lib/server/shared-content.js';
+import { acceptedTerms, refusedToSend, termsVersion } from '#lib/server/shared-content.js';
 import { moreCountries } from '#lib/server/offer.js';
 import { captureUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { verifyIdentity } from '#lib/server/profile-actions.js';
@@ -109,7 +109,12 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const applications = form.getAll('application').map(String);
 		if (applications.length === 0) return fail(400, { error: i18n(locals.locale).t('apply.chooseOne') });
-		return post(cookies, `/api/traveller/submissions/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on', applications, termsVersion: acceptedTerms(form) });
+		try {
+			await api.call(cookies, `/api/traveller/submissions/${form.get('id')}/renew`, { method: 'POST', body: JSON.stringify({ consentGiven: form.get('consent') === 'on', applications, termsVersion: acceptedTerms(form) }) });
+			return { done: true };
+		} catch (error) {
+			return fail(400, { ...(await refusedToSend(error, locals.locale)), code: error instanceof ApiError ? error.code : undefined });
+		}
 	},
 	/** ADR-086: the identity check for a renewal, where no provider's page is set up. */
 	identity: verifyIdentity
