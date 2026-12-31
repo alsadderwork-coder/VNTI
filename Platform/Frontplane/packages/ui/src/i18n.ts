@@ -66,6 +66,10 @@ export function formatters(locale: Locale, timeZone?: string) {
 	return {
 		// A calendar date without a time (a passport's expiry, a birth date) is the same day in every time zone.
 		date: (value: string | Date | null | undefined) => (value ? own(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value) ? 'UTC' : timeZone }).format(new Date(value)).replaceAll(' ', '\u00a0')) : ''),
+		// The last day of something (an approval, a card, a passport), kept as the end of that day in UTC: the same day everywhere (ADR-098).
+		endDate: (value: string | null | undefined) => (value ? own(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(value)).replaceAll(' ', '\u00a0')) : ''),
+		// Two calendar days as one text, such as "1 to 11 Jan 2027" in the way the language writes it.
+		days: (from: string, to: string) => own(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeZone: 'UTC' }).formatRange(new Date(from), new Date(to))),
 		dateTime: (value: string | Date | null | undefined) =>
 			value ? own(together(new Intl.DateTimeFormat(tag, { dateStyle: 'medium', timeStyle: 'short', timeZone }).format(new Date(value)))) : '',
 		number: (value: number | null | undefined) => (value === null || value === undefined ? '' : new Intl.NumberFormat(tag).format(value)),

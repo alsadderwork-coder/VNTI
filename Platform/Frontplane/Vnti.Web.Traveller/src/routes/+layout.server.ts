@@ -5,7 +5,7 @@ import { redirect } from '@sveltejs/kit';
  * ADR-063 (walkthrough item 18): until the first application is submitted the traveller sees only the guided flow,
  * plus language, sign out, help, member-country information and "Your data" (data-subject rights are never blocked).
  */
-const OPEN_BEFORE_SUBMISSION = /^\/(application|logout|locale|data|potential-countries|services|wallet|login|register|verify-email|start|forgot-password|reset-password)(\/|$)/;
+const OPEN_BEFORE_SUBMISSION = /^\/(application|logout|locale|data|potential-countries|services|terms|wallet|login|register|verify-email|start|forgot-password|reset-password)(\/|$)/;
 import type { LayoutServerLoad } from './$types';
 
 export const load: LayoutServerLoad = async ({ locals, url }) => {

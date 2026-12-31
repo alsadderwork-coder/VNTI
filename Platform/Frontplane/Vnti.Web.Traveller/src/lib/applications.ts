@@ -4,10 +4,22 @@ import type { DraftView, SubmissionView } from '#lib/types.js';
 const renewFromMs = 90 * 24 * 60 * 60 * 1000;
 const closedRenewal = new Set(['NotAccepted', 'Withdrawn', 'Refused']);
 
+/** The approvals a renewal was already asked for. */
+const renewing = (sub: SubmissionView) => new Set(sub.applications.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId));
+
 /** The country lines of an application that can be renewed. */
 export function renewable(sub: SubmissionView, now = Date.now()): DraftView[] {
-	const renewing = new Set(sub.applications.filter((d) => d.renewsDraftId && !closedRenewal.has(d.status)).map((d) => d.renewsDraftId));
-	return sub.applications.filter((a) => a.role !== 'HomeApproval' && !renewing.has(a.id) && (a.status === 'Expired' || (a.status === 'Granted' && !!a.validUntil && Date.parse(a.validUntil) - now <= renewFromMs)));
+	const renewed = renewing(sub);
+	return sub.applications.filter((a) => a.role !== 'HomeApproval' && !renewed.has(a.id) && (a.status === 'Expired' || (a.status === 'Granted' && !!a.validUntil && Date.parse(a.validUntil) - now <= renewFromMs)));
+}
+
+/** ADR-098: the day renewal opens for the approval that ends first; null when one can be renewed already or none is valid. */
+export function renewalOpens(sub: SubmissionView, now = Date.now()): string | null {
+	if (!sub.open || renewable(sub, now).length) return null;
+	const renewed = renewing(sub);
+	const ends = sub.applications.filter((a) => !renewed.has(a.id) && a.role !== 'HomeApproval' && a.status === 'Granted' && a.validUntil).map((a) => Date.parse(a.validUntil!));
+	const opens = Math.min(...ends) - renewFromMs;
+	return ends.length && opens > now ? new Date(opens).toISOString() : null;
 }
 
 /** The home country's approval first, then the countries in their order. */

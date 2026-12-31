@@ -23,6 +23,8 @@
 		disabled = false,
 		placeholder = '',
 		noResults = 'No match',
+		showCode = true,
+		extra,
 		id,
 		class: className
 	}: {
@@ -37,6 +39,10 @@
 		disabled?: boolean;
 		placeholder?: string;
 		noResults?: string;
+		/** The code after the name; off for a list that is not of countries, such as cities. */
+		showCode?: boolean;
+		/** An option that stays at the end of the list whatever is searched, such as "not in the list". */
+		extra?: Option;
 		id?: string;
 		class?: string;
 	} = $props();
@@ -48,9 +54,10 @@
 		await tick();
 		posted?.dispatchEvent(new Event('change', { bubbles: true }));
 	}
-	const items = $derived(options.map((o) => ({ value: o.code, label: `${o.label} (${o.code})` })));
-	const filtered = $derived(search === '' ? items : items.filter((i) => i.label.toLowerCase().includes(search.toLowerCase())));
-	const selectedLabel = $derived(items.find((i) => i.value === value)?.label ?? value);
+	const items = $derived(options.map((o) => ({ value: o.code, label: showCode ? `${o.label} (${o.code})` : o.label })));
+	const last = $derived(extra ? [{ value: extra.code, label: extra.label }] : []);
+	const filtered = $derived([...(search === '' ? items : items.filter((i) => i.label.toLowerCase().includes(search.toLowerCase()))), ...last]);
+	const selectedLabel = $derived([...items, ...last].find((i) => i.value === value)?.label ?? value);
 	const hint = $derived(scopeLabel ?? (scope === 'members' ? 'Member countries only' : scope === 'world' ? 'All countries' : ''));
 </script>
 

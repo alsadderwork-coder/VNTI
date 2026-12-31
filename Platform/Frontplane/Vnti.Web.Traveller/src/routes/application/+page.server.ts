@@ -2,6 +2,8 @@ import { fail, redirect } from '@sveltejs/kit';
 import { ApiError, message } from '@vnti/bff';
 import { api } from '#lib/server/api.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
+import { acceptedTerms, termsVersion } from '#lib/server/shared-content.js';
+import { cities } from '#lib/server/cities.js';
 import { members as loadMembers } from '#lib/server/members.js';
 import { captureUrl, registerUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { offeredServices } from '#lib/server/offer.js';
@@ -23,7 +25,7 @@ import type { Actions, PageServerLoad } from './$types';
 const key = (item: CatalogueItem) => `${item.destination}:${item.productCode}`;
 
 async function context(cookies: Parameters<typeof api.call>[0]) {
-	const [profile, catalogue, countries, firstApproval, submissions, uploads, documentTypes, employer, { members, home }] = await Promise.all([
+	const [profile, catalogue, countries, firstApproval, submissions, uploads, documentTypes, employer, { members, home }, cityLists, terms] = await Promise.all([
 		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
 		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : [])),
@@ -32,9 +34,11 @@ async function context(cookies: Parameters<typeof api.call>[0]) {
 		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments').catch(() => [] as TravellerAttachment[]),
 		api.call<DocumentTypeView[]>(cookies, '/api/traveller/document-types').catch(() => [{ code: 'P', label: 'Passport', travelDocument: true }]),
 		api.call<{ employer: Employer | null }>(cookies, '/api/traveller/profile/employer').then((r) => r.employer).catch(() => null),
-		loadMembers()
+		loadMembers(),
+		cities(),
+		termsVersion()
 	]);
-	return { profile, catalogue, countries, firstApproval, submissions, uploads, documentTypes, employer, members, home };
+	return { profile, catalogue, countries, firstApproval, submissions, uploads, documentTypes, employer, members, home, cities: cityLists, termsVersion: terms };
 }
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -90,6 +94,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		replaces: c.submissions.some((s) => s.open),
 		profile: c.profile,
 		documentTypes: c.documentTypes,
+		cities: c.cities,
+		termsVersion: c.termsVersion,
 		homeCountry: c.home,
 		homeNationality: c.members.find((m) => m.country === c.home)?.nationality ?? '',
 		otherMemberNationalities: c.members.filter((m) => m.country !== c.home).map((m) => m.nationality),
@@ -205,7 +211,7 @@ export const actions: Actions = {
 			}));
 		if (items.length === 0) return fail(400, { section: 'review', error: t('apply.chooseOne') });
 		try {
-			await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true, homeAnswers }) });
+			await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true, homeAnswers, termsVersion: acceptedTerms(form) }) });
 		} catch (error) {
 			// A second click on Submit: the first one already made the application, so go on to its payment.
 			if (!(error instanceof ApiError && error.code === 'application-open')) return fail(400, { section: 'review', error: message(error) });

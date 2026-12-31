@@ -4,6 +4,8 @@ import { sveltekit } from '@sveltejs/kit/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+	// The flags of the shared package are files of their own; the development server may read them.
+	server: { fs: { allow: ['../packages/ui/src'] } },
 	plugins: [
 		tailwindcss(),
 		sveltekit({

@@ -11,7 +11,6 @@
 	import Card from '@vnti/ui/card.svelte';
 	import CardHeader from '@vnti/ui/card-header.svelte';
 	import CardTitle from '@vnti/ui/card-title.svelte';
-	import CardDescription from '@vnti/ui/card-description.svelte';
 	import CardContent from '@vnti/ui/card-content.svelte';
 	import Input from '@vnti/ui/input.svelte';
 	import Label from '@vnti/ui/label.svelte';
@@ -28,7 +27,8 @@
 	import { documentTypes, pagePortrait, underReview } from '#lib/profile/documents.js';
 	import EmployerFields from '#lib/profile/EmployerFields.svelte';
 	import ContactFields from '#lib/profile/ContactFields.svelte';
-	import { text } from '#lib/services.js';
+	import Consent from '#lib/ui/Consent.svelte';
+	import { indicativeTotal, text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { CatalogueItem } from '#lib/types.js';
 	import type { PageProps } from './$types';
@@ -56,6 +56,12 @@
 	const missingDocs = $derived(data.missingDocs.filter((m) => !uploads.some((u) => u.requirementCode === m.requirement.code)));
 	const inputType = (kind: string) => (kind === 'number' ? 'number' : kind === 'date' ? 'date' : 'text');
 	const fa = $derived(data.firstApproval);
+	// What is due now: the first approver's fee, and of a chosen country that charges one. The country's own quote decides.
+	const fees = $derived(
+		[...(fa?.kind === 'home' && fa.publication ? [{ destination: fa.country ?? '', publication: fa.publication }] : []), ...chosenItems]
+			.map((i) => ({ country: i.destination, currency: i.publication.currency, amount: indicativeTotal(i, false, data.nationality) }))
+			.filter((fee) => fee.amount > 0)
+	);
 	const portrait = $derived(pagePortrait(data.profile));
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
 	const hostMissing = $derived(fa?.kind === 'primary' && !data.chosen.includes(fa.country ?? ''));
@@ -75,7 +81,7 @@
 {/snippet}
 
 <div class="grid gap-4">
-	<PageHeader title={t('flow.title')} subtitle={t('flow.lead')} icon={ListChecks} />
+	<PageHeader title={t('flow.title')} icon={ListChecks} />
 	{#if data.replaces}<Alert>{t('applications.draft.replaces')}</Alert>{/if}
 
 	<!-- The steps. A later one opens once the earlier ones are complete; going back is always possible. -->
@@ -114,7 +120,6 @@
 			<Card>
 				<CardHeader icon={Globe2}>
 					<CardTitle>{t('flow.countries.title')}</CardTitle>
-					<CardDescription>{fa?.kind === 'home' ? t('apply.first.home', { country: country(fa.country ?? '') }) : fa?.kind === 'primary' ? t('apply.first.host', { country: country(fa.country ?? '') }) : t('flow.countries.lead')}</CardDescription>
 				</CardHeader>
 				<CardContent class="grid gap-2 sm:grid-cols-2">
 					{#each data.offered as item (key(item))}
@@ -140,7 +145,6 @@
 		<Card>
 			<CardHeader>
 				<CardTitle>{t('flow.docs.title')}</CardTitle>
-				<CardDescription>{t('flow.docs.lead')}</CardDescription>
 			</CardHeader>
 			<CardContent>
 				{#if docTypes.length}
@@ -155,7 +159,7 @@
 		<form id="step" method="POST" action="?/answers" class="grid gap-4" use:enhance={keepTyped}>
 			{#if data.asks.employer}
 				<Card>
-					<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle><CardDescription>{fa?.kind === 'home' ? t('flow.employer.home', { country: country(fa.country ?? '') }) : t('flow.employer.lead')}</CardDescription></CardHeader>
+					<CardHeader><CardTitle>{t('profile.employer.title')}</CardTitle></CardHeader>
 					<CardContent>
 						{#if form?.section === 'employer' && 'error' in form && form.error}<Alert variant="destructive" formError class="mb-3">{form.error}</Alert>{/if}
 						<EmployerFields employer={data.employer} locale={data.locale} required={data.asks.employerRequired} />
@@ -164,10 +168,10 @@
 			{/if}
 			{#if data.asks.contact}
 				<Card>
-					<CardHeader><CardTitle>{t('profile.contact.title')}</CardTitle><CardDescription>{fa?.kind === 'home' ? t('flow.contact.home', { country: country(fa.country ?? '') }) : t('flow.contact.lead')}</CardDescription></CardHeader>
+					<CardHeader><CardTitle>{t('profile.contact.title')}</CardTitle></CardHeader>
 					<CardContent class="grid gap-4 sm:grid-cols-2">
 						{#if form?.section === 'contact' && 'error' in form && form.error}<Alert variant="destructive" formError class="sm:col-span-2">{form.error}</Alert>{/if}
-						<ContactFields contact={data.contact} had={!!data.profile.contact} locale={data.locale} nationality={data.nationality} homeNationality={data.homeNationality} required={data.asks.contactRequired} />
+						<ContactFields contact={data.contact} cities={data.cities} had={!!data.profile.contact} locale={data.locale} nationality={data.nationality} homeNationality={data.homeNationality} required={data.asks.contactRequired} />
 					</CardContent>
 				</Card>
 			{/if}
@@ -177,7 +181,7 @@
 				{@const saved = data.answers[key(item)] ?? {}}
 				{#if item.publication.questions.length || applicantForm?.layout}
 					<Card>
-						<CardHeader><CardTitle>{country(item.destination)}</CardTitle><CardDescription>{t('flow.questions.lead')}</CardDescription></CardHeader>
+						<CardHeader><CardTitle>{country(item.destination)}</CardTitle></CardHeader>
 						<CardContent class="grid gap-4">
 							<div class="grid gap-4 sm:grid-cols-2">
 								{#each item.publication.questions as q (q.id)}
@@ -212,12 +216,12 @@
 		</form>
 	{:else if data.step === 'identity'}
 		<Card>
-			<CardHeader icon={ScanFace}><CardTitle>{t('flow.identity.title')}</CardTitle><CardDescription>{t('profile.identity.lead')}</CardDescription></CardHeader>
+			<CardHeader icon={ScanFace}><CardTitle>{t('flow.identity.title')}</CardTitle></CardHeader>
 			<CardContent class="grid gap-4">
 				{#if form?.section === 'identity' && 'error' in form && form.error}<IdentityProblem text={form.error} registerUrl={data.registerUrl} {t} />{/if}
 				{#if data.identityError}<IdentityProblem text={data.identityError} registerUrl={data.registerUrl} {t} />{/if}
 				{#if data.done.identity}
-					<Alert title={t('flow.identity.done')}>{t('flow.identity.doneBody')}</Alert>
+					<Alert title={t('flow.identity.done')} />
 					<!-- ADR-086: not asked twice in one application, but the traveller may repeat it. -->
 					{#if data.identityCapture}
 						<div><Button href={data.identityCapture} variant="outline" size="sm">{t('profile.identity.again')}</Button></div>
@@ -233,7 +237,6 @@
 						<!-- Nothing to do until the officer has decided. -->
 					{:else if data.identityCapture}
 						{#if portrait}<PassportPortrait src={portrait} {t} />{/if}
-						<p class="text-sm text-muted-foreground">{t('profile.identity.hosted')}</p>
 					{:else}
 						{@render typed()}
 					{/if}
@@ -247,7 +250,7 @@
 	{:else}
 		<form id="step" method="POST" action="?/submit" class="grid gap-4">
 			<Card>
-				<CardHeader icon={Send}><CardTitle>{t('flow.review.title')}</CardTitle><CardDescription>{t('flow.review.lead')}</CardDescription></CardHeader>
+				<CardHeader icon={Send}><CardTitle>{t('flow.review.title')}</CardTitle></CardHeader>
 				<CardContent class="grid gap-4 text-sm">
 					<div class="grid gap-1 rounded-lg border p-3">
 						<div class="font-medium"><bdi>{data.profile.personal?.fullName}</bdi></div>
@@ -281,10 +284,10 @@
 						<p class="text-muted-foreground">{t('flow.financialFiles', { countries: chosenItems.filter((i) => i.publication.financialEvidence === 'optional' || i.publication.financialEvidence === 'required').map((i) => country(i.destination)).join(', ') })}</p>
 					{/if}
 					{#if hostMissing}<Alert variant="destructive">{t('apply.first.hostMissing', { country: country(fa?.country ?? '') })}</Alert>{/if}
-					{#if fa && fa.kind !== 'none'}<p class="text-muted-foreground">{t('apply.first.payEach', { country: country(fa.country ?? '') })}</p>{/if}
-					{#if fa?.publication?.fees.length || chosenItems.some((i) => i.publication.fees.length)}<p class="font-medium">{t('apply.noRefund')}</p>{/if}
-					<p class="text-muted-foreground">{t('apply.first.card')}</p>
-					<label class="flex items-start gap-2"><input type="checkbox" name="consent" required class="mt-0.5" /><span>{t('apply.consent')}</span></label>
+					{#each fees as fee (fee.country)}
+						<div class="flex justify-between gap-3 text-base font-semibold"><span>{t('flow.fee')}{fees.length > 1 ? ` · ${country(fee.country)}` : ''}</span><span>{f.money(fee.amount, fee.currency)}</span></div>
+					{/each}
+					<Consent locale={data.locale} version={data.termsVersion} />
 				</CardContent>
 			</Card>
 			<div class="flex flex-wrap justify-between gap-2">

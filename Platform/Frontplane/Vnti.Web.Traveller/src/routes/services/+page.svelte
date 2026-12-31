@@ -12,7 +12,7 @@
 </script>
 
 <div class="grid gap-5 sm:gap-6">
-	<PageHeader title={t('svc.title')} subtitle={t('svc.lead')} icon={LayoutList} />
+	<PageHeader title={t('svc.title')} icon={LayoutList} />
 	{#if !data.catalogue.length}<EmptyState icon={LayoutList} title={t('apply.noProducts')} />{/if}
 	{#each destinations as d (d.code)}
 		<section id={d.code} aria-labelledby={`${d.code}-name`} class="grid scroll-mt-20 gap-x-8 gap-y-3 sm:px-2 lg:grid-cols-[13rem_minmax(0,1fr)]">

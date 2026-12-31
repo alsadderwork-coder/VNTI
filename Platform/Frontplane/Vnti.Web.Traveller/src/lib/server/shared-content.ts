@@ -10,3 +10,9 @@ export const sharedContent = (): Promise<SharedContentView | null> =>
 		(r) => (r.ok && r.status === 200 && r.body && typeof r.body === 'object' ? r.body : null),
 		() => null
 	);
+
+/** ADR-098: the version of the terms in force; 0 while the operator has published none and the built-in demo text shows. */
+export const termsVersion = async (): Promise<number> => (await sharedContent())?.content.terms?.version ?? 0;
+
+/** The version the traveller saw, from the form with the consent. */
+export const acceptedTerms = (form: FormData): number => Number(form.get('termsVersion')) || 0;

@@ -75,11 +75,12 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
     /// <summary>The earliest day that is still "today" somewhere: a departure is over only when its day is over everywhere.</summary>
     private static DateOnly EarliestToday(DateTimeOffset now) => DateOnly.FromDateTime(now.UtcDateTime.AddHours(-FurthestBehind));
 
+    /// <summary>The newest trips first, the cancelled ones too: the traveller reads them under "Past" (ADR-098).</summary>
     public async Task<IReadOnlyList<TripView>> ListAsync(Guid accountId, CancellationToken cancellationToken)
     {
         var traveller = await profiles.GetTravellerAsync(accountId, cancellationToken);
         var session = vault.Session;
-        var trips = await session.Query<TravellerTrip>().Where(t => t.TravellerId == traveller.Id && t.Status != TripStatus.Cancelled).OrderBy(t => t.ArrivalDate).Take(100).ToListAsync(cancellationToken);
+        var trips = await session.Query<TravellerTrip>().Where(t => t.TravellerId == traveller.Id).OrderByDescending(t => t.ArrivalDate).Take(100).ToListAsync(cancellationToken);
         var draftIds = trips.Select(t => t.DraftId).Distinct().ToList();
         var numbers = await session.Query<DestinationDraft>().Where(d => draftIds.Contains(d.Id)).Select(d => new { d.Id, d.ApplicationNumber }).ToListAsync(cancellationToken);
         var rights = await entryRights.ByIdsAsync(trips.Select(t => t.EntryRightId).OfType<Guid>().Distinct().ToList(), cancellationToken);

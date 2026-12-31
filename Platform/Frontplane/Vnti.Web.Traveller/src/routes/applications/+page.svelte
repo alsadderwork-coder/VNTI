@@ -31,7 +31,7 @@
 </script>
 
 <div class="grid gap-4">
-	<PageHeader title={t('applications.title')} subtitle={t('applications.lead')} icon={FileText}>
+	<PageHeader title={t('applications.title')} icon={FileText}>
 		{#snippet actions()}{#if !data.openId && listed.length}<Button href="/application"><Plus />{t('applications.new')}</Button>{/if}{/snippet}
 	</PageHeader>
 
@@ -75,7 +75,6 @@
 	{:else}
 		<EmptyState icon={FileText} title={t('applications.none')}><Button href="/application">{t('applications.new')}</Button></EmptyState>
 	{/each}
-	{#if listed.length}<p class="text-xs text-muted-foreground">{t('applications.oneRule')}</p>{/if}
 
 	{#if anyGranted}
 		<div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-4 text-sm">

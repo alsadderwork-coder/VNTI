@@ -2,6 +2,7 @@ import { fail } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
+import { cities } from '#lib/server/cities.js';
 import { members as loadMembers } from '#lib/server/members.js';
 import * as profileActions from '#lib/server/profile-actions.js';
 import { captureUrl, registerUrl, takeIdentityResult } from '#lib/server/capture.js';
@@ -12,7 +13,7 @@ import type { Actions, PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals, url);
 	const profile = await api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd);
-	const [financial, documentTypes, employer, unsent, { members, home }, catalogue, submissions, firstApproval, card] = await Promise.all([
+	const [financial, documentTypes, employer, unsent, { members, home }, catalogue, submissions, firstApproval, card, cityLists] = await Promise.all([
 		api.call<FinancialDocumentView[]>(cookies, '/api/traveller/financial').catch(() => [] as FinancialDocumentView[]),
 		api.call<DocumentTypeView[]>(cookies, '/api/traveller/document-types').catch(() => [{ code: 'P', label: 'Passport', travelDocument: true }]),
 		api.call<{ employer: Employer | null }>(cookies, '/api/traveller/profile/employer').then((r) => r.employer).catch(() => null),
@@ -22,7 +23,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(() => [] as SubmissionView[]),
 		api.call<FirstApprovalPreview>(cookies, '/api/traveller/submissions/first-approval').catch(() => null),
 		// ADR-096: the card stands on the profile too, once it is issued.
-		api.call<CombinedCard>(cookies, '/api/traveller/card').catch(() => null)
+		api.call<CombinedCard>(cookies, '/api/traveller/card').catch(() => null),
+		cities()
 	]);
 	// ADR-063 (walkthrough item 17): the countries of the open application decide which document types are required.
 	const open = submissions.find((s) => s.open);
@@ -35,6 +37,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		profile,
 		card: card?.card ? card : null,
 		financial: financial.filter((f) => f.method !== 'open-banking'),
+		cities: cityLists,
 		documentTypes,
 		employer,
 		profileDocuments,

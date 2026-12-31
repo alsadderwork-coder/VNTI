@@ -14,6 +14,7 @@
 	import { Paperclip, SquarePen, FileText } from '@lucide/svelte';
 	import ApplicantFormView, { formFor } from '@vnti/ui/applicant-form.svelte';
 	import type { CatalogueItem } from '#lib/types.js';
+	import Consent from '#lib/ui/Consent.svelte';
 	import { text } from '#lib/services.js';
 	import { i18n } from '#lib/i18n.js';
 	import type { PageProps } from './$types';
@@ -38,7 +39,6 @@
 	// member country that holds the profile; it must be part of the application.
 	const fa = $derived(data.firstApproval);
 	const hostMissing = $derived(!data.amend && fa?.kind === 'primary' && chosen.length > 0 && !chosenItems.some((i) => i.destination === fa.country));
-	const approver = $derived(fa?.country ?? null);
 
 	// ADR-061 decision 7: countries that need an in-person check at a member border first cannot be chosen yet.
 	const needsCheck = $derived(new Set(fa?.needsInPersonCheck ?? []));
@@ -60,12 +60,7 @@
 </script>
 
 <div class="grid gap-4">
-	<PageHeader title={data.amend ? t('apply.amend.title') : t('apply.title')} subtitle={data.amend ? t('apply.amend.lead') : t('apply.lead')} icon={SquarePen} backHref={data.amend ? `/applications/${data.amend.id}` : '/applications'} backLabel={t('applications.backTo')} />
-	{#if data.amend}
-		<Alert title={t('apply.amend.note', { country: country(data.amend.firstApprover) })}>
-			{data.amend.included.length ? t('apply.amend.included', { countries: data.amend.included.map((c) => country(c)).join(', ') }) : ''}
-		</Alert>
-	{/if}
+	<PageHeader title={data.amend ? t('apply.amend.title') : t('apply.title')} icon={SquarePen} backHref={data.amend ? `/applications/${data.amend.id}` : '/applications'} backLabel={t('applications.backTo')} />
 
 	{#if data.profileStatus !== 'Active'}
 		<Alert variant="destructive" title={t('apply.notReady.title')}>{t('apply.notReady.before')} <a class="underline" href="/profile">{t('apply.notReady.link')}</a> {t('apply.notReady.after')}</Alert>
@@ -87,7 +82,6 @@
 		<div class="flex flex-wrap items-center gap-2 text-sm">
 			<Button type="button" variant="outline" size="sm" onclick={() => (chosen = [...allKeys])} disabled={chosen.length === allKeys.length}>{t('apply.selectAll')}</Button>
 			<Button type="button" variant="ghost" size="sm" onclick={() => (chosen = [])} disabled={chosen.length === 0}>{t('apply.clearAll')}</Button>
-			<span class="text-muted-foreground">{t('apply.selectAllNote')}</span>
 		</div>
 	{/if}
 
@@ -163,10 +157,6 @@
 						<label class="flex items-center gap-2 text-sm">
 							<input type="checkbox" name={`${key(item)}:priority`} /> {t('apply.priority')}
 						</label>
-						{#if item.publication.targets?.standardHours || item.publication.targets?.expeditedHours}
-							{@const target = expedite[key(item)] ? item.publication.targets?.expeditedHours : item.publication.targets?.standardHours}
-							{#if target}<p class="text-xs text-muted-foreground">{t('apply.target', { hours: target })}</p>{/if}
-						{/if}
 					</CardContent>
 				{/if}
 			</Card>
@@ -179,7 +169,6 @@
 			<Card>
 				<CardHeader>
 					<CardTitle>{t('apply.first.title')}</CardTitle>
-					<CardDescription>{fa.kind === 'home' ? t('apply.first.home', { country: country(fa.country ?? '') }) : t('apply.first.host', { country: country(fa.country ?? '') })}</CardDescription>
 				</CardHeader>
 				<CardContent class="grid gap-4 text-sm">
 					{#if fa.kind === 'home' && fa.publication?.questions.length}
@@ -201,11 +190,6 @@
 					{:else if hostMissing}
 						<Alert variant="destructive">{t('apply.first.hostMissing', { country: country(fa.country ?? '') })}</Alert>
 					{/if}
-					{#if chosen.length > 1}<p class="text-muted-foreground">{t('apply.first.waiting')}</p>{/if}
-					{#if approver && chosen.length > 1}
-						<p class="text-muted-foreground">{t('apply.first.payEach', { country: country(approver) })}</p>
-					{/if}
-					<p class="text-muted-foreground">{t('apply.first.card')}</p>
 				</CardContent>
 			</Card>
 		{/if}
@@ -214,10 +198,7 @@
 			<Card>
 				<CardContent class="grid gap-4">
 					{#if data.amend}<input type="hidden" name="amend" value={data.amend.id} />{/if}
-					<label class="flex items-start gap-2 text-sm">
-						<input type="checkbox" name="consent" required class="mt-0.5" />
-						<span>{t('apply.consent')}</span>
-					</label>
+					<Consent locale={data.locale} version={data.termsVersion} />
 					{#if chosenItems.some((i) => i.publication.fees.length)}<p class="text-sm font-medium">{t('apply.noRefund')}</p>{/if}
 					{#if blocked.length}
 						<Alert variant="destructive" title={t('apply.docs.missing')}>

@@ -2,6 +2,7 @@ import { fail, redirect } from '@sveltejs/kit';
 import { api } from '#lib/server/api.js';
 import { message } from '@vnti/bff';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
+import { acceptedTerms, termsVersion } from '#lib/server/shared-content.js';
 import { applicationCheckout } from '#lib/server/checkout.js';
 import { leaveTo } from '#lib/server/leave.js';
 import type { CatalogueItem, CountryProfile, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
@@ -12,7 +13,7 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	requireAccount(locals, url);
-	const [catalogue, profile, countries, uploads, firstApproval, submissions] = await Promise.all([
+	const [catalogue, profile, countries, uploads, firstApproval, submissions, terms] = await Promise.all([
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
 		api.call<ProfileView>(cookies, '/api/traveller/profile').catch(onSessionEnd),
 		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : [])),
@@ -20,7 +21,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments').catch(() => [] as TravellerAttachment[]),
 		// ADR-049: the home country approves first, or the traveller picks a primary country.
 		api.call<FirstApprovalPreview>(cookies, '/api/traveller/submissions/first-approval').catch(() => null),
-		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(() => [] as SubmissionView[])
+		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(() => [] as SubmissionView[]),
+		termsVersion()
 	]);
 	// ADR-051 decision 2 and 3: one application per traveller; while it is open, this page adds countries to it.
 	const open = submissions.find((s) => s.open && s.subStatus !== 'Draft') ?? null;
@@ -35,6 +37,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const heldDocuments = [...new Set(profile.documents.filter((d) => d.status === 'Active').map((d) => d.documentType))];
 	return {
 		catalogue: offered,
+		termsVersion: terms,
 		allCatalogue: catalogue,
 		amend: open ? { id: open.id, firstApprover: open.firstApprover, included } : null,
 		lanesOnly,
@@ -76,8 +79,8 @@ export const actions: Actions = {
 		if (form.get('consent') !== 'on') return fail(400, { error: t('apply.consentRequired') });
 		const amend = String(form.get('amend') ?? '');
 		try {
-			if (amend) await api.call(cookies, `/api/traveller/submissions/${encodeURIComponent(amend)}/countries`, { method: 'POST', body: JSON.stringify({ items, consentGiven: true }) });
-			else await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true, homeAnswers }) });
+			if (amend) await api.call(cookies, `/api/traveller/submissions/${encodeURIComponent(amend)}/countries`, { method: 'POST', body: JSON.stringify({ items, consentGiven: true, termsVersion: acceptedTerms(form) }) });
+			else await api.call(cookies, '/api/traveller/submissions', { method: 'POST', body: JSON.stringify({ items, consentGiven: true, homeAnswers, termsVersion: acceptedTerms(form) }) });
 		} catch (error) {
 			return fail(400, { error: message(error) });
 		}

@@ -192,13 +192,16 @@ export function contactFrom(form: FormData, locale: Locale): { contact: ContactI
 	if (form.get('remove') === '1' || contactNames.every((name) => !value(name))) return { contact: form.get('contactHad') === '1' || form.get('remove') === '1' ? null : undefined };
 	const phone = value('phone');
 	if (phone && !parsePhoneNumberFromString(phone)?.isValid()) return { error: i18n(locale).t('phone.invalidAny') };
-	return { contact: { addressLine1: value('addressLine1'), addressLine2: value('addressLine2'), city: value('city'), region: value('region'), postalCode: value('postalCode'), country: (value('country') ?? '').toUpperCase(), phone } };
+	return { contact: { addressLine1: value('addressLine1'), addressLine2: value('addressLine2'), city: value('city'), region: value('region'), postalCode: value('postalCode'), country: (value('country') ?? '').toUpperCase(), phone, ...cityOf(form) } };
 }
 
-type ContactInput = { addressLine1: string | null; addressLine2: string | null; city: string | null; region: string | null; postalCode: string | null; country: string; phone: string | null };
+type ContactInput = { addressLine1: string | null; addressLine2: string | null; city: string | null; region: string | null; postalCode: string | null; country: string; phone: string | null; cityCode: string | null; cityNotListed: boolean };
+
+/** ADR-098: a city of the country's list, or one the traveller says is not in it. */
+const cityOf = (form: FormData) => ({ cityCode: form.get('cityNotListed') === '1' ? null : text(form, 'cityCode') || null, cityNotListed: form.get('cityNotListed') === '1' });
 
 /** The address and phone as typed, complete or not, to show them again later in the guided application. */
-export const contactDraft = (form: FormData) => Object.fromEntries(contactNames.map((name) => [name, text(form, name)]));
+export const contactDraft = (form: FormData) => ({ ...Object.fromEntries(contactNames.map((name) => [name, text(form, name)])), ...cityOf(form) });
 
 /** The address and phone inside another form (the guided application's requirements step): an error message, or null. */
 export async function saveContactFields(cookies: Cookies, form: FormData, locale: Locale): Promise<string | null> {

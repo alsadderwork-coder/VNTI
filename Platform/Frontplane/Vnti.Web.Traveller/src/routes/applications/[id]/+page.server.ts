@@ -4,20 +4,25 @@ import { ApiError, message } from '@vnti/bff';
 import { i18n } from '#lib/i18n.js';
 import { onSessionEnd, requireAccount } from '#lib/server/guard.js';
 import { clearFlow, flowOf, writeFlow } from '#lib/server/flow.js';
+import { acceptedTerms, termsVersion } from '#lib/server/shared-content.js';
+import { moreCountries } from '#lib/server/offer.js';
 import { captureUrl, takeIdentityResult } from '#lib/server/capture.js';
 import { verifyIdentity } from '#lib/server/profile-actions.js';
 import { renewable } from '#lib/applications.js';
-import type { CatalogueItem, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
+import type { CatalogueItem, CountryProfile, FirstApprovalPreview, ProfileView, SubmissionView, TravellerAttachment } from '#lib/types.js';
 import type { Actions, PageServerLoad } from './$types';
 
 /** ADR-088: one application with what each country decides on it. The list is the page above. */
 export const load: PageServerLoad = async ({ locals, cookies, url, params }) => {
 	requireAccount(locals, url);
-	const [submissions, catalogue, sent] = await Promise.all([
+	const [submissions, catalogue, sent, countries, firstApproval, terms] = await Promise.all([
 		api.call<SubmissionView[]>(cookies, '/api/traveller/submissions').catch(onSessionEnd),
 		api.anonymous<CatalogueItem[]>('/catalogue').then((r) => (r.ok ? r.body : [])),
 		// ADR-040: the documents sent with each application.
-		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments?sent=true').catch(() => [] as TravellerAttachment[])
+		api.call<TravellerAttachment[]>(cookies, '/api/traveller/attachments?sent=true').catch(() => [] as TravellerAttachment[]),
+		api.anonymous<CountryProfile[]>('/country-profiles').then((r) => (r.ok ? r.body : [])),
+		api.call<FirstApprovalPreview>(cookies, '/api/traveller/submissions/first-approval').catch(() => null),
+		termsVersion()
 	]);
 	const submission = submissions.find((s) => s.id === params.id);
 	if (!submission) redirect(303, '/applications');
@@ -28,6 +33,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url, params }) => 
 	const result = takeIdentityResult(cookies);
 	return {
 		submission,
+		more: moreCountries(catalogue, countries, firstApproval, submission),
+		termsVersion: terms,
 		reconsideration,
 		sent,
 		submitted: url.searchParams.has('submitted'),
@@ -102,7 +109,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const applications = form.getAll('application').map(String);
 		if (applications.length === 0) return fail(400, { error: i18n(locals.locale).t('apply.chooseOne') });
-		return post(cookies, `/api/traveller/submissions/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on', applications });
+		return post(cookies, `/api/traveller/submissions/${form.get('id')}/renew`, { consentGiven: form.get('consent') === 'on', applications, termsVersion: acceptedTerms(form) });
 	},
 	/** ADR-086: the identity check for a renewal, where no provider's page is set up. */
 	identity: verifyIdentity

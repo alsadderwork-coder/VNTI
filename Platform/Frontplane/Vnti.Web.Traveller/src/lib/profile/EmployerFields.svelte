@@ -39,6 +39,6 @@
 				{#each occupationGroups as g (g)}<option value={g}>{t(`occupation.${g}`)}</option>{/each}
 			</Select>
 		</Label>
-		<Label class="sm:col-span-2">{t('profile.employer.country')}<CountrySelect name="employerCountry" required value={employer?.country ?? ''} options={world} scopeLabel={t('country.scope.world')} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
+		<Label class="sm:col-span-2">{t('profile.employer.country')}<CountrySelect name="employerCountry" required value={employer?.country ?? ''} options={world} placeholder={t('country.search')} noResults={t('country.none')} /></Label>
 	{/if}
 </div>

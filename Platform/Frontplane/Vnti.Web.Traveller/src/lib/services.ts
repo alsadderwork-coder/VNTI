@@ -14,7 +14,7 @@ export const feeLabel = (fee: FeeLineDefinition, language: string) => fee.labels
 export const serviceKey = (item: Pick<CatalogueItem, 'destination' | 'productCode'>) => `${item.destination}:${item.productCode}`;
 
 /** The traveller's indicative total: government lines that apply, less exemptions, plus the platform fee. */
-export function indicativeTotal(item: CatalogueItem, expedited: boolean, nationality?: string | null) {
+export function indicativeTotal(item: Pick<CatalogueItem, 'publication'>, expedited: boolean, nationality?: string | null) {
 	const p = item.publication;
 	// ADR-059: a country that takes no payment charges nothing, and the platform fee rides only on a fee that is due.
 	if (p.paymentRequired === false) return 0;

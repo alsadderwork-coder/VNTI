@@ -76,7 +76,13 @@ export interface ContactDetails {
 	postalCode: string | null;
 	country: string;
 	phone: string;
+	/** ADR-098: the city of the country's own list, or that the traveller typed one that is not in it. */
+	cityCode?: string | null;
+	cityNotListed?: boolean;
 }
+
+/** ADR-098: the cities each member keeps for the address form, by its three-letter code. */
+export type Cities = Record<string, { code: string; name: LocalText }[]>;
 
 export interface NameView {
 	id: string;

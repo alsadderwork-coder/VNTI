@@ -5,10 +5,10 @@
 -->
 <script lang="ts">
 	import { toast } from 'svelte-sonner';
-	import { Paperclip, Trash2, Upload, Info } from '@lucide/svelte';
+	import { Paperclip, Upload } from '@lucide/svelte';
 	import Badge from '@vnti/ui/badge.svelte';
-	import Button from '@vnti/ui/button.svelte';
 	import DocumentViewer from '@vnti/ui/document-viewer.svelte';
+	import RemoveButton from '#lib/ui/RemoveButton.svelte';
 	import { whileBusy } from '@vnti/ui/busy';
 	import { text } from '#lib/services.js';
 	import type { TravellerAttachment } from '#lib/types.js';
@@ -92,7 +92,7 @@
 			{#if u}
 				<span class="max-w-48 truncate text-xs" dir="auto" title={u.fileName}>{u.fileName}</span>
 				<DocumentViewer href={`/files/attachments/${u.id}`} name={u.fileName} mediaType={u.mediaType} {t} />
-				<Button type="button" size="sm" variant="ghost" onclick={() => remove(u)} aria-label={t('apply.docs.remove')}><Trash2 class="size-4" /></Button>
+				<RemoveButton label={t('apply.docs.remove')} title={t('apply.docs.removeAsk')} description={u.fileName} confirm={t('ui.remove')} keep={t('ui.keep')} onremove={() => remove(u)} />
 			{/if}
 			<label class="inline-flex min-h-10 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-primary/40 bg-card px-3 text-[0.8125rem] font-medium text-primary focus-within:ring-[3px] focus-within:ring-ring/50 hover:bg-primary/5 max-sm:w-full md:min-h-8" class:opacity-50={busy[d.code]}>
 				<Upload class="size-3.5" />{busy[d.code] ? t('apply.docs.uploading') : u ? t('apply.docs.replace') : t('apply.docs.choose')}
@@ -102,5 +102,4 @@
 	{:else}
 		<p class="text-muted-foreground">{t('profile.files.none')}</p>
 	{/each}
-	<p class="flex items-start gap-1.5 text-xs text-muted-foreground"><Info class="mt-0.5 size-3.5 shrink-0" />{t('profile.docs.privacy')}</p>
 </div>
