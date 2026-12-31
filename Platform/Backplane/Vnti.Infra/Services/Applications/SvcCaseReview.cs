@@ -361,6 +361,34 @@ public sealed partial class SvcCaseReview(
         return (attachment.FileName, attachment.MediaType, Convert.FromBase64String(caseStatus.Protector.Unprotect(stored)));
     }
 
+    /// <summary>
+    /// ADR-098: the small picture of a document on the case page, or null when none can be made of it. It is part of
+    /// showing the case, so it is not logged as opening the document.
+    /// </summary>
+    public async Task<byte[]?> AttachmentPictureAsync(Guid applicationId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var attachment = await unitOfWork.Session.GetAsync<CaseAttachment>(attachmentId, cancellationToken);
+        if (attachment is null || attachment.ApplicationId != applicationId)
+        {
+            throw ServiceProblemException.NotFound("attachment");
+        }
+
+        if (attachment.PictureProtected is { } made)
+        {
+            return Convert.FromBase64String(caseStatus.Protector.Unprotect(made));
+        }
+
+        if (attachment.PictureMadeAt is not null || await documents.GetAsync(attachment, cancellationToken) is not { } stored)
+        {
+            return null;
+        }
+
+        var picture = await FilePictures.MakeAsync(Convert.FromBase64String(caseStatus.Protector.Unprotect(stored)), attachment.MediaType, cancellationToken);
+        attachment.PictureProtected = picture is null ? null : caseStatus.Protector.Protect(Convert.ToBase64String(picture));
+        attachment.PictureMadeAt = timeProvider.GetUtcNow();
+        return picture;
+    }
+
     public async Task DecideAsync(Guid applicationId, DecisionInput input, string actor, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(input.ReasonCode))

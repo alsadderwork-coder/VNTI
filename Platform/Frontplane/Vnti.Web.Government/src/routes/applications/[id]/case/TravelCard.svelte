@@ -26,8 +26,9 @@
 				steps.push({ at: trip.requestedAt, title: t('case.travel.declared'), note: [trip.stayDays ? t('case.trips.stay', { days: trip.stayDays }) : '', trip.identityRechecked ? t('case.trips.identityRechecked') : t('case.trips.identityNotRechecked')].filter(Boolean).join(', '), state: 'done' });
 				if (trip.completedAt && (trip.status === 'Clear' || trip.status === 'ActionNeeded')) steps.push({ at: trip.completedAt, title: t(`case.trips.status.${trip.status}`), note: trip.decidedBy ? t('case.trips.decidedBy', { name: trip.decidedBy }) : t('case.travel.automatic'), state: trip.status === 'Clear' ? 'done' : 'bad' });
 			}
+			if (trip?.status === 'Cancelled') steps.push({ at: trip.completedAt ?? trip.requestedAt, title: t('case.trips.status.Cancelled'), note: '', state: 'bad' });
 			steps.sort((a, b) => a.at.localeCompare(b.at));
-			if (trip && !j.records.some((r) => r.kind === 'entered')) steps.push({ at: trip.departureDate ?? trip.arrivalDate, day: true, title: trip.departureDate ? t('case.travel.departure') : t('case.trips.date'), note: t('case.travel.arrives', { date: fmt.date(trip.arrivalDate) }), state: 'open' });
+			if (trip && trip.status !== 'Cancelled' && !j.records.some((r) => r.kind === 'entered')) steps.push({ at: trip.departureDate ?? trip.arrivalDate, day: true, title: trip.departureDate ? t('case.travel.departure') : t('case.trips.date'), note: t('case.travel.arrives', { date: fmt.date(trip.arrivalDate) }), state: 'open' });
 			return { j, trip, steps, selfie: (d.photos ?? []).find((p) => p.kind === 'trip' && p.tripCheckId === trip?.id) };
 		})
 	);

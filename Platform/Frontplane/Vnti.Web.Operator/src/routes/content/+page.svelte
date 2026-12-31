@@ -29,6 +29,7 @@
 	let questions = $state((start.questions ?? []).map((q) => ({ question: text(q.question), answer: text(q.answer) })));
 	let notices = $state((start.notices ?? []).map((n) => ({ title: text(n.title), text: text(n.text), level: n.level === 'warning' ? 'warning' : 'info' })));
 	let potential = $state(start.potentialCountries ? JSON.stringify(start.potentialCountries, null, 2) : '');
+	let terms = $state(text(start.terms?.text));
 	let jsonError = $state(false);
 
 	const clean = (v: LocalText) => {
@@ -47,7 +48,8 @@
 			steps: steps.map((s) => ({ title: clean(s.title), text: clean(s.text) })),
 			questions: questions.map((q) => ({ question: clean(q.question), answer: clean(q.answer) })),
 			notices: notices.map((n) => ({ title: clean(n.title), text: clean(n.text), level: n.level })),
-			potentialCountries: data ?? null
+			potentialCountries: data ?? null,
+			terms: clean(terms) ? { text: clean(terms) } : null
 		};
 		return JSON.stringify(content);
 	});
@@ -174,6 +176,19 @@
 				{@render languages(n.text, true, false)}
 			</div>
 		{/each}
+	</Card>
+
+	<!-- ADR-098: the terms a traveller agrees to with an application. -->
+	<Card class="grid gap-3 p-4">
+		<div class="flex flex-wrap items-center justify-between gap-3">
+			<h2 class="text-lg font-semibold">{t('cn.terms')}</h2>
+			<Badge variant={published?.content.terms ? 'success' : 'warning'}>{published?.content.terms ? t('cn.termsVersion', { version: published.content.terms.version ?? 0 }) : t('cn.termsDemo')}</Badge>
+		</div>
+		<p class="text-sm text-muted-foreground">{t('cn.termsLead')}</p>
+		<div class="grid gap-3 lg:grid-cols-2">
+			<Label>{t('cn.english')}<Textarea bind:value={terms.en} rows={16} maxlength={40000} required={!!terms.ar.trim()} /></Label>
+			<Label>{t('cn.arabic')}<Textarea bind:value={terms.ar} rows={16} maxlength={40000} dir="rtl" /></Label>
+		</div>
 	</Card>
 
 	<Card class="grid gap-3 p-4">

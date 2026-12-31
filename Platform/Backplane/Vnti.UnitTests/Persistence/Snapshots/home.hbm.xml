@@ -327,6 +327,9 @@
     <property name="PortalTitleAr">
       <column name="portal_title_ar" unique="false" sql-type="text" />
     </property>
+    <property name="CitiesJson">
+      <column name="cities_json" unique="false" sql-type="text" />
+    </property>
   </class>
   <class name="StaffRole" table="staff_role">
     <id name="Id" column="id" type="Guid">

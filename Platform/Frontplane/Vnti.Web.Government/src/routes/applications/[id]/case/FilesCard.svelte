@@ -7,7 +7,7 @@
 	import { page } from '$app/state';
 	import CaseCard from './CaseCard.svelte';
 	import Field from './Field.svelte';
-	import More from './More.svelte';
+	import FilePicture from './FilePicture.svelte';
 	import Row from './Row.svelte';
 
 	let { d, fileOf, class: className }: { d: CaseDetail; fileOf: (id: string) => string; class?: string } = $props();
@@ -15,21 +15,36 @@
 	const files = $derived(d.attachments ?? []);
 	const withheld = $derived(d.package?.withheldAttachments ?? []);
 	const fin = $derived(d.package?.financial);
+	const kind = (mediaType: string) => (mediaType === 'application/pdf' ? 'PDF' : t('case.files.photo'));
+	const size = (bytes: number) => (bytes < 1_000_000 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${fmt.number(Math.round(bytes / 104_857.6) / 10)} MB`);
 	const amount = (value: number) => (fin?.currency ? fmt.money(value, fin.currency) : fmt.number(value));
 </script>
 
-<CaseCard id="files" icon={FolderOpen} title={t('case.files')} description={t('case.attachments.description')} class={className}>
-	{#if files.length || withheld.length}
-		<ul class="grid gap-x-6 @2xl:grid-cols-2 @2xl:[&>li:nth-child(2)]:border-t-0">
+<CaseCard id="files" icon={FolderOpen} title={t('case.files')} class={className}>
+	{#if files.length}
+		<!-- ADR-098: a card for each file. The small picture is part of the case; opening the file is recorded. -->
+		<ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,10rem),1fr))] gap-3">
 			{#each files as a (a.id)}
-				<Row title={a.label ?? a.requirementCode} note={`${a.fileName}, ${Math.max(1, Math.round(a.sizeBytes / 1024))} KB`}>
-					{#if a.available}<DocumentViewer href={fileOf(a.id)} name={a.fileName} mediaType={a.mediaType} {t} />{:else}<span class="text-xs text-muted-foreground">{t('case.attachments.removed')}</span>{/if}
-				</Row>
+				{@const label = a.label ?? a.requirementCode}
+				<li class="min-w-0">
+					{#if a.available}
+						<DocumentViewer href={fileOf(a.id)} name={label} mediaType={a.mediaType} {t} variant="outline" class="h-full w-full flex-col items-stretch justify-start gap-0 overflow-hidden p-0 text-start whitespace-normal md:h-full">
+							<FilePicture src={`${fileOf(a.id)}/picture`} mediaType={a.mediaType} />
+							<span class="grid gap-0.5 border-t p-2.5"><span class="text-sm font-medium break-words">{label}</span><span class="text-xs font-normal text-muted-foreground">{kind(a.mediaType)}, {size(a.sizeBytes)}</span></span>
+							{#snippet details()}
+								<p><bdi>{a.fileName}</bdi>, {fmt.dateTime(a.receivedAt)}</p>
+								<p>SHA-256 <code class="break-all" dir="ltr">{a.sha256}</code></p>
+							{/snippet}
+						</DocumentViewer>
+					{:else}
+						<div class="grid h-full content-start gap-0.5 rounded-lg border border-dashed p-2.5"><span class="text-sm font-medium break-words">{label}</span><span class="text-xs text-muted-foreground">{t('case.attachments.removed')}</span></div>
+					{/if}
+				</li>
 			{/each}
-			<!-- ADR-063 (walkthrough item 12): types this country asks for that the traveller's hosting country does not send here. -->
-			{#each withheld as w (w)}<Row title={w} note={t('case.files.withheldHelp')}><Badge variant="warning">{t('case.files.withheld')}</Badge></Row>{/each}
 		</ul>
 	{/if}
+	<!-- ADR-063 (walkthrough item 12): types this country asks for that the traveller's hosting country does not send here. -->
+	{#if withheld.length}<ul class={[files.length && 'border-t pt-3']}>{#each withheld as w (w)}<Row title={w} note={t('case.files.withheldHelp')}><Badge variant="warning">{t('case.files.withheld')}</Badge></Row>{/each}</ul>{/if}
 	{#if fin}
 		<div class={['grid gap-3', (files.length || withheld.length) && 'border-t pt-3']}>
 			<div><h3 class="text-xs font-semibold text-muted-foreground">{t('case.financial')}</h3><p class="text-xs text-muted-foreground">{fin.method === 'open-banking' ? t('case.financial.bank') : t('case.financial.document')}</p></div>
@@ -44,10 +59,5 @@
 				{#if fin.issues}<Field label={t('case.financial.issues')}>{fin.issues.length === 0 ? t('common.none') : fin.issues.join(', ')}</Field>{/if}
 			</dl>
 		</div>
-	{/if}
-	{#if files.length}
-		<More label={t('case.files.fingerprints')}>
-			{#each files as a (a.id)}<div><div>{a.fileName}, {fmt.dateTime(a.receivedAt)}</div><code class="break-all" dir="ltr">SHA-256 {a.sha256}</code></div>{/each}
-		</More>
 	{/if}
 </CaseCard>

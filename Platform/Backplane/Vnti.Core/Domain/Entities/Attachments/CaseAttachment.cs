@@ -18,6 +18,12 @@ public class CaseAttachment : Vnti.Core.Domain.Common.IStoredDocument
     public virtual string? ContentKey { get; set; }
     public virtual DateTimeOffset ReceivedAt { get; protected set; }
 
+    /// <summary>ADR-098: the small picture for the case page, encrypted like the content; made the first time a page asks for it.</summary>
+    public virtual string? PictureProtected { get; set; }
+
+    /// <summary>When the picture was made, or tried: with no picture then, the file has none.</summary>
+    public virtual DateTimeOffset? PictureMadeAt { get; set; }
+
     protected CaseAttachment()
     {
     }

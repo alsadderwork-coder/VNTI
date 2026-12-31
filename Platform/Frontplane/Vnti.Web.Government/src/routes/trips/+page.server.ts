@@ -7,7 +7,7 @@ import { P, HP, can } from '#lib/permissions.js';
 import type { ArrivingTrip, OurTravellerTrip } from '#lib/types.js';
 import type { PageServerLoad } from './$types';
 
-const statuses = ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime', 'WaitingEntryRight', 'NeedsOfficer', 'PassportChanged'];
+const statuses = ['Checking', 'Clear', 'ActionNeeded', 'NoAnswerInTime', 'WaitingEntryRight', 'NeedsOfficer', 'PassportChanged', 'Cancelled'];
 
 /**
  * OP item 16, ADR-093: trips by arrival day, today to one month ahead unless other days are chosen; the service puts the

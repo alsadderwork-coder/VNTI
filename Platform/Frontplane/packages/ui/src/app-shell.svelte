@@ -7,6 +7,8 @@
 		icon?: Component<{ class?: string }>;
 		/** Optional group heading shown above the item when it changes. */
 		group?: string;
+		/** Work waiting behind the item: a round number, red when something is late. Nothing at zero. */
+		count?: { value: number; late: boolean; label: string };
 	}
 
 	/** Breadcrumbs from the navigation: group, the matching page, then "details" for anything deeper. */
@@ -173,16 +175,23 @@
 				{@const on = item.href === activeHref}
 				<a
 					href={item.href}
-					title={item.label}
+					title={item.count?.value ? `${item.label}, ${item.count.label}` : item.label}
 					onclick={() => (open = false)}
 					aria-current={on ? 'page' : undefined}
-					aria-label={item.label}
+					aria-label={item.count?.value ? `${item.label}, ${item.count.label}` : item.label}
 					class={cn(
 						'relative mb-px flex min-h-10 items-center gap-3 rounded-md px-2.5 py-1.5 text-sm md:min-h-9 text-sidebar-muted transition-colors duration-150 hover:bg-sidebar-accent/60 hover:text-sidebar-accent-foreground',
 						on && "bg-sidebar-accent font-semibold text-sidebar-accent-foreground before:absolute before:inset-y-2 before:start-0 before:w-1 before:rounded-e-full before:bg-sidebar-primary before:content-['']"
 					)}>
-					{#if Icon}<Icon class="size-5 shrink-0" />{/if}
-					<span class={cn('min-w-0 leading-snug', stripHidden)}>{item.label}</span>
+					{#if Icon}
+						<span class="relative shrink-0">
+							<Icon class="size-5" />
+							<!-- The icon strip has no room for the number: a dot. -->
+							{#if item.count?.value && !open}<span class={cn('absolute -end-1 -top-1 hidden size-2.5 rounded-full ring-2 ring-sidebar md:max-lg:block', rail && 'lg:block', item.count.late ? 'bg-destructive' : 'bg-sidebar-primary')}></span>{/if}
+						</span>
+					{/if}
+					<span class={cn('min-w-0 flex-1 leading-snug', stripHidden)}>{item.label}</span>
+					{#if item.count?.value}<span class={cn('inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums', item.count.late ? 'bg-destructive text-white dark:text-black' : 'bg-sidebar-primary text-sidebar', stripHidden)}>{item.count.value > 99 ? '99+' : item.count.value}</span>{/if}
 				</a>
 			{/each}
 		</nav>

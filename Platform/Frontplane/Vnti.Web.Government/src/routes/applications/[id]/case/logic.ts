@@ -128,6 +128,30 @@ export function pointsOf(d: CaseDetail, trips: TripCheckView[]): { href: string 
 	return points;
 }
 
+type Words = { t: (key: string, values?: Record<string, string | number>) => string; status: (value: string) => string; checkName: (kind: string) => string; nm: (id: string) => string };
+export type HistoryEntry = { key: string; at: string; title: string; note: string };
+
+/**
+ * ADR-098: what happened on the case in plain words, newest first: its status, the checks and their results, the country
+ * rules, the approval and the employer. The steps of the workflow itself, with their codes, are on the page of its run.
+ */
+export function historyOf(d: CaseDetail, { t, status, checkName, nm }: Words): HistoryEntry[] {
+	const by = (actor: string, reason: string | null) => [t('case.history.by', { actor: nm(actor) }), reason].filter(Boolean).join(', ');
+	// "round 2" with "Satisfied: 6, ReviewRequired: 1" is written by the workflow after each assessment.
+	const rules = (detail: string | null) => (detail ?? '').split(', ').map((x) => x.split(': ')).filter((x) => x.length === 2).map(([outcome, count]) => `${status(outcome)}: ${count}`).join(', ');
+	return [
+		...d.events.map((e) => ({ at: e.occurredAt, title: status(e.to), note: by(e.actor, e.reason) })),
+		...d.checks.map((c) => ({ at: c.completedAt, title: `${checkName(c.checkKind)}: ${status(c.status === 'Unavailable' ? 'Unavailable' : c.resultCode)}`, note: '' })),
+		...d.workflowLog.filter((l) => l.stepType === 'policy').map((l) => ({ at: l.occurredAt, title: t('case.history.rules'), note: rules(l.detail) })),
+		...d.workflowLog.filter((l) => l.outcome === 'checks run again').map((l) => ({ at: l.occurredAt, title: t('case.history.again'), note: '' })),
+		...d.workflowLog.filter((l) => l.outcome === 'failed').map((l) => ({ at: l.occurredAt, title: t('case.history.failed'), note: '' })),
+		...(d.authorisationHistory ?? []).map((e) => ({ at: e.occurredAt, title: t('case.history.authorisation', { status: status(e.status) }), note: by(e.actor, e.reason) })),
+		...(d.previousEmployers ?? []).map((e) => ({ at: e.replacedAt, title: t('case.employer.changed'), note: '' }))
+	]
+		.map((e, i) => ({ ...e, key: String(i) }))
+		.sort((a, b) => b.at.localeCompare(a.at) || Number(b.key) - Number(a.key));
+}
+
 /** "1 day 23 hours", in the reader's language; the largest two units. */
 export function duration(ms: number, locale: string) {
 	const minutes = Math.max(0, Math.floor(ms / 60000));

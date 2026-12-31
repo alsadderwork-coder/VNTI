@@ -44,7 +44,7 @@
 		<DateRange range={data.range} future labels={{ from: t('trips.arrivalFrom'), to: t('trips.arrivalTo') }} />
 		<Label>{t('apps.status')}<Select name="status" value={data.status}>
 			<option value="">{t('apps.all')}</option>
-			{#each [...(data.tab === 'in' ? ['NeedsOfficer'] : []), 'Checking', 'Clear', 'ActionNeeded', 'PassportChanged', 'NoAnswerInTime', ...(data.tab === 'ours' ? ['WaitingEntryRight'] : [])] as s (s)}<option value={s}>{t(`trips.status.${s}`)}</option>{/each}
+			{#each [...(data.tab === 'in' ? ['NeedsOfficer'] : []), 'Checking', 'Clear', 'ActionNeeded', 'PassportChanged', 'NoAnswerInTime', data.tab === 'ours' ? 'WaitingEntryRight' : 'Cancelled'] as s (s)}<option value={s}>{t(`trips.status.${s}`)}</option>{/each}
 		</Select></Label>
 		{#if data.tab === 'ours'}<Label>{t('trips.destination')}<Input name="destination" value={data.destination} maxlength={2} placeholder="JM" /></Label>{/if}
 	</FilterCard>

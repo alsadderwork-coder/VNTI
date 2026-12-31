@@ -5,6 +5,7 @@ using Vnti.Api.Common.Mvc;
 using Vnti.Api.Main.Models.Node;
 using Vnti.Core.Domain.Enums;
 using Vnti.Core.Services.Security;
+using Vnti.Infra.Storage;
 using Vnti.Infra.Services.Applications;
 using Vnti.Infra.Services.Assessments;
 using Vnti.Infra.Services.Authorisations;
@@ -98,6 +99,12 @@ public sealed class ApplicationsController : ControllerBase
         var (fileName, mediaType, content) = await svc.OpenAttachmentAsync(id, attachmentId, user.Subject(), ct);
         return Results.File(content, mediaType, fileName);
     }
+
+    // ADR-098: the small picture of a document on the case page; 404 when none can be made of it.
+    [HttpGet("applications/{id:guid}/attachments/{attachmentId:guid}/picture")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> AttachmentPicture([FromRoute] Guid id, [FromRoute] Guid attachmentId, [FromServices] SvcCaseReview svc, CancellationToken ct) =>
+        await svc.AttachmentPictureAsync(id, attachmentId, ct) is { } picture ? Results.File(picture, FilePictures.MediaType) : Results.NotFound();
 
     // ADR-041: pre-travel checks of trips the traveller declared under this application.
     [HttpGet("applications/{id:guid}/trips")]
