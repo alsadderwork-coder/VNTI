@@ -26,6 +26,7 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-APP-09 | "Resubmitted" is shown and can be filtered from the traveller's answer until the country decides or asks again; the officer who asked is notified | READY TO TEST (SRS v3.35 FR-OPS-064, ADR-092) | |
 | BR-APP-10 | "Waiting for supervisor approval", "Suspended" and "Revoked" can be filtered. The number field also finds an authorisation number | READY TO TEST (SRS v3.35 FR-OPS-069, ADR-094) | |
 | BR-APP-11 | Both lists show and filter "New application" and "Renewal". Applications from before this version show nothing there | READY TO TEST (SRS v3.36 FR-OPS-076, ADR-097) | |
+| BR-APP-12 | The menu shows a number at Our citizens, Foreign applicants and Trips: what waits and is free or yours; red when a case is late. Nothing when it is zero | READY TO TEST (SRS v3.37 FR-OPS-079, ADR-098) | |
 | BR-GOV-07 | Country settings has six tabs and one save; a second administrator activates. Screening and trip workflow are chosen there, the application workflow is shown with a link. Menu: "Service setup" (was Pre-clearance), "Trips" (was Trip clearances) | READY TO TEST (SRS v3.35 FR-OPS-073, ADR-093) | |
 | BR-GOV-05 | Staff are always shown by display name (email on hover), never by account id, in every list and record | BUILT in PR 42 (OP item 8) | |
 | BR-GOV-06 | The portal wears its country's flag colours; Country settings > Branding can name others (activated by a second administrator, visible within a minute, also in the traveller portal). "Use the flag colours" goes back. Text stays readable in light and dark whatever is chosen | READY TO TEST | SRS v3.23 FR-OPS-054, ADR-077 |
@@ -88,6 +89,11 @@ Plan references "OP item N" point to plans/officer-portal-planned-changes.md (se
 | BR-CASE-25 | Points to review are marked in their rows, their group comes first, and the count in the bottom bar leads to the first. There is no band at the top | READY TO TEST | SRS v3.36 FR-OPS-075 |
 | BR-CASE-26 | The page says New application or Renewal; a renewal names the approval before it with number and dates | READY TO TEST | SRS v3.36 FR-OPS-076 |
 | BR-CASE-27 | An own citizen's page always has employment, phone and address, and a Travel card with the countries applied to: "Waiting for this decision", "Sent" or "Not sent". Trips to them are not shown | READY TO TEST | SRS v3.36 FR-OPS-077, FR-OPS-078 |
+| BR-CASE-28 | The time to decide stands still while the traveller has to answer. In the last quarter the holder and the supervisors get a notice, when it is over the supervisors again. Nothing is decided by itself | READY TO TEST | SRS v3.37 FR-OPS-080, FR-OPS-081 |
+| BR-CASE-29 | History shows the last steps in plain words; "Show more" opens all. It never runs under the bottom bar | READY TO TEST | SRS v3.37 FR-OPS-082 |
+| BR-CASE-30 | Files show a small picture of the first page or the photo; a press opens the viewer with name and fingerprint | READY TO TEST | SRS v3.37 FR-OPS-083 |
+| BR-CASE-31 | Take action on a home approval offers "Request information" | READY TO TEST | SRS v3.37 FR-OPS-084 |
+| BR-CASE-32 | Country rules no longer ask for a review of every traveller because of a missing picture quality | READY TO TEST | SRS v3.37 ADR-098 decision 7 |
 | BR-PKD-01 | One person with the permission puts a CSCA certificate in use, after comparing country, fingerprint, validity and source. The other holders are told. What a scheduled pull finds waits for one person. What a person pulls or uploads as a PKD file is in use at once | READY TO TEST | SRS v3.36 FR-ID-022, ADR-097 |
 ### 2.2 Sections built today (top to bottom)
 
@@ -108,6 +114,7 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 | BR-TRIP-07 | A trip has its own page: photos, passport, travel, points for the officer, approval, entry right, earlier trips and crossings, fines. "Open the full case" needs the permission for the case | READY TO TEST | SRS v3.35 FR-OPS-067 |
 | BR-TRIP-08 | The Trips list searches by arrival day, opens with today to one month ahead, at most one year; trips that need an officer come first whatever the days say | READY TO TEST | SRS v3.35 FR-OPS-067 |
 | BR-TRIP-09 | A trip nobody decided before its arrival day leaves the queue and can no longer be decided | READY TO TEST | SRS v3.35 FR-OPS-066 |
+| BR-TRIP-10 | A trip the traveller cancelled shows Cancelled and leaves the waiting trips and the number in the menu | READY TO TEST | SRS v3.37 FR-APP-137 |
 
 ### 3.2 Test scenarios
 
@@ -257,6 +264,7 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 | TS-PAY-02 | E2E | With `VNTI_PAYMENT_COLLECTION=operator`, the TT checkout shows merchant "VNTI operator"; after paying, the operator portal (http://localhost:3020) lists the payment as paid with TT's fee lines, and the TT case moves to review | READY TO TEST (PR 54) |
 | TS-PAY-03 | E2E | In the operator portal, finance prepares a TT statement, a wrong transfer amount is refused, the right amount settles it | READY TO TEST (PR 54) |
 | TS-PAY-04 | E2E | In the operator portal, content publishes a new hero title and a warning notice; within 5 minutes the traveller home page shows them; a content user cannot open Payments | READY TO TEST (PR 54) |
+| TS-PAY-08 | E2E | In the operator portal, content publishes Terms in English and Arabic; the terms page of the traveller portal shows them with their version; publishing another change keeps that version | READY TO TEST |
 
 ### 8.1 One fee at home and entry rights (ADR-074)
 
@@ -313,3 +321,4 @@ Header (number, service, received, badges), Submission + Risk, Applicant, Trips,
 | 0.34 | 30 Dec 2026 | BR-CASE-16 to 19; BR-CASE-08 withdrawn (SRS v3.34, ADR-090) |
 | 0.35 | 30 Dec 2026 | BR-APP-08 to 10, BR-GOV-07, BR-CASE-20 to 23, BR-TRIP-06 to 09, TS-TRIP-03; BR-APP-06 and 07, BR-CASE-03, BR-TRIP-04, BR-AUTHZ-05 and TS-AUTHZ-01 amended; BR-AUTHZ-01 and 08 withdrawn (SRS v3.35, ADR-092 to ADR-095) |
 | 0.36 | 31 Dec 2026 | BR-APP-11, BR-CASE-24 to 27, BR-PKD-01; BR-APP-06 and BR-CASE-16 amended (SRS v3.36, ADR-097) |
+| 0.37 | 31 Dec 2026 | BR-APP-12, BR-CASE-28 to 32, BR-TRIP-10, TS-PAY-08 (SRS v3.37, ADR-098) |

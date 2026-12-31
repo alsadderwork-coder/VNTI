@@ -2,7 +2,7 @@
 
 | Item | Value |
 |---|---|
-| Version | 0.33 (draft, grows page by page) |
+| Version | 0.34 (draft, grows page by page) |
 | Date | 31 December 2026 |
 | Owner | Ahmad (product owner) |
 | Audience | Testers, developers writing end-to-end and integration tests, reviewers |
@@ -298,6 +298,16 @@ The profile is the reusable identity held by the hosting country's home service.
 | BR-PRF-87 | App: separate messages for no chip, another chip, details that do not open the chip, found but not opened, and contact lost | READY TO TEST | SRS v3.36 FR-APP-131 |
 | BR-PRF-88 | App: after three refusals of the passport details the picture of the page is offered; before that a typing mistake does not open it | READY TO TEST | SRS v3.36 FR-APP-132 |
 | BR-PRF-89 | App: an error of the face service or the connection shows a message with "Try again"; the app stays open | READY TO TEST | SRS v3.36 FR-APP-133 |
+| BR-PRF-90 | Phone, web and app: the bottom bar has the word of the open page only; the others are icons. iOS keeps its own bar | READY TO TEST | SRS v3.37 FR-APP-134 |
+| BR-PRF-91 | Web and app: address asks country, then city, then the lines. A member's city comes from its list or is typed after "My city is not in the list"; other countries: typed | READY TO TEST | SRS v3.37 FR-APP-135 |
+| BR-PRF-92 | Web and app: My trips has Upcoming and Past; "New trip" opens its own page; also a button on each approved country | READY TO TEST | SRS v3.37 FR-APP-136 |
+| BR-PRF-93 | Web and app: a bin with a question replaces "Remove" for trips, names, documents, passport and credentials | READY TO TEST | SRS v3.37 FR-APP-136 |
+| BR-PRF-94 | A cancelled trip stays under Past as Cancelled and the destination is told | READY TO TEST | SRS v3.37 FR-APP-137 |
+| BR-PRF-95 | Web and app: the card turns. Front: photo, flag, nationality, name as in the passport, number, end. Back: countries by name with their end. Below only Google Wallet (app) and the printed card | READY TO TEST | SRS v3.37 FR-APP-138 |
+| BR-PRF-96 | End dates are the same day on every page and in every time zone | READY TO TEST | SRS v3.37 FR-APP-139 |
+| BR-PRF-97 | Web and app: the application page ends with "Add a country" or "You have applied to all member countries", and says when renewal opens | READY TO TEST | SRS v3.37 FR-APP-140 |
+| BR-PRF-98 | Web and app: one consent line with links to the terms page. New terms are asked again at the next application, added country or renewal | READY TO TEST | SRS v3.37 FR-APP-141 |
+| BR-PRF-99 | Web and app: texts that only explain are gone; errors, reasons, amounts and "not refundable" stay | READY TO TEST | SRS v3.37 ADR-098 decision 13 |
 | BR-PRF-08 | Non-member declaration ("last visited member" / "first visit") | REPLACED by the residence permit question (BR-START-06) on the web and in the app | ADR-061 |
 
 ### 5.3 Page sections and behaviour
@@ -389,6 +399,11 @@ The profile is the reusable identity held by the hosting country's home service.
 | TS-PRF-64 | DEVICE | Type a wrong expiry date and read the chip: "These details do not open the chip" with the three values. Three times: the picture of the page is offered | READY TO TEST |
 | TS-PRF-65 | DEVICE | Stop the face service, then do the face check: a message with "Try again", the app does not close | READY TO TEST |
 | TS-PRF-66 | E2E, App | Trip that departs today: accepted. Yesterday: refused under the field | READY TO TEST |
+| TS-PRF-67 | DEVICE | Bottom bar before and after the first application, English and Arabic, light and dark: one word, nothing cut off | READY TO TEST |
+| TS-PRF-68 | E2E, App | Address in Jordan with a city of the list, then with "My city is not in the list"; address in a country that is no member: typed | READY TO TEST |
+| TS-PRF-69 | E2E, App | Plan a trip on the New trip page, cancel it with the bin: it is under Past as Cancelled; the destination's officer sees Cancelled | READY TO TEST |
+| TS-PRF-70 | DEVICE | Turn the card twice; compare the end date with the application page and the officer portal: the same day | READY TO TEST |
+| TS-PRF-71 | E2E, App | Publish terms in the operator portal, wait 5 minutes, apply with a page opened before: refused with "The terms changed"; agree again: accepted | READY TO TEST |
 | TS-PRF-09 | INT | Typed surname differs from the chip DG1 surname: verification refused | BUILT IN PR 41 (plan item 6); INT test DocumentDataMatchTests |
 
 ## 6. Destination decision notes (government portal case page; partial, more when the case page is walked through)
@@ -460,3 +475,4 @@ The profile is the reusable identity held by the hosting country's home service.
 | 0.31 | 29 Dec 2026 | BR-PRF-68 to 73, TS-PRF-56 to 58, BR-PRF-67 and TS-PRF-55 amended (SRS v3.33, ADR-089) |
 | 0.32 | 30 Dec 2026 | BR-PRF-74 to 83, BR-AUTH-10 to 12, BR-REG-09, TS-PRF-59 to 62, TS-AUTH-13 and 14; BR-AUTH-03 amended, BR-REG-05 withdrawn (SRS v3.35, ADR-092 to ADR-096) |
 | 0.33 | 31 Dec 2026 | BR-PRF-84 to 89, TS-PRF-63 to 66; BR-PRF-05 and FR-PRF-07 amended (SRS v3.36, ADR-097) |
+| 0.34 | 31 Dec 2026 | BR-PRF-90 to 99, TS-PRF-67 to 71 (SRS v3.37, ADR-098) |

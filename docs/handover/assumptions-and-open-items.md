@@ -521,6 +521,21 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | A511 | Today, for a trip | The day anywhere on earth: a departure is refused only when that day has ended everywhere | ADR-097 decision 9 | The country's own day |
 | A512 | Picture of the page after refused details | Offered after three refusals (agreed by Ahmad 08:44 UTC); the count starts again with the next passport | ADR-097 decision 10 | Another number |
 | A513 | Flight number and booking reference | Stay optional | ADR-097 decision 9 | Required |
+| A514 | Menu numbers | Free cases and the own ones; 99+ at most; updated with every page and every minute; the lists they lead to have no date limit | ADR-098 decision 3 | Another count |
+| A515 | Last quarter | The first notice comes when a quarter of the time is left | ADR-098 decision 4 | Another share, or a country setting |
+| A516 | Who is told of a late case | Supervisors who may see that kind of case, in the portal, no e-mail | ADR-098 decision 4 | E-mail |
+| A517 | Cities of the demo | Main cities by population, GeoNames; Arabic names by hand | ADR-098, sources | The country's official list |
+| A518 | Typed city | Kept with the address and marked; an address saved before stays valid until it is changed | ADR-098 decision 2 | Ask again |
+| A519 | Past trips | A trip is past the day after its arrival day, by the traveller's own calendar, or when cancelled; past trips have no bin | ADR-098 decision 9 | After the stay |
+| A520 | List of trips | The latest 100 by arrival, cancelled ones included | ADR-098, limits | Pages |
+| A521 | Cancelling a cleared or running trip | Possible at any time before arrival; an entry right already paid stays and is not refunded (ADR-084) | ADR-098 decision 8 | Block after clearance |
+| A522 | Card | Watermark over the card only; the last characters of the passport number stand on the back | ADR-098 decision 10 | Another place |
+| A523 | End dates | Shown in UTC, because approvals end at 23:59:59 UTC; the end of a suspension keeps the local day | ADR-098 decision 11 | End of day in the country's zone |
+| A524 | Terms | One text for all countries; English required, other languages fall back to English; no version published = demo text, version 0 | ADR-098 decision 12 | Terms per country |
+| A525 | New terms | Asked with the next application, added country or renewal, not at sign-in | ADR-098 decision 12 | Ask at sign-in |
+| A526 | Pictures of files | 480 pixels wide, first page only, made when the case is first looked at | ADR-098 decision 5 | At intake |
+| A527 | Changed seed files | A service only the seed ever wrote gets a new version by itself; running cases keep theirs | ADR-098 decision 15 | Reset |
+| A528 | iOS | Keeps the system's own bottom bar with short words | ADR-098 decision 1 | An own bar when iOS is built |
 
 ## Open items that need Ahmad or real environments
 
@@ -598,4 +613,7 @@ Each assumption can be overturned; the "Change cost" column says what that would
 | O71 | Per country: is there a system that answers whether a person has unpaid fines, and may VNTI ask it? None is confirmed; only the simulator answers (ADR-093) | Each government |
 | O72 | On a real phone: unlock with a fingerprint and with a face, a fingerprint added later, the chip guide and the photo page position (ADR-096) | Ahmad |
 | O73 | On a real phone: the messages after a wrong detail, a lost contact and no chip, and a face check while the face service does not answer (ADR-097) | Ahmad |
+| O74 | Before real data: files of travellers are drawn by native code (PDFium) inside the case service. Decide with the security test whether it moves to a process or container of its own (ADR-098) | Security review |
+| O75 | The text of the terms from Ahmad's legal side, in English and Arabic, published in the operator portal; until then the demo text shows (ADR-098) | Ahmad |
+| O76 | On a real phone: bottom bar, turning the card, address with cities, terms and the new trip page (ADR-098) | Ahmad |
 | O56 | LAST STEP before the demo or deployment: turn the 12 demo travellers on again. Hosted demo: check `VNTI_DEMO_TRAVELLERS=true` in `Platform/Cloud/.env`, then that `https://sim.<domain>/seed` reads "done". A demo from the local stack: start with `VNTI_DEMO_TRAVELLERS=true`. Never on a real deployment | Before the demo |

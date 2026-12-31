@@ -1,8 +1,8 @@
 # VNTI --- Software Requirements Specification and Implementation Blueprint
 
 **Document ID:** VNTI-SRS-001\
-**Version:** 3.35, Case work, trips, approvals, sign-in and app pages (supersedes 3.34; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
-**Date:** 30 December 2026\
+**Version:** 3.37, Fewer words, cities, trips, card, terms and the time to decide (supersedes 3.36; 1.1 archived at docs/archive/VNTI-SRS-001-v1.1.md)\
+**Date:** 31 December 2026\
 **Status:** Product and technical baseline; AMAN reference-code assessment required before implementation; subject to country agreements and legal validation\
 **Audience:** Product owner, solution architect, engineering team,
 security team, government stakeholders, and Claude Code\
@@ -73,6 +73,7 @@ security team, government stakeholders, and Claude Code\
 | 3.34 | 30 December 2026 | Ahmad (design agreed 08:01 UTC, "start" 08:04 UTC) | Section 6.43, FR-OPS-057 to FR-OPS-061, AT-174 to AT-178 added; ADR-090 |
 | 3.35 | 30 December 2026 | Ahmad (10:57 to 14:09 UTC, "start" 14:11 UTC) | Section 6.44, FR-OPS-062 to FR-OPS-073, FR-APP-120 to FR-APP-129, AT-179 to AT-194 added; FR-ID-002, FR-OPS-009 and AT-080 amended; the risk level of the home country is sent (reverses ADR-049 decision 5); ADR-092 to ADR-096 |
 | 3.36 | 31 December 2026 | Ahmad (08:22 to 09:24 UTC, "start" 09:32 UTC) | Section 6.45, FR-OPS-074 to FR-OPS-078, FR-ID-022, FR-APP-130 to FR-APP-133, AT-195 to AT-203 added; FR-ID-016, FR-OPS-057, FR-OPS-058 and FR-OPS-062 amended; ADR-097 |
+| 3.37 | 31 December 2026 | Ahmad (11:50 to 14:15 UTC, "agree start" 14:21 UTC) | Section 6.46, FR-OPS-079 to FR-OPS-084, FR-APP-134 to FR-APP-142, AT-204 to AT-216 added; FR-OPS-058 and FR-APP-130 extended; ADR-098 |
 
 Clauses added or changed in 1.2 are marked "(v1.2)", in 1.3 "(v1.3)", in 1.4 "(v1.4)", in 1.5 "(v1.5)", in 1.6 "(v1.6)". Unmarked clauses are unchanged from 1.1.
 
@@ -3535,6 +3536,65 @@ happened and be able to try again.
   page is offered (FR-APP-131, FR-APP-132).
 - **AT-203 (v3.36):** the face service is stopped during a face check: a message with "Try again", the app stays open
   (FR-APP-133).
+
+## 6.46 Fewer words, cities, trips, card, terms and the time to decide (v3.37)
+
+Decided by Ahmad on 31 December 2026; ADR-098. Where this section differs from an earlier one, this one counts.
+
+**FR-OPS-079 (P1):** The menu MUST show, for the person signed in, how many own citizens' cases, foreign applicants' cases and trips
+wait for an officer and are free or claimed by them. The number MUST be marked when one of the cases is past its time to decide.
+
+**FR-OPS-080 (P1):** The time to decide MUST stand still while the traveller has to answer a request for information.
+
+**FR-OPS-081 (P1):** When the last quarter of the time begins, the officer who holds the case and the supervisors MUST be told; when it
+is over, the supervisors MUST be told. Each once. A case MUST NOT be decided because its time is over.
+
+**FR-OPS-082 (P1):** The history card MUST show the last steps in plain words and all of them on request. It MUST NOT run past the page.
+
+**FR-OPS-083 (P1):** Each file of a case MUST show a small picture where one can be made, else the icon of its type. The picture MUST be
+encrypted like the file and removed with it. Opening the file MUST be audited; seeing the small picture is not opening it.
+
+**FR-OPS-084 (P1):** An officer MUST be able to request information on a home approval as on any other application.
+
+**FR-APP-134 (P1):** On a phone the bottom bar MUST show the word of the open page only, and MUST give the name of every page to screen
+readers.
+
+**FR-APP-135 (P1):** The address form MUST ask the country first and the city second. A member country's city MUST be chosen from that
+country's list, or typed after "My city is not in the list". The service MUST check it.
+
+**FR-APP-136 (P1):** Trips MUST be shown as upcoming and past. A new trip MUST have its own page. Removing something MUST be asked first.
+
+**FR-APP-137 (P0):** Cancelling a trip MUST reach the destination, whose officers MUST NOT go on seeing it as waiting or cleared.
+
+**FR-APP-138 (P1):** The card MUST have two sides. Front: photo, flag and nationality, name in the order of the passport, number, end.
+Back: the approved countries by name with their end. The page MUST NOT repeat them.
+
+**FR-APP-139 (P1):** An end date MUST show the same day in every time zone and on every page.
+
+**FR-APP-140 (P1):** The application page MUST offer a further country while there is one, else say that all are applied to, and MUST say
+when renewal opens.
+
+**FR-APP-141 (P0):** The consent MUST name the terms and the data and photos to share, with a link to the full text. The version agreed to
+MUST be stored. An application that agreed to an older text MUST be refused until the traveller agrees to the new one.
+
+**FR-APP-142 (P1):** The operator MUST be able to publish the terms, English required. Their version MUST change only with their text.
+
+- **AT-204 (v3.37):** two officers: one claims a case; the other's number goes down by one, theirs stays (FR-OPS-079).
+- **AT-205 (v3.37):** a case past its time: the number is red, the supervisors have one notice, the officer none, the case is
+  undecided (FR-OPS-079, FR-OPS-081).
+- **AT-206 (v3.37):** information is requested after 10 hours and answered after 34: the end moves by 24 hours (FR-OPS-080).
+- **AT-207 (v3.37):** a PDF, a photo and a broken file: two pictures and one icon (FR-OPS-083).
+- **AT-208 (v3.37):** Take action on a home approval offers Request information (FR-OPS-084).
+- **AT-209 (v3.37):** phone in English and Arabic, light and dark: one word in the bar, every name read by a screen reader
+  (FR-APP-134).
+- **AT-210 (v3.37):** member country with a listed city, an unlisted city with and without the mark, and a non-member (FR-APP-135).
+- **AT-211 (v3.37):** cancel a trip that waits for an officer: the traveller sees it under Past, the officer's number goes down, the
+  destination shows Cancelled (FR-APP-136, FR-APP-137).
+- **AT-212 (v3.37):** turn the card; the back lists the countries by name (FR-APP-138).
+- **AT-213 (v3.37):** a phone in UTC+4 and one in UTC-5 show the same end date (FR-APP-139).
+- **AT-214 (v3.37):** all countries applied to, all approved: the page says so and names the day renewal opens (FR-APP-140).
+- **AT-215 (v3.37):** agree, publish new terms, submit: refused, read again, accepted (FR-APP-141).
+- **AT-216 (v3.37):** publish the same terms with another title of the page: the version of the terms stays (FR-APP-142).
 
 # 7. Business workflows
 
