@@ -1,0 +1,125 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "gicumbi",
+          "label": {
+            "en": "Gicumbi (Byumba)",
+            "ar": "جيكومبي (بيومبا)"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "huye",
+          "label": {
+            "en": "Huye (Butare)",
+            "ar": "هوي (بوتاري)"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "karongi",
+          "label": {
+            "en": "Karongi (Kibuye)",
+            "ar": "كارونغي (كيبويي)"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kigali",
+          "label": {
+            "en": "Kigali",
+            "ar": "كيغالي"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "muhanga",
+          "label": {
+            "en": "Muhanga (Gitarama)",
+            "ar": "موهانغا (جيتاراما)"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "musanze",
+          "label": {
+            "en": "Musanze",
+            "ar": "موسانزي"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ngoma",
+          "label": {
+            "en": "Ngoma (Kibungo)",
+            "ar": "نغوما (كيبونغو)"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "nyanza",
+          "label": {
+            "en": "Nyanza",
+            "ar": "نيانزا"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "rubavu",
+          "label": {
+            "en": "Rubavu (Gisenyi)",
+            "ar": "روبافو (جيسيني)"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "rusizi",
+          "label": {
+            "en": "Rusizi (Cyangugu)",
+            "ar": "روسيزي (سيانغوغو)"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "rwamagana",
+          "label": {
+            "en": "Rwamagana",
+            "ar": "رواماغانا"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

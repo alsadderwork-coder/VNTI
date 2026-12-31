@@ -1,0 +1,145 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "dakar",
+          "label": {
+            "en": "Dakar",
+            "ar": "داكار"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "joal-fadiouth",
+          "label": {
+            "en": "Joal-Fadiouth",
+            "ar": "جوال فاديوت"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kaolack",
+          "label": {
+            "en": "Kaolack",
+            "ar": "كولخ"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kolda",
+          "label": {
+            "en": "Kolda",
+            "ar": "كولدا"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "louga",
+          "label": {
+            "en": "Louga",
+            "ar": "لوغا"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mbake",
+          "label": {
+            "en": "Mbaké",
+            "ar": "مباكي"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "pikine",
+          "label": {
+            "en": "Pikine",
+            "ar": "بيكين"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "richard-toll",
+          "label": {
+            "en": "Richard-Toll",
+            "ar": "ريشار تول"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "saint-louis",
+          "label": {
+            "en": "Saint-Louis",
+            "ar": "سان لويس"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "tambacounda",
+          "label": {
+            "en": "Tambacounda",
+            "ar": "تامباكوندا"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "thies",
+          "label": {
+            "en": "Thiès",
+            "ar": "تييس"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "touba",
+          "label": {
+            "en": "Touba",
+            "ar": "طوبى"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ziguinchor",
+          "label": {
+            "en": "Ziguinchor",
+            "ar": "زيغينشور"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

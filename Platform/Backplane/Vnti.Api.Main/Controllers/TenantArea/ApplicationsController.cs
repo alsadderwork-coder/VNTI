@@ -39,6 +39,15 @@ public sealed class ApplicationsController : ControllerBase
         return Results.Ok(items);
     }
 
+    // ADR-098: the numbers in the officer menu, for this person.
+    [HttpGet("applications/waiting")]
+    [RequiredPermission(Permissions.ApplicationsRead)]
+    public async Task<IResult> Waiting([FromServices] SvcCaseReview svc, CancellationToken ct)
+    {
+        var user = User;
+        return Results.Ok(await svc.WaitingAsync(user.Subject(), user.RoleOf(), ct));
+    }
+
     [HttpGet("applications/claim-next")]
     [RequiredPermission(Permissions.ApplicationsDecide)]
     public async Task<IResult> CanClaimNext([FromQuery] string? kind, [FromServices] SvcCaseReview svc, CancellationToken ct)

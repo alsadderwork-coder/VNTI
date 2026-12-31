@@ -97,6 +97,39 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
         await BeginAsync(application, check, cancellationToken);
     }
 
+    /// <summary>
+    /// ADR-098: the traveller cancelled the trip. Its record stays, it leaves the officers' work, and a check still running for
+    /// it ends without an answer. The approval is not touched.
+    /// </summary>
+    public async Task CancelAsync(string sender, TripCancelledV1 cancelled, CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var application = await session.Query<DestinationApplication>().SingleOrDefaultAsync(a => a.HomeDraftId == cancelled.DraftId, cancellationToken)
+            ?? throw new InvalidOperationException($"No application for draft {cancelled.DraftId}.");
+        if (application.HomeDeployment != sender)
+        {
+            throw new InvalidOperationException($"{sender} is not the home service of this application.");
+        }
+
+        var id = await session.Query<TripCheck>().Where(c => c.ApplicationId == application.Id && c.HomeTripId == cancelled.TripId).Select(c => (Guid?)c.Id).SingleOrDefaultAsync(cancellationToken)
+            ?? throw new InvalidOperationException($"Trip {cancelled.TripId} was not received.");
+        var check = await session.GetAsync<TripCheck>(id, LockMode.Upgrade, cancellationToken);
+        if (check.Status == TripCheckStatus.Cancelled)
+        {
+            return;
+        }
+
+        var waited = check.Status == TripCheckStatus.AwaitingOfficer;
+        check.Status = TripCheckStatus.Cancelled;
+        check.CompletedAt = timeProvider.GetUtcNow();
+        if (waited)
+        {
+            await EndReviewAsync(application.Id, check.Id, cancellationToken);
+        }
+
+        await audit.AppendAsync(session, new AuditEntry(Actor, "trip.cancelled", AuditOutcomes.Succeeded, node.CountryValue, TargetType: nameof(TripCheck), TargetId: check.Id.ToString(), Reason: "cancelled by the traveller", Purpose: MessagePurposes.PreTravelCheck, CorrelationId: cancelled.DraftId.ToString()), cancellationToken);
+    }
+
     private async Task BeginAsync(DestinationApplication application, TripCheck check, CancellationToken cancellationToken)
     {
         var session = unitOfWork.Session;
@@ -333,7 +366,10 @@ public sealed class SvcTripChecks(UnitOfWork unitOfWork, SvcAudit audit, NodeSet
 
         // The record may have changed while the path ran (revocation, an entry recorded).
         reasons.AddRange(await RecordProblemsAsync(application, check.ArrivalDate, cancellationToken, check.StayDays));
-        await FinishAsync(application, check, reasons.Where(r => r.Length > 0).Distinct(StringComparer.Ordinal).ToList(), cancellationToken);
+        if (check.Status != TripCheckStatus.Cancelled)
+        {
+            await FinishAsync(application, check, reasons.Where(r => r.Length > 0).Distinct(StringComparer.Ordinal).ToList(), cancellationToken);
+        }
 
         var next = await session.Query<TripCheck>().Where(c => c.ApplicationId == application.Id && c.Status == TripCheckStatus.Queued).OrderBy(c => c.RequestedAt).FirstOrDefaultAsync(cancellationToken);
         if (next is not null)

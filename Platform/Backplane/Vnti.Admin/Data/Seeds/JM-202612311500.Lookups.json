@@ -1,0 +1,175 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "bog-walk",
+          "label": {
+            "en": "Bog Walk",
+            "ar": "بوغ ووك"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "constant-spring",
+          "label": {
+            "en": "Constant Spring",
+            "ar": "كونستانت سبرينغ"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ewarton",
+          "label": {
+            "en": "Ewarton",
+            "ar": "إيوارتون"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "half-way-tree",
+          "label": {
+            "en": "Half Way Tree",
+            "ar": "هاف واي تري"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "hayes",
+          "label": {
+            "en": "Hayes",
+            "ar": "هايز"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kingston",
+          "label": {
+            "en": "Kingston",
+            "ar": "كينغستون"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "linstead",
+          "label": {
+            "en": "Linstead",
+            "ar": "لينستيد"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mandeville",
+          "label": {
+            "en": "Mandeville",
+            "ar": "ماندفيل"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "may-pen",
+          "label": {
+            "en": "May Pen",
+            "ar": "ماي بن"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "montego-bay",
+          "label": {
+            "en": "Montego Bay",
+            "ar": "مونتيغو باي"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "old-harbour",
+          "label": {
+            "en": "Old Harbour",
+            "ar": "أولد هاربور"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "port-antonio",
+          "label": {
+            "en": "Port Antonio",
+            "ar": "بورت أنطونيو"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "portmore",
+          "label": {
+            "en": "Portmore",
+            "ar": "بورتمور"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "saint-anns-bay",
+          "label": {
+            "en": "Saint Ann's Bay",
+            "ar": "سانت آنز باي"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "savanna-la-mar",
+          "label": {
+            "en": "Savanna-la-Mar",
+            "ar": "سافانا لا مار"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "spanish-town",
+          "label": {
+            "en": "Spanish Town",
+            "ar": "سبانيش تاون"
+          },
+          "sortIndex": 15,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

@@ -72,7 +72,7 @@ public sealed class SvcNodeReports(UnitOfWork unitOfWork, TimeProvider timeProvi
             .ToListAsync(cancellationToken);
 
         var openOverdue = await access.Counted(session.Query<DestinationApplication>())
-            .Where(a => a.DecidedAt == null && a.DecisionDueAt != null && a.DecisionDueAt < now)
+            .Where(a => a.DecidedAt == null && a.DecisionPausedAt == null && a.DecisionDueAt != null && a.DecisionDueAt < now)
             .Select(a => a.Expedited)
             .ToListAsync(cancellationToken);
 

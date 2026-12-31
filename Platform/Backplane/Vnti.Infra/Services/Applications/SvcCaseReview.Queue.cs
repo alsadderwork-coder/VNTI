@@ -54,6 +54,14 @@ public sealed record CaseClaimView(string State, Identity.StaffRef? Holder = nul
     public const string ReadOnly = "read-only";
 }
 
+/// <summary>ADR-098: how much waits in one list of the menu; <paramref name="Late"/>: one of them is past its time to decide.</summary>
+public sealed record MenuCount(int Count, bool Late)
+{
+    public static MenuCount None { get; } = new(0, false);
+}
+
+public sealed record MenuCounts(MenuCount Citizens, MenuCount Foreign, MenuCount Trips);
+
 /// <summary>ADR-092, ADR-094: what the list shows in place of the stored status, and may be filtered by.</summary>
 public static class ShownStatuses
 {
@@ -196,7 +204,7 @@ public sealed partial class SvcCaseReview
 
         if (q.OverdueOnly)
         {
-            query = query.Where(a => a.DecidedAt == null && a.DecisionDueAt != null && a.DecisionDueAt < now);
+            query = query.Where(a => a.DecidedAt == null && a.DecisionPausedAt == null && a.DecisionDueAt != null && a.DecisionDueAt < now);
         }
 
         if (q.ExpeditedOnly)
@@ -450,6 +458,55 @@ public sealed partial class SvcCaseReview
             ? await MayTakeAnyAsync(open, actor, role, cancellationToken)
             : await unitOfWork.Session.Query<WorkflowInstance>().AnyAsync(i => i.ApplicationId == application.Id, cancellationToken) && await MayControlAsync(application, cancellationToken));
         return new CaseClaimView(may ? CaseClaimView.Free : CaseClaimView.ReadOnly);
+    }
+
+    /// <summary>
+    /// ADR-098: the numbers in the menu: cases and trips that wait for an officer and that this person may take or has claimed.
+    /// A colleague's case, one that waits for the traveller, a payment or an automatic check, and a cancelled trip are not counted.
+    /// </summary>
+    public async Task<MenuCounts> WaitingAsync(string actor, string role, CancellationToken cancellationToken)
+    {
+        var held = await HeldRolesAsync(actor, role, cancellationToken);
+        var any = held.Contains(Roles.Supervisor) || held.Contains(Roles.TechnicalAdmin);
+        return new MenuCounts(
+            await WaitingCasesAsync(CaseKinds.Citizens, actor, held, any, cancellationToken),
+            await WaitingCasesAsync(CaseKinds.Foreign, actor, held, any, cancellationToken),
+            await WaitingTripsAsync(actor, held, any, cancellationToken));
+    }
+
+    private async Task<MenuCount> WaitingCasesAsync(string kind, string actor, List<string> held, bool any, CancellationToken cancellationToken)
+    {
+        if (access.Decidable(kind).Count == 0)
+        {
+            return MenuCount.None;
+        }
+
+        var session = unitOfWork.Session;
+        var tasks = session.Query<ReviewTask>();
+        var waiting = access.DecidableOf(session.Query<DestinationApplication>(), kind).Where(a => !a.Discarded
+            && tasks.Any(t => t.ApplicationId == a.Id && t.StepId != CaseClaims.ControlStep && t.StepId != CaseClaims.TripReviewStep && (any || held.Contains(t.RequiredRole))
+                && (t.Status == ReviewTaskStatus.Open || (t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy == actor)))
+            && !tasks.Any(t => t.ApplicationId == a.Id && t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy != actor));
+        var now = timeProvider.GetUtcNow();
+        var count = await waiting.CountAsync(cancellationToken);
+        return count == 0 ? MenuCount.None : new MenuCount(count, await waiting.AnyAsync(a => a.DecidedAt == null && a.DecisionPausedAt == null && a.DecisionDueAt != null && a.DecisionDueAt < now, cancellationToken));
+    }
+
+    private async Task<MenuCount> WaitingTripsAsync(string actor, List<string> held, bool any, CancellationToken cancellationToken)
+    {
+        if (access.Decidable().Count == 0 || !(any || held.Contains(Roles.Officer)))
+        {
+            return MenuCount.None;
+        }
+
+        var session = unitOfWork.Session;
+        var zone = ((await settings.GetAsync(cancellationToken)).Body.CaseHandling ?? new Settings.CaseHandlingSettings()).Zone;
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(timeProvider.GetUtcNow(), zone).DateTime);
+        var tasks = session.Query<ReviewTask>();
+        var cases = access.DecidableOf(session.Query<DestinationApplication>());
+        return new MenuCount(await session.Query<TripCheck>().CountAsync(c => c.Status == TripCheckStatus.AwaitingOfficer && c.ArrivalDate >= today
+            && cases.Any(a => a.Id == c.ApplicationId)
+            && !tasks.Any(t => t.ApplicationId == c.ApplicationId && t.Status == ReviewTaskStatus.Claimed && t.ClaimedBy != actor), cancellationToken), false);
     }
 
     /// <summary>Whether "Claim next" has a case to give this person; the queue shows the button only then (Ahmad, 25 December 2026).</summary>

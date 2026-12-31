@@ -1,3 +1,5 @@
+using NHibernate.Linq;
+using Vnti.Core.Domain.Entities;
 using Vnti.Core.Services.Messaging;
 using Vnti.Infra.Messaging;
 using Vnti.Infra.NHibernate;
@@ -20,7 +22,23 @@ public sealed class SvcCountryProfile(UnitOfWork unitOfWork, NodeSettings node, 
             applications.AcceptNonMemberNationals, null, applications.ReapplyAfterDays, programme.TravellerPortalUrl,
             applications.AcceptPartiallyVerified, applications.TrustOtherConfirmations,
             applications.MinimumAge, applications.MinimumPassportValidityMonths, applications.ChipPassportRequired, applications.ClearanceWindowHours,
-            applications.WithheldDocuments?.Select(b => b.Encoded).Distinct(StringComparer.Ordinal).ToList(), colours, title);
+            applications.WithheldDocuments?.Select(b => b.Encoded).Distinct(StringComparer.Ordinal).ToList(), colours, title,
+            await CitiesAsync(cancellationToken));
+    }
+
+    /// <summary>ADR-098: the cities in force now. A change of the list publishes the profile again (SvcCountryLookups).</summary>
+    private async Task<List<CityV1>> CitiesAsync(CancellationToken cancellationToken)
+    {
+        var session = unitOfWork.Session;
+        var now = timeProvider.GetUtcNow();
+        var lookup = await session.Query<CountryLookup>().Where(l => l.Code == Workflow.SvcCountryLookups.Cities).SingleOrDefaultAsync(cancellationToken);
+        return lookup is null
+            ? []
+            : (await session.Query<CountryLookupItem>().Where(i => i.LookupId == lookup.Id).ToListAsync(cancellationToken))
+                .Where(i => Workflow.SvcCountryLookups.IsActive(i, now))
+                .OrderBy(i => i.SortIndex).ThenBy(i => i.Code, StringComparer.Ordinal)
+                .Select(i => new CityV1(i.Code, Workflow.SvcCountryLookups.Label(i)))
+                .ToList();
     }
 
     /// <summary>Sends the profile to every home service; <paramref name="body"/> is a settings version activated in this transaction.</summary>

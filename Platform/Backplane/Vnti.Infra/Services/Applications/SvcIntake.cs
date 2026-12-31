@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using NHibernate.Linq;
 using Vnti.Core.Domain.Entities;
 using Vnti.Core.Domain.Enums;
+using Vnti.Core.Services.Applications;
 using Vnti.Core.Services.Catalogue;
 using Vnti.Core.Services.Financial;
 using Vnti.Core.Services.Messaging;
@@ -279,7 +280,7 @@ public sealed class SvcIntake(
         // FR-PAY-014: the decision target runs from the start of assessment (from payment when the fee comes first).
         if (definition.Targets?.For(application.Expedited) is { } hours)
         {
-            application.DecisionDueAt = now.AddHours(hours);
+            DecisionClock.Start(application, now, hours);
         }
 
         await workflow.StartAsync(application, product, cancellationToken);

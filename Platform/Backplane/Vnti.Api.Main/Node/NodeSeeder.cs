@@ -96,6 +96,7 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
         // ADR-050: the country's seed files from Vnti.Admin/Data/Seeds, each part applied once and recorded with its checksum.
         foreach (var file in SeedFiles.CountryPacks(SeedFiles.Folder, node.CountryValue))
         {
+            var fresh = !await unitOfWork.Session.Query<SeedHistory>().AnyAsync(h => h.FileName == file.FileName, cancellationToken);
             // ADR-069: the demo risk matrices first, so the products' risk steps can name them when they are submitted.
             if (options.SampleProducts || options.CountryPack)
             {
@@ -116,6 +117,20 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
             if (options.CountryPack)
             {
                 await ApplyOnceAsync(unitOfWork, file, "pack", () => SeedPackAsync(services, unitOfWork, file.Path, logger, cancellationToken), cancellationToken);
+            }
+
+            if (options.SampleProducts || options.CountryPack)
+            {
+                await RefreshProductsAsync(services, unitOfWork, file, fresh, cancellationToken);
+            }
+        }
+
+        // ADR-098: lookups added later (the cities) have their own files, so a stack that applied its country pack before gets them too.
+        if (options.SampleProducts || options.CountryPack)
+        {
+            foreach (var file in SeedFiles.Of(SeedFiles.Folder, SeedFiles.Lookups, node.CountryValue))
+            {
+                await ApplyOnceAsync(unitOfWork, file, "lookups", () => SeedLookupFileAsync(services, unitOfWork, file.Path, cancellationToken), cancellationToken);
             }
         }
 
@@ -141,7 +156,7 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
         var applied = await unitOfWork.Session.Query<SeedHistory>().SingleOrDefaultAsync(h => h.FileName == file.FileName && h.Part == part, cancellationToken);
         if (applied is not null)
         {
-            if (applied.Checksum != checksum)
+            if (applied.Checksum != checksum && part is not ("sample" or "pack"))
             {
                 logger.LogWarning("Seed file {File} ({Part}) changed after it was applied on {AppliedAt}; it is not applied again. Add a new stamped file for the change.", file.FileName, part, applied.AppliedAt);
             }
@@ -151,6 +166,68 @@ public sealed class NodeSeeder(IServiceScopeFactory scopes, SeedOptions options,
 
         await apply();
         await unitOfWork.Session.SaveAsync(SeedHistory.Create(Guid.CreateVersion7(), file.FileName, part, checksum, "seed", DateTimeOffset.UtcNow), cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// ADR-098: when the products of a country pack changed since this stack applied it, publishes them as new versions, so a
+    /// running demo gets the change without a reset. Only products nobody else touched: the version in force was written by the
+    /// seed and there is no newer one.
+    /// </summary>
+    private async Task RefreshProductsAsync(IServiceProvider services, UnitOfWork unitOfWork, SeedFiles.SeedFile file, bool fresh, CancellationToken cancellationToken)
+    {
+        const string part = "products";
+        var checksum = SeedFiles.Checksum(file.Path);
+        var applied = await unitOfWork.Session.Query<SeedHistory>().SingleOrDefaultAsync(h => h.FileName == file.FileName && h.Part == part, cancellationToken);
+        if (applied?.Checksum == checksum)
+        {
+            return;
+        }
+
+        if (!fresh)
+        {
+            using var document = JsonDocument.Parse(await File.ReadAllTextAsync(file.Path, cancellationToken));
+            var root = document.RootElement;
+            var seeded = new List<JsonElement> { root };
+            if (root.TryGetProperty("pack", out var pack) && pack.TryGetProperty("products", out var more))
+            {
+                seeded.AddRange(more.EnumerateArray());
+            }
+
+            var products = services.GetRequiredService<SvcProducts>();
+            foreach (var product in seeded)
+            {
+                var code = product.GetProperty("productCode").GetString()!;
+                var latest = await unitOfWork.Session.Query<ProductVersion>().Where(p => p.ProductCode == code).OrderByDescending(p => p.VersionNumber).FirstOrDefaultAsync(cancellationToken);
+                var definition = ProductDefinition.Parse(product.GetProperty("definition").GetRawText()).ToJson();
+                if (latest is not { Status: ProductVersionStatus.Published, CreatedBy: "seed" } || ProductDefinition.Parse(latest.DesignJson ?? latest.DefinitionJson).ToJson() == definition)
+                {
+                    continue;
+                }
+
+                var draft = await products.CreateDraftAsync(code, latest.Name, definition, "seed", cancellationToken);
+                await products.RequestPublicationAsync(draft.Id, "seed:submitter", "Changed in the demo setup", cancellationToken);
+                await products.ApprovePublicationAsync(draft.Id, "seed:approver", cancellationToken);
+                logger.LogInformation("Seed file {File} changed: version {Version} of {ProductCode} published", file.FileName, draft.VersionNumber, code);
+            }
+        }
+
+        if (applied is not null)
+        {
+            await unitOfWork.Session.DeleteAsync(applied, cancellationToken);
+            await unitOfWork.Session.FlushAsync(cancellationToken);
+        }
+
+        await unitOfWork.Session.SaveAsync(SeedHistory.Create(Guid.CreateVersion7(), file.FileName, part, checksum, "seed", DateTimeOffset.UtcNow), cancellationToken);
+        await unitOfWork.CommitAsync(cancellationToken);
+    }
+
+    /// <summary>ADR-098: the lookups of a file of their own; one the country has already is left as it is.</summary>
+    private static async Task SeedLookupFileAsync(IServiceProvider services, UnitOfWork unitOfWork, string path, CancellationToken cancellationToken)
+    {
+        using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, cancellationToken));
+        var entries = document.RootElement.GetProperty("lookups").Deserialize<List<LookupPackageEntry>>(ProductDefinition.JsonOptions)!;
+        await services.GetRequiredService<SvcCountryLookups>().ImportAsync(new LookupImportInput(new LookupPackage(LookupPackage.CurrentFormat, string.Empty, DateTimeOffset.UtcNow, entries), Overwrite: false), "seed", cancellationToken);
         await unitOfWork.CommitAsync(cancellationToken);
     }
 

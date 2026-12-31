@@ -1,0 +1,145 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "albina",
+          "label": {
+            "en": "Albina",
+            "ar": "ألبينا"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "brokopondo",
+          "label": {
+            "en": "Brokopondo",
+            "ar": "بروكوبوندو"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "brownsweg",
+          "label": {
+            "en": "Brownsweg",
+            "ar": "براونسفيغ"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "groningen",
+          "label": {
+            "en": "Groningen",
+            "ar": "خرونينغن"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lelydorp",
+          "label": {
+            "en": "Lelydorp",
+            "ar": "ليليدورب"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "marienburg",
+          "label": {
+            "en": "Mariënburg",
+            "ar": "ماريينبورغ"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "moengo",
+          "label": {
+            "en": "Moengo",
+            "ar": "موينغو"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "nieuw-amsterdam",
+          "label": {
+            "en": "Nieuw Amsterdam",
+            "ar": "نيو أمستردام"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "nieuw-nickerie",
+          "label": {
+            "en": "Nieuw Nickerie",
+            "ar": "نيو نيكيري"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "onverwacht",
+          "label": {
+            "en": "Onverwacht",
+            "ar": "أونفرواخت"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "paramaribo",
+          "label": {
+            "en": "Paramaribo",
+            "ar": "باراماريبو"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "totness",
+          "label": {
+            "en": "Totness",
+            "ar": "توتنس"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "wageningen",
+          "label": {
+            "en": "Wageningen",
+            "ar": "فاخينينغن"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

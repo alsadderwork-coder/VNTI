@@ -32,12 +32,16 @@ public static class TripClearanceStates
 
     /// <summary>ADR-093: the passport was replaced after the traveller asked; clearance must be asked again.</summary>
     public const string PassportChanged = "PassportChanged";
-    public static readonly IReadOnlyList<string> All = [Checking, Clear, ActionNeeded, NoAnswerInTime, WaitingEntryRight, NeedsOfficer, PassportChanged];
+
+    /// <summary>ADR-098: the traveller cancelled the trip; listed only when asked for.</summary>
+    public const string Cancelled = "Cancelled";
+    public static readonly IReadOnlyList<string> All = [Checking, Clear, ActionNeeded, NoAnswerInTime, WaitingEntryRight, NeedsOfficer, PassportChanged, Cancelled];
 
     public static string Of(TripCheckStatus status, DateOnly arrival, DateOnly today, string? reasons = null) => status switch
     {
         TripCheckStatus.Clear => Clear,
         TripCheckStatus.ActionNeeded => reasons == TripChecks.DocumentReplaced ? PassportChanged : ActionNeeded,
+        TripCheckStatus.Cancelled => Cancelled,
         TripCheckStatus.AwaitingOfficer when arrival >= today => NeedsOfficer,
         _ => arrival < today ? NoAnswerInTime : Checking,
     };
@@ -47,6 +51,7 @@ public static class TripClearanceStates
         TripStatus.Clear => Clear,
         TripStatus.ActionNeeded => reasons == TripChecks.DocumentReplaced ? PassportChanged : ActionNeeded,
         TripStatus.WaitingEntryRight => WaitingEntryRight,
+        TripStatus.Cancelled => Cancelled,
         _ => arrival < today ? NoAnswerInTime : Checking,
     };
 
@@ -92,6 +97,7 @@ public sealed class SvcTripClearances(UnitOfWork unitOfWork, SvcAudit audit, Svc
         query = waitingFirst
             ? query.Where(c => (c.ArrivalDate >= first && c.ArrivalDate <= last) || (c.Status == TripCheckStatus.AwaitingOfficer && c.ArrivalDate >= today))
             : query.Where(c => c.ArrivalDate >= first && c.ArrivalDate <= last);
+        query = status == TripClearanceStates.Cancelled ? query.Where(c => c.Status == TripCheckStatus.Cancelled) : query.Where(c => c.Status != TripCheckStatus.Cancelled);
         query = status switch
         {
             TripClearanceStates.WaitingEntryRight => query.Where(_ => false),

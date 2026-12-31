@@ -179,13 +179,47 @@ public sealed partial class SvcProfile(
         var traveller = await GetTravellerAsync(accountId, cancellationToken);
         if (contact is not null)
         {
-            contact = ValidContact(contact);
+            contact = await ValidContactAsync(contact, ReadContact(traveller), cancellationToken);
         }
 
         traveller.ContactProtected = contact is null ? null : protector.Protect(System.Text.Json.JsonSerializer.Serialize(contact, Outbox.JsonOptions));
         traveller.UpdatedAt = timeProvider.GetUtcNow();
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(accountId.ToString(), contact is null ? "profile.contact-removed" : "profile.contact-updated", AuditOutcomes.Succeeded, home.Country, TargetType: nameof(Traveller), TargetId: traveller.Id.ToString()), cancellationToken);
         return contact;
+    }
+
+    /// <summary>The address as it is kept (ADR-098): the city from the list of its country where there is one. <paramref name="saved"/> stays valid as it is until its city changes.</summary>
+    public async Task<ContactDetailsV1> ValidContactAsync(ContactDetailsV1 contact, ContactDetailsV1? saved, CancellationToken cancellationToken)
+    {
+        var valid = ValidContact(contact);
+        return WithCity(valid, (await catalogue.CitiesAsync(cancellationToken)).GetValueOrDefault(valid.Country), saved);
+    }
+
+    public static ContactDetailsV1 WithCity(ContactDetailsV1 contact, IReadOnlyList<CityV1>? cities, ContactDetailsV1? saved)
+    {
+        if (cities is not { Count: > 0 })
+        {
+            return contact with { CityCode = null, CityNotListed = false };
+        }
+
+        if (contact.CityCode is { Length: > 0 } code && cities.FirstOrDefault(c => c.Code == code) is { } chosen)
+        {
+            return contact with { City = chosen.Name.For(null), CityCode = chosen.Code, CityNotListed = false };
+        }
+
+        if (string.IsNullOrEmpty(contact.CityCode) && cities.FirstOrDefault(c => c.Name.Values.Contains(contact.City, StringComparer.OrdinalIgnoreCase)) is { } named)
+        {
+            return contact with { City = named.Name.For(null), CityCode = named.Code, CityNotListed = false };
+        }
+
+        if (saved is not null && saved.Country == contact.Country && saved.City == contact.City)
+        {
+            return contact with { CityCode = saved.CityCode, CityNotListed = saved.CityNotListed || contact.CityNotListed };
+        }
+
+        return contact.CityNotListed
+            ? contact with { CityCode = null }
+            : throw ServiceProblemException.Invalid("city", "choose the city from the list, or say that it is not in the list and type it");
     }
 
     public static ContactDetailsV1 ValidContact(ContactDetailsV1 contact)
@@ -214,7 +248,8 @@ public sealed partial class SvcProfile(
         }
 
         return new ContactDetailsV1(Clean(contact.AddressLine1, 120, "addressLine1", true)!, Clean(contact.AddressLine2, 120, "addressLine2", false), Clean(contact.City, 80, "city", true)!,
-            Clean(contact.Region, 80, "region", false), Clean(contact.PostalCode, 20, "postalCode", false), country, phone);
+            Clean(contact.Region, 80, "region", false), Clean(contact.PostalCode, 20, "postalCode", false), country, phone,
+            contact.CityCode?.Trim(), contact.CityNotListed);
     }
 
     public async Task<IReadOnlyList<NameView>> ReadNamesAsync(Guid travellerId, CancellationToken cancellationToken) =>

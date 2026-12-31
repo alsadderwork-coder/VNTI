@@ -64,6 +64,7 @@ public sealed class SvcCaseStatus(UnitOfWork unitOfWork, SvcAudit audit, FieldPr
         var now = timeProvider.GetUtcNow();
         application.Status = to;
         application.UpdatedAt = now;
+        DecisionClock.StatusChanged(application, from, to, now);
         if (ApplicationLifecycle.IsFinal(to))
         {
             application.DecidedAt = now;

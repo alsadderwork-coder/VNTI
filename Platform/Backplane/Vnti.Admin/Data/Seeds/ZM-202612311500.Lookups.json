@@ -1,0 +1,175 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "chililabombwe",
+          "label": {
+            "en": "Chililabombwe",
+            "ar": "تشيليلابومبوي"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "chingola",
+          "label": {
+            "en": "Chingola",
+            "ar": "تشينغولا"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "chipata",
+          "label": {
+            "en": "Chipata",
+            "ar": "تشيباتا"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "choma",
+          "label": {
+            "en": "Choma",
+            "ar": "تشوما"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kabwe",
+          "label": {
+            "en": "Kabwe",
+            "ar": "كابوي"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kafue",
+          "label": {
+            "en": "Kafue",
+            "ar": "كافوي"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kalulushi",
+          "label": {
+            "en": "Kalulushi",
+            "ar": "كالولوشي"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kasama",
+          "label": {
+            "en": "Kasama",
+            "ar": "كاساما"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "kitwe",
+          "label": {
+            "en": "Kitwe",
+            "ar": "كيتوي"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "livingstone",
+          "label": {
+            "en": "Livingstone",
+            "ar": "ليفينغستون"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "luanshya",
+          "label": {
+            "en": "Luanshya",
+            "ar": "لوانشيا"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lusaka",
+          "label": {
+            "en": "Lusaka",
+            "ar": "لوساكا"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mazabuka",
+          "label": {
+            "en": "Mazabuka",
+            "ar": "مازابوكا"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mongu",
+          "label": {
+            "en": "Mongu",
+            "ar": "مونغو"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mufulira",
+          "label": {
+            "en": "Mufulira",
+            "ar": "موفوليرا"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ndola",
+          "label": {
+            "en": "Ndola",
+            "ar": "ندولا"
+          },
+          "sortIndex": 15,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

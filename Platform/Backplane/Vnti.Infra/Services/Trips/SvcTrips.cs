@@ -362,8 +362,25 @@ public sealed class SvcTrips(UnitOfWork vault, SvcAudit vaultAudit, SvcProfile p
             throw ServiceProblemException.NotFound("trip");
         }
 
+        if (trip.Status == TripStatus.Cancelled)
+        {
+            return;
+        }
+
+        var now = timeProvider.GetUtcNow();
+        if (trip.ArrivalDate < EarliestToday(now))
+        {
+            throw ServiceProblemException.Conflict("trip-past", "a trip that is over stays in your list");
+        }
+
+        // ADR-098: a trip that still waited for its entry right was never sent; any other one is known to the destination.
+        if (trip.Status != TripStatus.WaitingEntryRight && trip.Reasons is not (TripChecks.EntryRightLate or TripChecks.EntryRightRefused))
+        {
+            await vault.Session.EnqueueAsync(Deployments.Node(trip.Destination), MessageTypes.TripCancelled, MessagePurposes.PreTravelCheck, trip.DraftId.ToString(), new TripCancelledV1(trip.DraftId, trip.Id, now), now, cancellationToken);
+        }
+
         trip.Status = TripStatus.Cancelled;
-        trip.UpdatedAt = timeProvider.GetUtcNow();
+        trip.UpdatedAt = now;
         await vaultAudit.AppendAsync(vault.Session, new AuditEntry(traveller.AccountId.ToString(), "trip.cancelled", AuditOutcomes.Succeeded, TargetType: nameof(TravellerTrip), TargetId: trip.Id.ToString(), Purpose: MessagePurposes.PreTravelCheck), cancellationToken);
     }
 

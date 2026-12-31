@@ -1,0 +1,165 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "ajloun",
+          "label": {
+            "en": "Ajloun",
+            "ar": "عجلون"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "al-jubaiha",
+          "label": {
+            "en": "Al-Jubaiha",
+            "ar": "الجبيهة"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "amman",
+          "label": {
+            "en": "Amman",
+            "ar": "عمّان"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "aqaba",
+          "label": {
+            "en": "Aqaba",
+            "ar": "العقبة"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ar-ramtha",
+          "label": {
+            "en": "Ar-Ramtha",
+            "ar": "الرمثا"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "as-salt",
+          "label": {
+            "en": "As-Salt",
+            "ar": "السلط"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "irbid",
+          "label": {
+            "en": "Irbid",
+            "ar": "إربد"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "jerash",
+          "label": {
+            "en": "Jerash",
+            "ar": "جرش"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "maan",
+          "label": {
+            "en": "Ma'an",
+            "ar": "معان"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "madaba",
+          "label": {
+            "en": "Madaba",
+            "ar": "مادبا"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "mafraq",
+          "label": {
+            "en": "Mafraq",
+            "ar": "المفرق"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "russeifa",
+          "label": {
+            "en": "Russeifa",
+            "ar": "الرصيفة"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "sahab",
+          "label": {
+            "en": "Sahab",
+            "ar": "سحاب"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "wadi-as-sir",
+          "label": {
+            "en": "Wadi as-Sir",
+            "ar": "وادي السير"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "zarqa",
+          "label": {
+            "en": "Zarqa",
+            "ar": "الزرقاء"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

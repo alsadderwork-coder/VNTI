@@ -15,13 +15,15 @@ public sealed record SharedContent(
     IReadOnlyList<SharedStep>? Steps,
     IReadOnlyList<SharedQuestion>? Questions,
     IReadOnlyList<SharedNotice>? Notices,
-    JsonElement? PotentialCountries)
+    JsonElement? PotentialCountries,
+    SharedTerms? Terms = null)
 {
     public const string DefaultLanguage = "en";
     public const int MaxSteps = 8;
     public const int MaxQuestions = 30;
     public const int MaxNotices = 5;
     public const int MaxLanguages = 12;
+    public const int MaxTermsLength = 40_000;
     public const int MaxPotentialCountriesBytes = 512 * 1024;
 
     /// <summary>The section names a country may hide (Home:SharedContent:HiddenSections).</summary>
@@ -82,8 +84,24 @@ public sealed record SharedContent(
             }
         }
 
+        if (Terms is not null)
+        {
+            Text(problems, "Terms", Terms.Text, MaxTermsLength, required: true);
+        }
+
         return problems;
     }
+
+    /// <summary>
+    /// ADR-098: the content ready to publish as <paramref name="version"/>: its terms keep the version they were first
+    /// published with until their text changes, so travellers agree again only to a changed text.
+    /// </summary>
+    public SharedContent Numbered(SharedContent? published, int version) =>
+        Terms is null ? this
+        : this with { Terms = Terms with { Version = published?.Terms is { } before && Same(before.Text, Terms.Text) ? before.Version : version } };
+
+    private static bool Same(IReadOnlyDictionary<string, string>? a, IReadOnlyDictionary<string, string>? b) =>
+        (a?.Count ?? 0) == (b?.Count ?? 0) && (a ?? new Dictionary<string, string>()).All(t => b!.GetValueOrDefault(t.Key) == t.Value);
 
     /// <summary>The content without the sections a country hides.</summary>
     public SharedContent Without(IEnumerable<string> hidden)
@@ -94,7 +112,8 @@ public sealed record SharedContent(
             set.Contains("steps") ? [] : Steps,
             set.Contains("questions") ? [] : Questions,
             set.Contains("notices") ? [] : Notices,
-            set.Contains("potentialCountries") ? null : PotentialCountries);
+            set.Contains("potentialCountries") ? null : PotentialCountries,
+            Terms);
     }
 
     private static void Count(List<string> problems, string name, int count, int max)
@@ -150,6 +169,10 @@ public sealed record SharedHero(IReadOnlyDictionary<string, string>? Title, IRea
 public sealed record SharedStep(IReadOnlyDictionary<string, string>? Title, IReadOnlyDictionary<string, string>? Text);
 
 public sealed record SharedQuestion(IReadOnlyDictionary<string, string>? Question, IReadOnlyDictionary<string, string>? Answer);
+
+/// <summary>ADR-098: the terms a traveller agrees to with an application: plain text, an empty line between paragraphs, "## " before a heading.</summary>
+/// <param name="Version">The content version this text was first published with; set when it is published.</param>
+public sealed record SharedTerms(IReadOnlyDictionary<string, string>? Text, int Version = 0);
 
 /// <param name="Level">info or warning.</param>
 public sealed record SharedNotice(IReadOnlyDictionary<string, string>? Title, IReadOnlyDictionary<string, string>? Text, string Level = "info");

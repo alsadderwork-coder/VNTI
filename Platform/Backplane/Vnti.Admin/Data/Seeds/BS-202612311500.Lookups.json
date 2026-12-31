@@ -1,0 +1,175 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "alice-town",
+          "label": {
+            "en": "Alice Town",
+            "ar": "أليس تاون"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "andros-town",
+          "label": {
+            "en": "Andros Town",
+            "ar": "أندروس تاون"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "arthurs-town",
+          "label": {
+            "en": "Arthur's Town",
+            "ar": "آرثرز تاون"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "clarence-town",
+          "label": {
+            "en": "Clarence Town",
+            "ar": "كلارنس تاون"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "cockburn-town",
+          "label": {
+            "en": "Cockburn Town",
+            "ar": "كوكبيرن تاون"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "coopers-town",
+          "label": {
+            "en": "Cooper's Town",
+            "ar": "كوبرز تاون"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "dunmore-town",
+          "label": {
+            "en": "Dunmore Town",
+            "ar": "دنمور تاون"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "freeport",
+          "label": {
+            "en": "Freeport",
+            "ar": "فريبورت"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "george-town",
+          "label": {
+            "en": "George Town",
+            "ar": "جورج تاون"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "high-rock",
+          "label": {
+            "en": "High Rock",
+            "ar": "هاي روك"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lucaya",
+          "label": {
+            "en": "Lucaya",
+            "ar": "لوكايا"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "marsh-harbour",
+          "label": {
+            "en": "Marsh Harbour",
+            "ar": "مارش هاربور"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "nassau",
+          "label": {
+            "en": "Nassau",
+            "ar": "ناساو"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "san-andros",
+          "label": {
+            "en": "San Andros",
+            "ar": "سان أندروس"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "spanish-wells",
+          "label": {
+            "en": "Spanish Wells",
+            "ar": "سبانيش ويلز"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "west-end",
+          "label": {
+            "en": "West End",
+            "ar": "ويست إند"
+          },
+          "sortIndex": 15,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

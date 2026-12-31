@@ -46,6 +46,17 @@ public class DestinationApplication : ISearchable
     /// <summary>Decision target for this tier, set when the fee is paid (FR-PAY-014); null when the product sets none.</summary>
     public virtual DateTimeOffset? DecisionDueAt { get; set; }
 
+    /// <summary>ADR-098: when the last quarter of the time to decide begins; the case is shown in orange and the staff are told.</summary>
+    public virtual DateTimeOffset? DecisionWarnAt { get; set; }
+
+    /// <summary>ADR-098: since when the time to decide stands still, because the traveller has to answer; null: it runs.</summary>
+    public virtual DateTimeOffset? DecisionPausedAt { get; set; }
+
+    /// <summary>ADR-098: the staff were told that the last quarter began, and that the case is late.</summary>
+    public virtual DateTimeOffset? DecisionWarnedAt { get; set; }
+
+    public virtual DateTimeOffset? DecisionLateToldAt { get; set; }
+
     /// <summary>Set when the retention policy removed the case content (FR-AUD-004); the decision record stays.</summary>
     public virtual DateTimeOffset? ContentRedactedAt { get; set; }
 

@@ -56,6 +56,16 @@ public sealed class CatalogueCache(IFusionCache cache, ISessionFactory home)
                 .ToList();
         }, Options, cancellationToken);
 
+    /// <summary>ADR-098: the version of the terms in the operator's content; 0: none published, the portal and the app show their demo text.</summary>
+    public ValueTask<int> TermsVersionAsync(CancellationToken cancellationToken) =>
+        cache.GetOrSetAsync<int>(CacheKeys.TermsVersion, async (_, ct) =>
+        {
+            using var session = home.OpenStatelessSession();
+            return await session.Query<SharedContentCopy>().Where(c => c.Id == 1).Select(c => c.BodyJson).FirstOrDefaultAsync(ct) is { } body ? Core.Services.Operator.SharedContent.Parse(body).Terms?.Version ?? 0 : 0;
+        }, Options, cancellationToken);
+
+    public ValueTask InvalidateTermsAsync(CancellationToken cancellationToken) => cache.RemoveAsync(CacheKeys.TermsVersion, token: cancellationToken);
+
     public ValueTask InvalidateCatalogueAsync(CancellationToken cancellationToken) => cache.RemoveAsync(CacheKeys.CurrentCatalogue, token: cancellationToken);
 
     public ValueTask InvalidateProfilesAsync(CancellationToken cancellationToken) => cache.RemoveAsync(CacheKeys.CountryProfiles, token: cancellationToken);
@@ -168,6 +178,8 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         entry.SidebarColour = Colour(profile.Colours?.Sidebar);
         entry.PortalTitle = PortalTitle(profile.Title?.En);
         entry.PortalTitleAr = PortalTitle(profile.Title?.Ar);
+        var cities = (profile.Cities ?? []).Where(c => c.Code is { Length: > 0 and <= 40 } && c.Name is { Count: > 0 }).DistinctBy(c => c.Code, StringComparer.Ordinal).Take(Lookup.MaxOptions).ToList();
+        entry.CitiesJson = cities.Count == 0 ? null : JsonSerializer.Serialize(cities, Outbox.JsonOptions);
 
         // The value ends up in a style attribute of the portal: only #rrggbb is kept.
         static string? Colour(string? value) => value is { Length: 7 } && value[0] == '#' && value.Skip(1).All(char.IsAsciiHexDigit) ? value.ToLowerInvariant() : null;
@@ -182,7 +194,10 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
             e.AcceptsPartiallyVerified, e.TrustsOtherConfirmations, e.MinimumAge, e.MinimumPassportValidityMonths, e.ChipPassportRequired, e.ClearanceWindowHours,
             e.WithheldDocuments?.Split(',', StringSplitOptions.RemoveEmptyEntries),
             (e.PrimaryColour ?? e.AccentColour ?? e.SidebarColour) is null ? null : new CountryColoursV1(e.PrimaryColour, e.AccentColour, e.SidebarColour),
-            (e.PortalTitle ?? e.PortalTitleAr) is null ? null : new CountryTitleV1(e.PortalTitle, e.PortalTitleAr));
+            (e.PortalTitle ?? e.PortalTitleAr) is null ? null : new CountryTitleV1(e.PortalTitle, e.PortalTitleAr),
+            e.CitiesJson is null ? null : JsonSerializer.Deserialize<List<CityV1>>(e.CitiesJson, Outbox.JsonOptions));
+
+    public async Task<int> TermsVersionAsync(CancellationToken cancellationToken) => await cache.TermsVersionAsync(cancellationToken);
 
     /// <summary>A country's published profile, or null when it has not published one.</summary>
     public async Task<CountryProfileV1?> ProfileAsync(string country, CancellationToken cancellationToken) =>
@@ -193,6 +208,11 @@ public sealed class SvcCatalogue(UnitOfWork home, CatalogueCache cache)
         (await cache.CurrentAsync(cancellationToken)).Where(e => e.Destination == country && e.Publication.Kind == ProductKinds.HomeApproval).OrderBy(e => e.ProductCode, StringComparer.Ordinal).FirstOrDefault();
 
     public async Task<IReadOnlyList<CountryProfileV1>> CountryProfilesAsync(CancellationToken cancellationToken) => await cache.ProfilesAsync(cancellationToken);
+
+    /// <summary>ADR-098: the cities each member keeps for the address form, by its ICAO alpha-3 code. A country without a list is left out.</summary>
+    public async Task<IReadOnlyDictionary<string, IReadOnlyList<CityV1>>> CitiesAsync(CancellationToken cancellationToken) =>
+        (await cache.ProfilesAsync(cancellationToken)).Where(p => p.NationalityCode is not null && p.Cities is { Count: > 0 })
+            .GroupBy(p => p.NationalityCode!, StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.First().Cities!, StringComparer.Ordinal);
 
     /// <summary>A country that has not published a profile takes applications (the pilot default before ADR-028).</summary>
     public async Task<bool> TakesApplicationsAsync(string country, CancellationToken cancellationToken) =>

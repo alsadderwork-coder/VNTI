@@ -67,6 +67,9 @@ public static class MessageTypes
     /// <summary>Home to destination node: the traveller declared a trip under this application (ADR-041).</summary>
     public const string TripDeclared = "Trip.Declared.v1";
 
+    /// <summary>Home to destination node: the traveller cancelled a trip that was sent for clearance (ADR-098).</summary>
+    public const string TripCancelled = "Trip.Cancelled.v1";
+
     /// <summary>Destination node to home: the pre-travel check's answer.</summary>
     public const string TripCheckResult = "Trip.CheckResult.v1";
 
@@ -231,7 +234,10 @@ public sealed record PrepaidV1(string Collector, string Reference, decimal Amoun
 public sealed record EmployerV1(string Organisation, string Role, string Country, string? RegistrationNumber, string? Status = null);
 
 /// <summary>ADR-051 decision 6: the traveller's postal address and phone, sent only where a service asks for them.</summary>
-public sealed record ContactDetailsV1(string AddressLine1, string? AddressLine2, string City, string? Region, string? PostalCode, string Country, string Phone);
+/// <param name="CityCode">ADR-098: the city's code in the list its country publishes; <paramref name="City"/> is then the list's name. Null: typed.</param>
+/// <param name="CityNotListed">ADR-098: the traveller said the city is not in the country's list and typed it.</param>
+public sealed record ContactDetailsV1(string AddressLine1, string? AddressLine2, string City, string? Region, string? PostalCode, string Country, string Phone,
+    string? CityCode = null, bool CityNotListed = false);
 
 /// <summary>
 /// OP item 25 (replaces the home-country attestation of ADR-028): the country that approved this application first,
@@ -369,6 +375,9 @@ public sealed record FirstEntryRecordedV1(Guid DraftId, string Country, DateTime
 public sealed record TripDeclaredV1(Guid DraftId, Guid TripId, string Mode, string? Carrier, string? ServiceNumber, DateOnly ArrivalDate,
     DateOnly? DepartureDate = null, string? Purpose = null, int? StayDays = null, bool IdentityRechecked = false, AttachmentV1? Photo = null,
     DateTimeOffset? PassportConfirmedAt = null);
+
+/// <summary>Home to destination node (ADR-098): the traveller is not making this trip.</summary>
+public sealed record TripCancelledV1(Guid DraftId, Guid TripId, DateTimeOffset CancelledAt);
 
 /// <summary>Destination node to home (ADR-041 decision 6): clear or actionNeeded, with reason codes. Never a guarantee of entry.</summary>
 public sealed record TripCheckResultV1(Guid DraftId, Guid TripId, string Result, IReadOnlyList<string> Reasons, DateTimeOffset CheckedAt);
@@ -907,12 +916,16 @@ public static class ParticipationTiers
 /// <param name="ClearanceWindowHours">ADR-063: how many hours before departure trip clearance opens.</param>
 /// <param name="WithheldDocuments">ADR-063 (walkthrough item 12): as the hosting country, document types it does not send to a destination, as "CC:type".</param>
 /// <param name="Colours">Ahmad 24 December 2026: the country's own portal colours, so its traveller pages match its officer portal.</param>
+/// <param name="Cities">ADR-098: the active items of the country's lookup "cities"; empty when it keeps none, and an address there has a typed city.</param>
 /// <param name="Title">ADR-081: the name the country gave its portal, shown on its traveller pages and in the app.</param>
 public sealed record CountryProfileV1(string Country, string Participation, string? NationalityCode, string? FastTrackLanes, DateTimeOffset PublishedAt, IReadOnlyList<string>? LaneRecognition = null,
     bool AcceptsNonMemberNationals = true, string? Currency = null,
     int ReapplyAfterDays = 0, string? TravellerPortalUrl = null, bool AcceptsPartiallyVerified = true, bool TrustsOtherConfirmations = true,
     int MinimumAge = 18, int MinimumPassportValidityMonths = 6, bool ChipPassportRequired = false, int ClearanceWindowHours = 168,
-    IReadOnlyList<string>? WithheldDocuments = null, CountryColoursV1? Colours = null, CountryTitleV1? Title = null);
+    IReadOnlyList<string>? WithheldDocuments = null, CountryColoursV1? Colours = null, CountryTitleV1? Title = null, IReadOnlyList<CityV1>? Cities = null);
+
+/// <summary>ADR-098: one city of the list a country keeps in its lookup library, for the address form.</summary>
+public sealed record CityV1(string Code, LocalText Name);
 
 /// <summary>The colours a country set in its settings, each #rrggbb or null; the portals use its flag colours for a missing one.</summary>
 public sealed record CountryColoursV1(string? Primary, string? Accent, string? Sidebar);

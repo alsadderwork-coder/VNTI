@@ -14,7 +14,10 @@ public static partial class SeedFiles
     /// <summary>A country's demo products, settings and templates (the sample product and its pack).</summary>
     public const string CountryPack = "CountryPack";
 
-    public static readonly IReadOnlyList<string> Types = [CountryPack];
+    /// <summary>ADR-098: lookups for a country's library (cities), also applied to a stack whose country pack was applied before.</summary>
+    public const string Lookups = "Lookups";
+
+    public static readonly IReadOnlyList<string> Types = [CountryPack, Lookups];
 
     /// <summary>Where the files are copied next to a process that applies them.</summary>
     public static string Folder => Path.Combine(AppContext.BaseDirectory, "Data", "Seeds");
@@ -39,8 +42,11 @@ public static partial class SeedFiles
     }
 
     /// <summary>The country pack files of one country: their name is the ISO 3166-1 alpha-2 code.</summary>
-    public static IReadOnlyList<SeedFile> CountryPacks(string folder, string country) =>
-        List(folder, CountryPack).Where(f => string.Equals(f.Name, country, StringComparison.OrdinalIgnoreCase)).ToList();
+    public static IReadOnlyList<SeedFile> CountryPacks(string folder, string country) => Of(folder, CountryPack, country);
+
+    /// <summary>The files of <paramref name="type"/> named after one country.</summary>
+    public static IReadOnlyList<SeedFile> Of(string folder, string type, string country) =>
+        List(folder, type).Where(f => string.Equals(f.Name, country, StringComparison.OrdinalIgnoreCase)).ToList();
 
     /// <summary>Files in the folder whose name does not follow the pattern or whose type is unknown; they are never applied.</summary>
     public static IReadOnlyList<string> BadlyNamed(string folder) =>

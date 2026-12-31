@@ -1,0 +1,175 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "benoni",
+          "label": {
+            "en": "Benoni",
+            "ar": "بينوني"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "bloemfontein",
+          "label": {
+            "en": "Bloemfontein",
+            "ar": "بلومفونتين"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "boksburg",
+          "label": {
+            "en": "Boksburg",
+            "ar": "بوكسبورغ"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "cape-town",
+          "label": {
+            "en": "Cape Town",
+            "ar": "كيب تاون"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "durban",
+          "label": {
+            "en": "Durban",
+            "ar": "ديربان"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "east-london",
+          "label": {
+            "en": "East London",
+            "ar": "إيست لندن"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "gqeberha",
+          "label": {
+            "en": "Gqeberha (Port Elizabeth)",
+            "ar": "جكبيرها (بورت إليزابيث)"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "johannesburg",
+          "label": {
+            "en": "Johannesburg",
+            "ar": "جوهانسبرغ"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "krugersdorp",
+          "label": {
+            "en": "Krugersdorp",
+            "ar": "كروغرزدورب"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "newcastle",
+          "label": {
+            "en": "Newcastle",
+            "ar": "نيوكاسل"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "pietermaritzburg",
+          "label": {
+            "en": "Pietermaritzburg",
+            "ar": "بيترماريتسبورغ"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "pretoria",
+          "label": {
+            "en": "Pretoria",
+            "ar": "بريتوريا"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "soweto",
+          "label": {
+            "en": "Soweto",
+            "ar": "سويتو"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "tembisa",
+          "label": {
+            "en": "Tembisa",
+            "ar": "تمبيسا"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "vereeniging",
+          "label": {
+            "en": "Vereeniging",
+            "ar": "فيرينيغينغ"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "welkom",
+          "label": {
+            "en": "Welkom",
+            "ar": "ويلكوم"
+          },
+          "sortIndex": 15,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

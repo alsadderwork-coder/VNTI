@@ -11,7 +11,7 @@ namespace Vnti.Admin.Commands;
 /// </summary>
 public static class SeedCommand
 {
-    private static readonly string[] Parts = ["risk", "lookups", "blocks", "sample", "pack"];
+    private static readonly string[] Parts = ["risk", "lookups", "blocks", "sample", "pack", "products"];
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -23,14 +23,14 @@ public static class SeedCommand
 
         var folder = SeedFiles.Folder;
         var country = args.Length == 2 ? args[1].ToUpperInvariant() : null;
-        var files = SeedFiles.List(folder, SeedFiles.CountryPack).Where(f => country is null || string.Equals(f.Name, country, StringComparison.OrdinalIgnoreCase)).ToList();
+        var files = SeedFiles.Types.SelectMany(type => SeedFiles.List(folder, type)).Where(f => country is null || string.Equals(f.Name, country, StringComparison.OrdinalIgnoreCase)).ToList();
         var history = await HistoryAsync();
         foreach (var file in files)
         {
             var checksum = SeedFiles.Checksum(file.Path);
             var parts = history is null
                 ? "database not checked"
-                : string.Join(", ", Parts.Select(part => $"{part} {StatusOf(history, file.FileName, part, checksum)}"));
+                : string.Join(", ", (file.Type == SeedFiles.Lookups ? ["lookups"] : Parts).Select(part => $"{part} {StatusOf(history, file.FileName, part, checksum)}"));
             Console.WriteLine($"{file.FileName}  {checksum[..12]}  {parts}");
         }
 

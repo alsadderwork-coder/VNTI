@@ -19,6 +19,9 @@ public static class CacheKeys
     /// <summary>The newest profile of every participating country (ADR-028).</summary>
     public const string CountryProfiles = "catalogue:profiles";
 
+    /// <summary>ADR-098: the version of the terms travellers agree to now.</summary>
+    public const string TermsVersion = "shared-content:terms";
+
     public static string AdapterSetting(string adapterId) => $"adapter:{adapterId}";
 
     /// <summary>

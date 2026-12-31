@@ -1,0 +1,165 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "abengourou",
+          "label": {
+            "en": "Abengourou",
+            "ar": "أبينغورو"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "abidjan",
+          "label": {
+            "en": "Abidjan",
+            "ar": "أبيدجان"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "agboville",
+          "label": {
+            "en": "Agboville",
+            "ar": "أغبوفيل"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "anyama",
+          "label": {
+            "en": "Anyama",
+            "ar": "أنياما"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "bouake",
+          "label": {
+            "en": "Bouaké",
+            "ar": "بواكيه"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "dabou",
+          "label": {
+            "en": "Dabou",
+            "ar": "دابو"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "daloa",
+          "label": {
+            "en": "Daloa",
+            "ar": "دالوا"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "dimbokro",
+          "label": {
+            "en": "Dimbokro",
+            "ar": "ديمبوكرو"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "divo",
+          "label": {
+            "en": "Divo",
+            "ar": "ديفو"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "gagnoa",
+          "label": {
+            "en": "Gagnoa",
+            "ar": "غانيوا"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "grand-bassam",
+          "label": {
+            "en": "Grand-Bassam",
+            "ar": "غراند بسام"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "korhogo",
+          "label": {
+            "en": "Korhogo",
+            "ar": "كورهوغو"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "man",
+          "label": {
+            "en": "Man",
+            "ar": "مان"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "san-pedro",
+          "label": {
+            "en": "San-Pédro",
+            "ar": "سان بيدرو"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "yamoussoukro",
+          "label": {
+            "en": "Yamoussoukro",
+            "ar": "ياموسوكرو"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}

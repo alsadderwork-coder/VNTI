@@ -331,6 +331,7 @@ public static class DependencyRegister
         services.AddScoped<SvcWalletIssuance>();
         services.AddScoped<CaseAccess>();
         services.AddScoped<SvcCaseReview>();
+        services.AddScoped<SvcDecisionNotices>();
         services.AddScoped<SvcNodeReports>();
         services.AddScoped<SvcCrossBorder>();
         services.AddScoped<SvcCountryProfile>();
@@ -381,6 +382,7 @@ public static class DependencyRegister
         services.AddScoped<IMessageHandler, EmployerChangedHandler>();
         services.AddScoped<IMessageHandler, WalletResetHandler>();
         services.AddScoped<IMessageHandler, TripDeclaredHandler>();
+        services.AddScoped<IMessageHandler, TripCancelledHandler>();
         services.AddScoped<IMessageHandler, IssuerConsultationResultHandler>();
         return builder;
     }

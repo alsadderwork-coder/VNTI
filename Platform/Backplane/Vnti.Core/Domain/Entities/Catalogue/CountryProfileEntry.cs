@@ -57,6 +57,9 @@ public class CountryProfileEntry
 
     public virtual string? PortalTitleAr { get; set; }
 
+    /// <summary>ADR-098: the country's list of cities for the address form, as JSON; null: it keeps none.</summary>
+    public virtual string? CitiesJson { get; set; }
+
     protected CountryProfileEntry()
     {
     }

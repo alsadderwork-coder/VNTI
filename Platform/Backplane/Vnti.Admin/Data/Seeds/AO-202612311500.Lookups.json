@@ -1,0 +1,175 @@
+{
+  "about": "ADR-098: main cities for the address form of the demo, not a full or official list; the country keeps its own list under Workflow > Lookups. Which cities: GeoNames, CC BY 4.0, by population. Arabic names were added by hand and are not from an official source.",
+  "verifiedOn": "2026-12-31",
+  "lookups": [
+    {
+      "code": "cities",
+      "name": {
+        "en": "Cities",
+        "ar": "المدن"
+      },
+      "items": [
+        {
+          "code": "benguela",
+          "label": {
+            "en": "Benguela",
+            "ar": "بنغيلا"
+          },
+          "sortIndex": 0,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "cabinda",
+          "label": {
+            "en": "Cabinda",
+            "ar": "كابيندا"
+          },
+          "sortIndex": 1,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "caxito",
+          "label": {
+            "en": "Caxito",
+            "ar": "كاشيتو"
+          },
+          "sortIndex": 2,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "cuito",
+          "label": {
+            "en": "Cuito",
+            "ar": "كويتو"
+          },
+          "sortIndex": 3,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "huambo",
+          "label": {
+            "en": "Huambo",
+            "ar": "هوامبو"
+          },
+          "sortIndex": 4,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lobito",
+          "label": {
+            "en": "Lobito",
+            "ar": "لوبيتو"
+          },
+          "sortIndex": 5,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "luanda",
+          "label": {
+            "en": "Luanda",
+            "ar": "لواندا"
+          },
+          "sortIndex": 6,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "lubango",
+          "label": {
+            "en": "Lubango",
+            "ar": "لوبانغو"
+          },
+          "sortIndex": 7,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "malanje",
+          "label": {
+            "en": "Malanje",
+            "ar": "مالانجي"
+          },
+          "sortIndex": 8,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "menongue",
+          "label": {
+            "en": "Menongue",
+            "ar": "مينونغي"
+          },
+          "sortIndex": 9,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "ndalatando",
+          "label": {
+            "en": "N'dalatando",
+            "ar": "ندالاتاندو"
+          },
+          "sortIndex": 10,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "namibe",
+          "label": {
+            "en": "Namibe",
+            "ar": "ناميبي"
+          },
+          "sortIndex": 11,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "saurimo",
+          "label": {
+            "en": "Saurimo",
+            "ar": "ساوريمو"
+          },
+          "sortIndex": 12,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "soyo",
+          "label": {
+            "en": "Soyo",
+            "ar": "سويو"
+          },
+          "sortIndex": 13,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "sumbe",
+          "label": {
+            "en": "Sumbe",
+            "ar": "سومبي"
+          },
+          "sortIndex": 14,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        },
+        {
+          "code": "uige",
+          "label": {
+            "en": "Uíge",
+            "ar": "ويجي"
+          },
+          "sortIndex": 15,
+          "activeFrom": "2026-12-31T00:00:00Z",
+          "activeTo": null
+        }
+      ]
+    }
+  ]
+}
